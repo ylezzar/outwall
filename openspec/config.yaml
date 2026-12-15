@@ -1,0 +1,51 @@
+schema: spec-driven
+
+context: |
+  Project: Outwall — high-signal job discovery, regional salary-parity filtering, AI fit/dealbreaker scoring, and application tracking.
+  Deployment Model: Personal / self-hosted first (Day 1), architected with clean multi-user boundaries (Shared Ingestion Catalog vs. Per-User Dossier, Territories, Evaluations, and Applications) so it can expand into a public multi-user product without rewrites.
+
+  Domain Language (Tasteful Scout Regiment Theme — trademark-safe, no copyrighted art or character names):
+  - Expeditions: Manual or scheduled ATS fetch + deterministic filter runs with funnel telemetry (Fetched -> Unseen -> Territory Match -> Pre-Filtered -> Ready for Flare).
+  - Flares: Triage verdicts — Green Flare (High / Apply Now), Amber Flare (Stretch / Worth a Look), Red Flare (Skip / Dealbreaker).
+  - Territories: Target locations paired with tax + cost-of-living minimum base salary floors.
+  - Dossier: Structured candidate experience bank, role archetypes, and non-experience guardrails.
+
+  Architecture & Stack:
+  - Shared Backend API: Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.0 + Alembic (SQLite default for local Day 1; Postgres-compatible schema with user_id scoping on user-owned tables). OpenAPI 3.1 contract is the single source of truth across clients.
+  - Phase 1 Client: Web App / PWA (React + TypeScript + Vite + Tailwind) — dark-first Slate UI with Emerald/Amber/Crimson flare indicators.
+  - Phase 2 Client: Native macOS + iOS SwiftUI client generated/wired against the frozen OpenAPI 3.1 contract.
+
+  Hard Guardrails:
+  - Query public ATS APIs only (Apple, Amazon, Workday, Greenhouse, Lever, Ashby, SmartRecruiters); polite per-host concurrency/rate limits; never bypass CAPTCHAs or bot gates.
+  - All automated tests MUST use recorded/mocked JSON fixtures — zero live network calls in CI.
+  - Unlisted salaries are ALWAYS preserved (`unlisted`), never auto-rejected.
+  - Never commit personal resumes, PII, or API keys/secrets to git.
+
+  Git Workflow:
+  - One branch per OpenSpec slice/change (e.g., `feat/01-core-api-ingestion`); never commit slice work directly to `main`; merge to `main` via Pull Requests only.
+  - Commit locally with a Conventional Commit message after each completed task group passes tests; never push without asking.
+
+rules:
+  proposal:
+    - State explicit In-Scope and Out-of-Scope boundaries.
+    - Keep proposals focused on a single cohesive vertical slice.
+  specs:
+    - Use `## Purpose` and `## ADDED Requirements` with testable `#### Scenario:` Given/When/Then blocks.
+    - Every requirement must map to verifiable API contracts, data invariants, or deterministic filter behavior.
+  design:
+    - Explicitly separate Shared Ingestion tables from User-Scoped tables (`user_id` foreign key).
+    - Document failure modes and idempotency guarantees.
+  tasks:
+    - Order tasks vertically (schema -> core logic -> API -> fixture tests) and include explicit test verification tasks.
+
+operations:
+  apply:
+    guidance:
+      - Implement strictly what is specified in the active change's `specs/` and `design.md`.
+      - Run unit and integration tests using recorded fixtures before marking tasks complete.
+      - Work on a dedicated feature branch for the slice (e.g., `feat/<change-name>`), never directly on `main`.
+      - Commit locally with a Conventional Commit message after each completed task group passes tests; never push without asking.
+  archive:
+    guidance:
+      - Confirm `openspec validate` passes and all tasks are checked before archiving.
+      - Commit archive/spec sync changes locally with a Conventional Commit message; never push without asking; merge slice branches into `main` via Pull Requests only.
