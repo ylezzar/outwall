@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from alembic import command
-from outwall.database import create_db_engine, create_session_factory
+from outwall.database import Base, create_db_engine, create_session_factory
 from outwall.models import Company, Dossier, Job, Territory, User, UserJobState
 from outwall.seed import seed_defaults
 
@@ -210,3 +210,28 @@ def test_unique_constraints_enforced(db_session: Session) -> None:
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
+
+
+def test_migration_0003_handles_precreated_tailor_sessions_table(tmp_path: Path) -> None:
+    db_path = tmp_path / "precreated_tailor.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0002_dossier_and_flare_scoring")
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "tailor_sessions" in set(insp.get_table_names())
+    tailor_indexes = {idx["name"] for idx in insp.get_indexes("tailor_sessions")}
+    assert "ix_tailor_sessions_user_id" in tailor_indexes
+    assert "ix_tailor_sessions_job_id" in tailor_indexes
+    ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "applied_tailor_session_id" in ujs_cols
+    engine.dispose()
