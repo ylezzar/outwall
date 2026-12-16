@@ -1,5 +1,5 @@
 import { Compass, FileUser, Flame, Keyboard, MapPin } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useHealth } from "../api/queries";
 import { OfflineBanner } from "./OfflineBanner";
@@ -20,6 +20,28 @@ const NAV_ITEMS = [
 export function AppShell({ children }: AppShellProps) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const health = useHealth();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "?") {
+        event.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#090d16] text-slate-100 lg:flex-row">
