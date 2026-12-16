@@ -1,0 +1,23 @@
+# Outwall Repository Guidelines
+
+## Git Workflow & Pull Requests
+
+- **Branch Naming Convention:**
+  - Always use `feat/<name>` for OpenSpec slices and feature PRs—including both OpenSpec planning-artifact PRs and implementation PRs (for example, `feat/03-scout-hq-web-pwa`). Do not create `docs/...` branches for OpenSpec slices.
+  - Use `chore/<name>` for standalone repository/CI maintenance and `fix/<name>` for standalone bugfixes.
+  - Never commit directly to `main`.
+- **Base Every Branch & PR on Latest `origin/main`:**
+  - Always run `git fetch origin` and branch from (or rebase onto) the latest `origin/main` before committing, pushing, or creating/updating a Pull Request so PRs are never behind `main`.
+- **Commits & Merge Strategy:**
+  - Use Conventional Commits with subject lines `<= 72` characters (target `<= 68`) and body text wrapped at `72` characters.
+  - Keep commit history clean and self-contained for rebase-and-merge PRs.
+  - Fill out `.github/pull_request_template.md` for every Pull Request.
+  - Never push without explicit user instruction.
+
+## Hard Guardrails
+
+- Query public ATS APIs only; respect per-host concurrency/rate limits; never bypass CAPTCHAs or bot gates.
+- All automated tests must run offline using recorded/mocked JSON fixtures—zero live network calls in CI.
+- Unlisted salaries (`unlisted`) are always preserved and never auto-rejected.
+- Never commit personal resumes, PII, `.env` secrets, or local `.db` files to git.
+- Ensure all new tests are wired into `.github/workflows/ci.yml` and `Makefile` (`make check` / `make web-check`).

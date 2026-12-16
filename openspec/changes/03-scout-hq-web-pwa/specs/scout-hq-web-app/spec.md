@@ -1,0 +1,119 @@
+# Spec Delta
+
+## Purpose
+
+Provide a responsive, keyboard-first dark-mode Web command center ("Scout HQ") under `web/` whose TypeScript API contracts are generated directly from the backend OpenAPI 3.1 schema, enabling rapid job Flare triage, Expedition launching and telemetry inspection, Territory compensation floor tuning, and Dossier management.
+
+## ADDED Requirements
+
+### Requirement: OpenAPI-Generated TypeScript Contract and Drift Verification
+The `web/` client SHALL generate all REST request, response, and path TypeScript types directly from `docs/openapi.json` without hand-written duplicate API DTOs, and SHALL expose a typegen drift check that fails if the generated types differ from `docs/openapi.json`.
+
+#### Scenario: Generated types match docs/openapi.json without drift
+- **WHEN** a developer or CI job runs the OpenAPI TypeScript generation check against `docs/openapi.json`
+- **THEN** the generated contract file MUST compile under strict TypeScript with zero errors and match the committed output byte-for-byte
+
+#### Scenario: API error responses surface structured status and detail messages
+- **WHEN** any backend endpoint returns a `400`, `404`, or `422` JSON error response
+- **THEN** the typed API client MUST raise a structured error containing the HTTP status code and parsed `detail` message so views display actionable feedback without crashing
+
+### Requirement: Slate Scout Regiment Theme and Responsive App Shell
+The Web application SHALL present a dark-first Slate UI featuring Emerald (`Green Flare`), Amber (`Amber Flare`), and Crimson (`Red Flare`) semantic badges, a minimalist geometric wing mark, tabular numeric formatting for scores/salaries/telemetry, and responsive navigation across desktop and mobile viewports using clear, accessible terminology.
+
+#### Scenario: Desktop and mobile viewports render primary navigation for all four views
+- **WHEN** a user opens the application on a desktop viewport (`>= 1024px`) or a mobile viewport (`< 768px`)
+- **THEN** the shell MUST render the geometric wing brand mark and direct navigation links to `Flare Feed`, `Expeditions`, `Territories`, and `Dossier` using a sidebar/rail on desktop and a touch-friendly bottom navigation bar on mobile
+
+#### Scenario: Semantic flare badges distinguish triage verdicts clearly
+- **WHEN** a job row or detail header has `flare == "green"`, `"amber"`, or `"red"`
+- **THEN** the UI MUST display a distinct Emerald (`Green Flare`), Amber (`Amber Flare`), or Crimson (`Red Flare`) badge with accessible text label and tabular score readout
+
+### Requirement: Flare Feed View, Filtering, and Split-Pane Inspector
+The Flare Feed (Home) view SHALL provide five triage tabs (`Green Flares`, `Amber Flares`, `Saved`, `Applied`, `Red Flares`), filter controls for `Territory`, `Company`, `Salary Status`, and `Search`, a paginated job list, and a split-pane inspector displaying full job metadata and Stage-3 AI evaluation fields.
+
+#### Scenario: Triage tabs query the backend with deterministic flare and status parameters
+- **WHEN** the user selects each Flare Feed tab
+- **THEN** the client MUST query `GET /api/v1/jobs` with:
+  - `Green Flares`: `flare=green` and `triage_status=scored`
+  - `Amber Flares`: `flare=amber` and `triage_status=scored`
+  - `Saved`: `triage_status=saved`
+  - `Applied`: `triage_status=applied`
+  - `Red Flares`: `flare=red`
+
+#### Scenario: Territory, Company, Salary Status, and Search filters narrow the Flare Feed
+- **WHEN** the user selects a Territory, Company, or Salary Status (`meets_floor`, `straddles_floor`, `unlisted`, `below_floor`) or types a search query
+- **THEN** the client MUST pass `territory_id`, `company_id`, `salary_status`, and debounced `search` parameters to `GET /api/v1/jobs`, reset pagination offset to `0`, and allow clearing all filters back to defaults
+
+#### Scenario: Split-pane inspector renders full JD, Stage-3 evaluation, and notes editor
+- **WHEN** the user selects a job in the Flare Feed list (desktop split-pane or mobile detail drawer)
+- **THEN** the client MUST fetch `GET /api/v1/jobs/{id}` and display the job title, company, locations, salary range vs. regional floor (`min_base_floor` / `floor_currency`), `Why Fit`, `Main Gap`, `Dealbreakers`, `Tailor Angle` (`resume_angle`), full job description (`description_text`), external posting link, and an editable `notes` field persisted via `PATCH /api/v1/jobs/{id}/status`
+
+### Requirement: Keyboard-First Triage Shortcuts
+The Flare Feed SHALL support single-key keyboard shortcuts for rapid triage while strictly ignoring shortcuts when focus resides inside form controls or when modifier keys are held.
+
+#### Scenario: Navigation and triage shortcuts operate on the active job
+- **WHEN** focus is outside any input, textarea, select, or contenteditable element on the Flare Feed
+- **THEN**:
+  - Pressing `j` MUST move selection to the next job in the list (or first job if none is selected)
+  - Pressing `k` MUST move selection to the previous job
+  - Pressing `s` MUST call `PATCH /api/v1/jobs/{id}/status` with `triage_status: "saved"`
+  - Pressing `a` MUST call `PATCH /api/v1/jobs/{id}/status` with `triage_status: "applied"`
+  - Pressing `x` MUST call `PATCH /api/v1/jobs/{id}/status` with `triage_status: "dismissed"` and advance selection to the next remaining item
+  - Pressing `o` MUST open the selected job's `url` in a new tab with `noopener,noreferrer`
+  - Pressing `/` MUST focus the search input and `?` MUST toggle the keyboard shortcuts help overlay
+
+#### Scenario: Typing inside search or notes inputs suppresses single-key shortcuts
+- **WHEN** the user focuses the Search input or the Inspector `notes` textarea and types `j`, `k`, `s`, `a`, `x`, or `o`
+- **THEN** the characters MUST enter the text field normally and MUST NOT trigger job navigation, status mutations, or external tab opens
+
+#### Scenario: Failed triage mutation rolls back optimistic state and alerts the user
+- **WHEN** a keyboard or button triage action (`s`, `a`, `x`) fails with a network or HTTP error
+- **THEN** the UI MUST revert any optimistic selection or status change and display an error notification
+
+### Requirement: Expeditions Control Center, Funnel Telemetry, and Company Health Checks
+The Expeditions view SHALL allow launching expeditions across all enabled companies or a selected subset, optionally scoring pending flares, inspecting live funnel telemetry and historical runs, and running live Company ATS source health checks.
+
+#### Scenario: Launching an expedition runs ingestion and renders funnel telemetry
+- **WHEN** the user selects all enabled companies or specific companies, sets `max_batch`, and clicks `Launch Expedition`
+- **THEN** the client MUST disable duplicate submission while calling `POST /api/v1/expeditions`, and upon completion render the funnel telemetry card (`Fetched → Unseen → Territory → Pre-Filtered → Flares`) including `salary_rejected` and per-company errors
+
+#### Scenario: Scoring pending flares updates expedition scoring summary
+- **WHEN** an expedition has `ready_for_flare > 0` or `pending_flare` jobs and the user triggers `Score Pending Flares` with a selected provider
+- **THEN** the client MUST call `POST /api/v1/expeditions/{id}/score` and display the resulting `scored`, `green`, `amber`, `red`, `hard_rule_overrides`, or `awaiting_manual_scores` summary
+
+#### Scenario: Company source health checks and enable toggles update source status
+- **WHEN** the user clicks `Check Sources` (or checks a single company) or toggles a company's enabled switch
+- **THEN** the client MUST call `POST /api/v1/companies/check` (rendering `ok`, `sample_count`, `note`, and `error` per company) or `PATCH /api/v1/companies/{id}` and refresh the company list
+
+### Requirement: Territories and Compensation Floors Editor
+The Territories & Comp Floors view SHALL display the user's configured target regions and allow creating, editing, reordering, and removing regions with currency-specific (`CAD`/`USD`) minimum base salary floors persisted via `PUT /api/v1/territories`.
+
+#### Scenario: Editing and saving territories persists regional comp floors
+- **WHEN** the user adds or edits a territory's `label`, `slug`, `country`, `currency` (`CAD` or `USD`), `min_base_salary`, `priority`, `patterns_json`, `exclude_patterns_json`, or `state_abbrev` and clicks `Save Territories`
+- **THEN** the client MUST validate non-empty required fields and non-negative integer salary floors, send `PUT /api/v1/territories`, and display confirmation with the persisted server response
+
+#### Scenario: Invalid territory input prevents save and highlights the field error
+- **WHEN** the user enters a negative `min_base_salary` or duplicate/blank `slug` and attempts to save
+- **THEN** the client MUST block submission and highlight the offending validation rule inline
+
+### Requirement: Candidate Dossier Editor and Runtime YAML Import
+The Dossier view SHALL support viewing and editing the user's structured Dossier (`headline`, `summary`, `work_authorization`, `role_archetypes`, categorized `skills`, `experience_highlights`, `verified_facts`, and `non_experience_guardrails`), incremental appends, and importing runtime YAML files.
+
+#### Scenario: Missing dossier (404) presents guided onboarding and YAML import
+- **WHEN** `GET /api/v1/dossier` returns `404 Not Found`
+- **THEN** the Dossier view MUST display a clean empty-state onboarding screen allowing the user either to initialize a structured Dossier form via `PUT /api/v1/dossier` or import a runtime YAML document via `POST /api/v1/dossier/import-yaml`
+
+#### Scenario: Importing runtime YAML populates the Dossier and surfaces 422 errors safely
+- **WHEN** the user selects a local `.yaml`/`.yml` file (read client-side in memory) or pastes YAML content and clicks `Import YAML`
+- **THEN** the client MUST send `{ yaml_content }` to `POST /api/v1/dossier/import-yaml`, replace the displayed Dossier state upon `200 OK`, and on `422 Unprocessable Entity` display the backend error without discarding the user's pasted/draft input
+
+#### Scenario: Editing structured sections and guardrails persists via PUT and PATCH
+- **WHEN** the user updates work authorization flags, role archetypes, or non-experience guardrails (`do_not_claim`, `do_not_ask_again`, `require_mandatory_context`) and clicks `Save Dossier`, or submits a quick-add skill/fact/guardrail
+- **THEN** the client MUST invoke `PUT /api/v1/dossier` for full edits or `PATCH /api/v1/dossier` for incremental additions and reflect the updated `updated_at` timestamp and flattened `verified_skills`
+
+### Requirement: Offline Mocked-Fixture Verification Suite
+All automated frontend unit, component, and end-to-end smoke tests MUST run deterministically offline against mocked JSON fixtures conforming to `docs/openapi.json` with zero live backend or external network requests.
+
+#### Scenario: Vitest and Playwright suites pass with external network blocked
+- **WHEN** the Vitest test suite and Playwright smoke tests execute in CI or locally without a running backend
+- **THEN** all external network requests MUST be blocked/mocked via deterministic OpenAPI-typed fixtures, and tests MUST verify Flare Feed tabs/filters/keyboard shortcuts, Expeditions launch/telemetry/health checks, Territories comp floor editing, Dossier editing/YAML import, and PWA manifest/meta presence
