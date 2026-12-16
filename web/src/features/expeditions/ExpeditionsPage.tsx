@@ -110,6 +110,13 @@ export function ExpeditionsPage() {
         },
       });
       setLastScoreResult(result);
+      const errEntries = Object.entries(result.errors ?? {});
+      if (result.failed > 0 || errEntries.length > 0) {
+        const firstDetail = errEntries[0]?.[1];
+        setErrorBanner(
+          `Scoring completed with errors (${result.failed}/${result.attempted} failed)${firstDetail ? `: ${firstDetail}` : "."}`,
+        );
+      }
     } catch (err) {
       setErrorBanner(
         err instanceof ApiError ? err.detail : "Failed to score pending flares.",
@@ -152,9 +159,27 @@ export function ExpeditionsPage() {
   };
 
   const scoringSummary = activeExpedition?.scoring as
-    | Record<string, unknown>
+    | {
+        green?: number;
+        amber?: number;
+        red?: number;
+        failed?: number;
+        errors?: Record<string, string>;
+      }
     | null
     | undefined;
+
+  const activeScoringErrors: Array<[string, string]> = useMemo(() => {
+    if (
+      lastScoreResult &&
+      activeExpedition &&
+      lastScoreResult.expedition_id === activeExpedition.id &&
+      Object.keys(lastScoreResult.errors ?? {}).length > 0
+    ) {
+      return Object.entries(lastScoreResult.errors ?? {});
+    }
+    return Object.entries(scoringSummary?.errors ?? {});
+  }, [lastScoreResult, activeExpedition, scoringSummary]);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-5 lg:p-8">
@@ -348,9 +373,35 @@ export function ExpeditionsPage() {
                     <span className="text-rose-400">
                       Red {String(scoringSummary.red ?? 0)}
                     </span>
+                    {Number(scoringSummary.failed ?? 0) > 0 && (
+                      <span className="text-rose-300">
+                        Failed {String(scoringSummary.failed)}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
+
+              {activeScoringErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200"
+                >
+                  <div className="font-semibold text-rose-100">
+                    Scoring errors
+                  </div>
+                  <ul className="mt-1 space-y-0.5">
+                    {activeScoringErrors.map(([chunkKey, msg]) => (
+                      <li key={chunkKey}>
+                        <strong className="font-mono-tabular">
+                          {chunkKey}:
+                        </strong>{" "}
+                        {msg}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {/* Score Pending Flares Control */}
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
@@ -382,10 +433,16 @@ export function ExpeditionsPage() {
                 </button>
 
                 {lastScoreResult && (
-                  <span className="font-mono-tabular text-xs text-slate-300">
+                  <span
+                    className={`font-mono-tabular text-xs ${
+                      lastScoreResult.failed > 0
+                        ? "text-rose-300"
+                        : "text-slate-300"
+                    }`}
+                  >
                     {lastScoreResult.status === "awaiting_manual_scores"
                       ? `Awaiting manual scores (${lastScoreResult.pending_job_ids?.length ?? 0} pending)`
-                      : `Scored ${lastScoreResult.scored}: ${lastScoreResult.green}G / ${lastScoreResult.amber}A / ${lastScoreResult.red}R (${lastScoreResult.hard_rule_overrides} overrides)`}
+                      : `Scored ${lastScoreResult.scored}: ${lastScoreResult.green}G / ${lastScoreResult.amber}A / ${lastScoreResult.red}R (${lastScoreResult.hard_rule_overrides} overrides${lastScoreResult.failed > 0 ? `, ${lastScoreResult.failed} failed` : ""})`}
                   </span>
                 )}
               </div>
@@ -408,7 +465,17 @@ export function ExpeditionsPage() {
         ) : (
           <div className="divide-y divide-slate-800/80">
             {expeditions.map((exp) => {
-              const errorEntries = Object.entries(exp.errors ?? {});
+              const expScoring = exp.scoring as
+                | { errors?: Record<string, string> }
+                | null
+                | undefined;
+              const scoringErrs = Object.entries(expScoring?.errors ?? {}).map(
+                ([k, v]): [string, string] => [`scoring/${k}`, v],
+              );
+              const errorEntries: Array<[string, string]> = [
+                ...Object.entries(exp.errors ?? {}),
+                ...scoringErrs,
+              ];
               const expanded = Boolean(expandedRunErrors[exp.id]);
               return (
                 <div key={exp.id} className="py-3">

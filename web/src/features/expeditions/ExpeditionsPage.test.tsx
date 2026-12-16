@@ -119,4 +119,50 @@ describe("ExpeditionsPage", () => {
       ).toBe(true),
     );
   });
+
+  it("surfaces partial scoring failures such as Gemini HTTP 429 in alerts", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.toString(),
+          "http://localhost",
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.pathname === "/api/v1/companies") return jsonResp(mockCompanies);
+        if (url.pathname === "/api/v1/expeditions") return jsonResp(mockExpeditions);
+        if (url.pathname.endsWith("/score") && method === "POST") {
+          return jsonResp({
+            ...mockExpeditionScoreResponse,
+            status: "partial",
+            attempted: 4,
+            scored: 0,
+            failed: 4,
+            green: 0,
+            amber: 0,
+            red: 0,
+            hard_rule_overrides: 0,
+            errors: {
+              chunk_1: "gemini transient HTTP 429 error (Resource exhausted).",
+            },
+          });
+        }
+        return jsonResp({ detail: "Not found" }, 404);
+      }),
+    );
+
+    renderWithProviders(<ExpeditionsPage />);
+    expect(await screen.findByText("120")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Score Pending Flares/i }));
+
+    const alerts = await screen.findAllByRole("alert");
+    expect(
+      alerts.some((el) =>
+        /429.*Resource exhausted/i.test(el.textContent ?? ""),
+      ),
+    ).toBe(true);
+    expect(screen.getByText(/4\/4 failed/i)).toBeInTheDocument();
+  });
 });
