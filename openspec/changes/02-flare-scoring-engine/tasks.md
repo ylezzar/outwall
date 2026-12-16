@@ -2,9 +2,9 @@
 
 ## 1. Database Schema, Migration & Config
 
-- [ ] 1.1 Add `pyyaml>=6.0.2` to `backend/pyproject.toml`, update `.gitignore` to exclude personal experience YAML files (`master_experience.yaml`, `*experience*.yaml`, `*experience*.yml`, `*resume*.yaml`, `*resume*.yml`), and extend `Settings` (`backend/src/outwall/config.py`) with `.env`-only LLM keys, default models, Ollama base URL, chunk size, and retry/backoff settings; verify `pip install -e ".[dev]"` and `Settings()` instantiation succeed cleanly.
-- [ ] 1.2 Add the `Dossier` SQLAlchemy model and additive Stage-3 columns on `UserJobState` (`landing_odds`, `notes`, `scoring_provider`, `scoring_model`, `scored_at`, `status_updated_at`, `last_expedition_id`) in `backend/src/outwall/models.py`, and update `run_expedition` in `backend/src/outwall/services/expedition.py` to populate `last_expedition_id`; verify `pytest tests/test_schema_and_seed.py` passes.
-- [ ] 1.3 Create Alembic migration `backend/alembic/versions/0002_dossier_and_flare_scoring.py` (SQLite `batch_alter_table` and Postgres compatible) and verify `alembic upgrade head` and `alembic downgrade 0001_initial_schema` round-trip cleanly against a temporary SQLite database.
+- [x] 1.1 Add `pyyaml>=6.0.2` to `backend/pyproject.toml`, update `.gitignore` to exclude personal experience YAML files (`master_experience.yaml`, `*experience*.yaml`, `*experience*.yml`, `*resume*.yaml`, `*resume*.yml`), and extend `Settings` (`backend/src/outwall/config.py`) with `.env`-only LLM keys, default models, Ollama base URL, chunk size, and retry/backoff settings; verify `pip install -e ".[dev]"` and `Settings()` instantiation succeed cleanly.
+- [x] 1.2 Add the `Dossier` SQLAlchemy model and additive Stage-3 columns on `UserJobState` (`landing_odds`, `notes`, `scoring_provider`, `scoring_model`, `scored_at`, `status_updated_at`, `last_expedition_id`) in `backend/src/outwall/models.py`, and update `run_expedition` in `backend/src/outwall/services/expedition.py` to populate `last_expedition_id`; verify `pytest tests/test_schema_and_seed.py` passes.
+- [x] 1.3 Create Alembic migration `backend/alembic/versions/0002_dossier_and_flare_scoring.py` (SQLite `batch_alter_table` and Postgres compatible) and verify `alembic upgrade head` and `alembic downgrade 0001_initial_schema` round-trip cleanly against a temporary SQLite database.
 
 ## 2. Dossier Service & YAML Importer
 

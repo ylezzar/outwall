@@ -108,6 +108,50 @@ class User(Base):
     job_states: Mapped[list["UserJobState"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    dossier: Mapped["Dossier | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class Dossier(Base):
+    """User-scoped structured candidate profile and hard non-experience guardrails."""
+
+    __tablename__ = "dossiers"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_dossiers_user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    headline: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    work_authorization_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    role_archetypes_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    verified_skills_json: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    experience_highlights_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    source_format: Mapped[str] = mapped_column(String(32), nullable=False, default="json")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    user: Mapped["User"] = relationship(back_populates="dossier")
 
 
 class Expedition(Base):
@@ -205,11 +249,27 @@ class UserJobState(Base):
     filter_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
     flare: Mapped[str | None] = mapped_column(String(16), nullable=True)
     ai_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    landing_odds: Mapped[str | None] = mapped_column(String(16), nullable=True)
     best_archetype: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dealbreakers_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     why_fit: Mapped[str | None] = mapped_column(Text, nullable=True)
     main_gap: Mapped[str | None] = mapped_column(Text, nullable=True)
     resume_angle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scoring_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    scoring_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    scored_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    status_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_expedition_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("expeditions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )

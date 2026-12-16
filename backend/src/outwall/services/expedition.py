@@ -178,6 +178,7 @@ def run_expedition(
                         triage_status=pre.triage_status or "filtered_location",
                         filter_reason=pre.filter_reason,
                         salary_status="unlisted",
+                        last_expedition_id=expedition.id,
                         updated_at=now,
                     )
                     session.add(user_state)
@@ -189,6 +190,7 @@ def run_expedition(
                     user_state.pre_score = 0
                     user_state.matched_keywords_json = []
                     user_state.salary_status = "unlisted"
+                    user_state.last_expedition_id = expedition.id
                     user_state.updated_at = now
                 continue
 
@@ -278,6 +280,7 @@ def run_expedition(
                         salary_status=result.salary_status,
                         triage_status=result.triage_status,
                         filter_reason=result.filter_reason,
+                        last_expedition_id=expedition.id,
                         updated_at=now,
                     )
                 )
@@ -289,6 +292,7 @@ def run_expedition(
                 user_state.salary_status = result.salary_status
                 user_state.triage_status = result.triage_status
                 user_state.filter_reason = result.filter_reason
+                user_state.last_expedition_id = expedition.id
                 user_state.updated_at = now
 
         session.commit()
