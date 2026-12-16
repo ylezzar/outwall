@@ -7,8 +7,8 @@
 
 ## 2. Web Workspace Scaffold, OpenAPI Typegen & Typed API Client
 
-- [ ] 2.1 Initialize `web/` with React 19, TypeScript (strict), Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), React Router v7, TanStack Query v5, and `lucide-react`, configure Vite `/api` and `/health` dev proxy (`VITE_API_PROXY_TARGET`), and add Playwright output ignores (`web/playwright-report/`, `web/test-results/`) to `.gitignore`; verify `npm run build` compiles the empty scaffold cleanly.
-- [ ] 2.2 Configure `openapi-typescript` (`npm run gen:types` reading `../docs/openapi.json` to `web/src/api/generated.ts` and `npm run check:types` drift check), implement the typed HTTP client (`web/src/api/client.ts` with structured `ApiError`), TanStack Query hooks (`web/src/api/queries.ts`), and OpenAPI-typed deterministic fixture factory (`web/src/test/fixtures.ts`); verify `npx tsc --noEmit` and `npm run check:types` pass and client unit tests cover `200`/`404`/`422` error parsing.
+- [x] 2.1 Initialize `web/` with React 19, TypeScript (strict), Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), React Router v7, TanStack Query v5, and `lucide-react`, configure Vite `/api` and `/health` dev proxy (`VITE_API_PROXY_TARGET`), and add Playwright output ignores (`web/playwright-report/`, `web/test-results/`) to `.gitignore`; verify `npm run build` compiles the empty scaffold cleanly.
+- [x] 2.2 Configure `openapi-typescript` (`npm run gen:types` reading `../docs/openapi.json` to `web/src/api/generated.ts` and `npm run check:types` drift check), implement the typed HTTP client (`web/src/api/client.ts` with structured `ApiError`), TanStack Query hooks (`web/src/api/queries.ts`), and OpenAPI-typed deterministic fixture factory (`web/src/test/fixtures.ts`); verify `npx tsc --noEmit` and `npm run check:types` pass and client unit tests cover `200`/`404`/`422` error parsing.
 
 ## 3. Slate Scout Regiment Theme, Wing Mark & Responsive App Shell
 

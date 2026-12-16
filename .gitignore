@@ -15,6 +15,9 @@ build/
 node_modules/
 .next/
 out/
+web/dist/
+web/playwright-report/
+web/test-results/
 
 # Local Data & Secrets
 *.db
