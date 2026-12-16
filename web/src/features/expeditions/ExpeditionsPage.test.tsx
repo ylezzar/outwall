@@ -22,6 +22,7 @@ describe("ExpeditionsPage", () => {
     const user = userEvent.setup();
     const companies = structuredClone(mockCompanies);
     const expeditions = structuredClone(mockExpeditions);
+    let pendingCount = 27;
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
 
     vi.stubGlobal(
@@ -41,6 +42,9 @@ describe("ExpeditionsPage", () => {
         if (url.pathname === "/api/v1/expeditions" && method === "GET") {
           return jsonResp(expeditions);
         }
+        if (url.pathname === "/api/v1/jobs" && method === "GET") {
+          return jsonResp({ total: pendingCount, limit: 1, offset: 0, items: [] });
+        }
         if (url.pathname === "/api/v1/expeditions" && method === "POST") {
           const created = {
             ...expeditions[0],
@@ -58,6 +62,7 @@ describe("ExpeditionsPage", () => {
           return jsonResp(created, 201);
         }
         if (url.pathname.endsWith("/score") && method === "POST") {
+          pendingCount = Math.max(0, pendingCount - 4);
           return jsonResp(mockExpeditionScoreResponse);
         }
         if (url.pathname === "/api/v1/companies/check" && method === "POST") {
@@ -99,9 +104,11 @@ describe("ExpeditionsPage", () => {
     );
     expect(await screen.findByText("88")).toBeInTheDocument();
 
-    // Score Pending Flares
+    // Score Pending Flares decrements live pending count
+    expect(await screen.findByText("27")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Score Pending Flares/i }));
     expect(await screen.findByText(/Scored 4: 2G \/ 1A \/ 1R/i)).toBeInTheDocument();
+    expect(await screen.findByText("23")).toBeInTheDocument();
 
     // Check Sources & toggle Apple
     await user.click(screen.getByRole("button", { name: /Check Sources/i }));
@@ -132,6 +139,9 @@ describe("ExpeditionsPage", () => {
         const method = (init?.method ?? "GET").toUpperCase();
         if (url.pathname === "/api/v1/companies") return jsonResp(mockCompanies);
         if (url.pathname === "/api/v1/expeditions") return jsonResp(mockExpeditions);
+        if (url.pathname === "/api/v1/jobs") {
+          return jsonResp({ total: 4, limit: 1, offset: 0, items: [] });
+        }
         if (url.pathname.endsWith("/score") && method === "POST") {
           return jsonResp({
             ...mockExpeditionScoreResponse,

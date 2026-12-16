@@ -244,9 +244,30 @@ def score_expedition(
     red_count = 0
     hard_rule_overrides = 0
     chunks_processed = 0
+    consecutive_chunk_failures = 0
     errors: dict[str, str] = {}
     results: list[ScoredJobResultItem] = []
 
+    def _persist_summary() -> None:
+        updated_stats = dict(expedition.stats_json or {})
+        updated_stats["scoring"] = {
+            "provider": scorer.provider_name,
+            "model": scorer.model_name,
+            "attempted": attempted,
+            "scored": scored_count,
+            "failed": failed_count,
+            "green": green_count,
+            "amber": amber_count,
+            "red": red_count,
+            "hard_rule_overrides": hard_rule_overrides,
+            "chunks_processed": chunks_processed,
+            "errors": dict(errors),
+            "scored_at": datetime.now(UTC).isoformat(),
+        }
+        expedition.stats_json = updated_stats
+        session.commit()
+
+    total_chunks = (len(rows) + effective_chunk_size - 1) // effective_chunk_size
     for chunk_idx, start in enumerate(range(0, len(rows), effective_chunk_size)):
         chunk_rows = rows[start : start + effective_chunk_size]
         chunk_inputs = [
@@ -288,8 +309,20 @@ def score_expedition(
         if chunk_scores is None:
             errors[f"chunk_{chunk_idx + 1}"] = str(last_error or "Unknown scoring failure")
             failed_count += len(chunk_rows)
+            consecutive_chunk_failures += 1
+            if consecutive_chunk_failures >= 2 and chunk_idx + 1 < total_chunks:
+                remaining_jobs = len(rows) - (start + len(chunk_rows))
+                failed_count += remaining_jobs
+                errors["aborted"] = (
+                    "Stopped remaining chunks after consecutive provider failures; "
+                    "retry once the provider recovers."
+                )
+                _persist_summary()
+                break
+            _persist_summary()
             continue
 
+        consecutive_chunk_failures = 0
         now = datetime.now(UTC)
         for job, state, territory in chunk_rows:
             raw_output = chunk_scores[job.id]
@@ -316,27 +349,10 @@ def score_expedition(
             if item.hard_rule_triggered:
                 hard_rule_overrides += 1
 
-        session.commit()
         chunks_processed += 1
+        _persist_summary()
 
-    scoring_summary = {
-        "provider": scorer.provider_name,
-        "model": scorer.model_name,
-        "attempted": attempted,
-        "scored": scored_count,
-        "failed": failed_count,
-        "green": green_count,
-        "amber": amber_count,
-        "red": red_count,
-        "hard_rule_overrides": hard_rule_overrides,
-        "chunks_processed": chunks_processed,
-        "errors": errors,
-        "scored_at": datetime.now(UTC).isoformat(),
-    }
-    updated_stats = dict(expedition.stats_json or {})
-    updated_stats["scoring"] = scoring_summary
-    expedition.stats_json = updated_stats
-    session.commit()
+    _persist_summary()
     session.refresh(expedition)
 
     provider_typed: ScorerProviderName = scorer.provider_name  # type: ignore[assignment]

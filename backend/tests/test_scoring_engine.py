@@ -324,3 +324,49 @@ def test_gemini_429_error_message_is_surfaced_without_leaking_key(db_session: Se
     assert "429" in err_msg
     assert "Resource has been exhausted" in err_msg
     assert "super-secret-gemini-key" not in err_msg
+
+
+def test_consecutive_503_failures_abort_early_and_persist_errors(db_session: Session) -> None:
+    exp, _jobs = _seed_pending_jobs(db_session, 6)
+    call_count = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        call_count["n"] += 1
+        return httpx.Response(
+            503,
+            json={"error": {"message": "This model is currently experiencing high demand."}},
+        )
+
+    settings = Settings(
+        gemini_api_key="test-key",
+        scoring_chunk_size=2,
+        scoring_max_retries=0,
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        summary = score_expedition(
+            db_session,
+            expedition_id=exp.id,
+            user_id="local-default",
+            settings=settings,
+            provider="gemini",
+            chunk_size=2,
+            http_client=client,
+            sleep_fn=lambda _s: None,
+        )
+
+    assert call_count["n"] == 2
+    assert summary.status == "partial"
+    assert summary.scored == 0
+    assert summary.failed == 6
+    assert "chunk_1" in summary.errors
+    assert "chunk_2" in summary.errors
+    assert "aborted" in summary.errors
+    assert "high demand" in summary.errors["chunk_1"]
+
+    db_session.refresh(exp)
+    persisted_scoring = (exp.stats_json or {}).get("scoring", {})
+    assert persisted_scoring.get("errors", {}).get("aborted")
+    remaining = db_session.scalars(
+        select(UserJobState).where(UserJobState.triage_status == "pending_flare")
+    ).all()
+    assert len(remaining) == 6

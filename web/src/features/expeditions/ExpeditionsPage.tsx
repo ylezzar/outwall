@@ -14,6 +14,7 @@ import {
   useCheckCompanies,
   useCompanies,
   useExpeditions,
+  useJobs,
   useScoreExpedition,
   useTriggerExpedition,
   useUpdateCompany,
@@ -54,10 +55,13 @@ export function ExpeditionsPage() {
 
   const companiesQuery = useCompanies();
   const expeditionsQuery = useExpeditions(20);
+  const pendingJobsQuery = useJobs({ triage_status: "pending_flare", limit: 1 });
   const triggerMutation = useTriggerExpedition();
   const scoreMutation = useScoreExpedition();
   const checkMutation = useCheckCompanies();
   const updateCompanyMutation = useUpdateCompany();
+
+  const pendingToScore = pendingJobsQuery.data?.total;
 
   const companies = useMemo(() => companiesQuery.data ?? [], [companiesQuery.data]);
   const expeditions = useMemo(
@@ -356,14 +360,25 @@ export function ExpeditionsPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800/80 bg-[#090d16] px-3.5 py-2.5 text-xs">
-                <span className="text-slate-400">
-                  Salary Rejected:{" "}
-                  <strong className="font-mono-tabular text-rose-300">
-                    {activeExpedition.salary_rejected}
-                  </strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="text-slate-400">
+                    Salary Rejected:{" "}
+                    <strong className="font-mono-tabular text-rose-300">
+                      {activeExpedition.salary_rejected}
+                    </strong>
+                  </span>
+                  {typeof pendingToScore === "number" && (
+                    <span className="text-slate-400">
+                      Pending to Score:{" "}
+                      <strong className="font-mono-tabular text-amber-300">
+                        {pendingToScore}
+                      </strong>
+                    </span>
+                  )}
+                </div>
                 {scoringSummary && (
                   <div className="font-mono-tabular flex flex-wrap items-center gap-3">
+                    <span className="text-slate-500">Last batch:</span>
                     <span className="text-emerald-400">
                       Green {String(scoringSummary.green ?? 0)}
                     </span>
@@ -422,7 +437,7 @@ export function ExpeditionsPage() {
 
                 <button
                   type="button"
-                  disabled={scoreMutation.isPending}
+                  disabled={scoreMutation.isPending || pendingToScore === 0}
                   onClick={() => void handleScorePending()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
                 >
