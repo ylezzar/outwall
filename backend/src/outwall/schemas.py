@@ -209,6 +209,8 @@ class JobSummaryResponse(BaseModel):
     scoring_model: str | None = None
     scored_at: datetime | None = None
     status_updated_at: datetime | None = None
+    tailored_resume_count: int = 0
+    applied_tailor_session_id: str | None = None
     updated_at: datetime
 
 
@@ -501,15 +503,167 @@ class BatchScoreIngestResponse(BaseModel):
 
 
 class JobStatusUpdateRequest(BaseModel):
-    """User triage status and/or notes update payload."""
+    """User triage status, notes, and/or applied tailored resume link update payload."""
 
     triage_status: ManualTriageStatus | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    applied_tailor_session_id: str | None = Field(default=None, min_length=1, max_length=36)
 
     @model_validator(mode="after")
     def _require_at_least_one_field(self) -> JobStatusUpdateRequest:
-        if "triage_status" not in self.model_fields_set and "notes" not in self.model_fields_set:
-            raise ValueError("Provide at least one of 'triage_status' or 'notes'.")
+        if (
+            "triage_status" not in self.model_fields_set
+            and "notes" not in self.model_fields_set
+            and "applied_tailor_session_id" not in self.model_fields_set
+        ):
+            raise ValueError(
+                "Provide at least one of 'triage_status', 'notes', or 'applied_tailor_session_id'."
+            )
         if "triage_status" in self.model_fields_set and self.triage_status is None:
             raise ValueError("'triage_status' cannot be null when provided.")
         return self
+
+
+TailorSessionStatus = Literal["awaiting_gap_answers", "generating", "completed", "failed"]
+GapDisposition = Literal["confirmed", "adjacent", "none"]
+
+
+class CandidateHeaderInput(BaseModel):
+    """Local-only candidate header fields injected at PDF render time (never sent to LLM)."""
+
+    full_name: str | None = Field(default=None, max_length=128)
+    email: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=64)
+    location: str | None = Field(default=None, max_length=128)
+    linkedin: str | None = Field(default=None, max_length=255)
+    github: str | None = Field(default=None, max_length=255)
+    website: str | None = Field(default=None, max_length=255)
+
+    @field_validator(
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "linkedin",
+        "github",
+        "website",
+        mode="before",
+    )
+    @classmethod
+    def _strip_optional(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+
+class TailorGapQuestion(BaseModel):
+    """Single JD gap question extracted against the candidate's Dossier."""
+
+    id: str = Field(..., min_length=1, max_length=64)
+    skill: str = Field(..., min_length=1, max_length=128)
+    importance: Literal["high", "medium", "low"] = "high"
+    jd_context: str = Field(..., min_length=1, max_length=500)
+    question: str = Field(..., min_length=1, max_length=500)
+
+
+class TailorGapAnswerInput(BaseModel):
+    """User disposition for one extracted JD gap question."""
+
+    question_id: str = Field(..., min_length=1, max_length=64)
+    status: GapDisposition
+    user_context: str | None = Field(default=None, max_length=500)
+    save_to_dossier: bool = False
+    remember_non_experience: bool = False
+
+    @field_validator("user_context", mode="before")
+    @classmethod
+    def _strip_context(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = str(value).strip()
+        return cleaned or None
+
+
+class TailorGapAnswerRecord(TailorGapAnswerInput):
+    """Persisted user answer annotated with the gap skill name."""
+
+    skill: str = Field(..., min_length=1, max_length=128)
+
+
+class TailoredSkillGroup(BaseModel):
+    """Categorized skills block rendered on the tailored 1-page resume."""
+
+    category: str = Field(..., min_length=1, max_length=128)
+    items: list[str] = Field(default_factory=list)
+
+
+class TailoredExperienceSection(BaseModel):
+    """Single role entry rendered on the tailored 1-page resume."""
+
+    organization: str | None = Field(default=None, max_length=255)
+    role: str = Field(..., min_length=1, max_length=255)
+    period: str | None = Field(default=None, max_length=128)
+    bullets: list[str] = Field(default_factory=list)
+
+
+class TailoredResumeContent(BaseModel):
+    """Structured truthful resume payload passed to the Typst 1-page compiler."""
+
+    headline: str = Field(..., min_length=1, max_length=255)
+    summary: str = Field(..., min_length=1, max_length=1200)
+    skill_groups: list[TailoredSkillGroup] = Field(default_factory=list)
+    experience_sections: list[TailoredExperienceSection] = Field(default_factory=list)
+    education_lines: list[str] = Field(default_factory=list)
+
+
+class GapTalkingPoint(BaseModel):
+    """Truthful interview framing for an adjacent or unaddressed JD gap."""
+
+    skill: str = Field(..., min_length=1, max_length=128)
+    disposition: Literal["adjacent", "none", "gap"]
+    talking_point: str = Field(..., min_length=1, max_length=1000)
+
+
+class InterviewPrepNotes(BaseModel):
+    """Interview preparation keywords and gap talking points."""
+
+    matched_keywords: list[str] = Field(default_factory=list)
+    gap_talking_points: list[GapTalkingPoint] = Field(default_factory=list)
+
+
+class TailorSessionCreateRequest(BaseModel):
+    """Optional parameters when starting a resume tailoring session for a job."""
+
+    provider: ScorerProviderName | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=128)
+    candidate_header: CandidateHeaderInput | None = None
+
+
+class TailorSessionConfirmRequest(BaseModel):
+    """Gap confirmation answers triggering Dossier learning and 1-page PDF generation."""
+
+    answers: list[TailorGapAnswerInput] = Field(default_factory=list)
+    candidate_header: CandidateHeaderInput | None = None
+
+
+class TailorSessionResponse(BaseModel):
+    """Full resume tailoring session state, metadata, and interview prep notes."""
+
+    id: str
+    user_id: str
+    job_id: str
+    status: TailorSessionStatus
+    provider: str
+    model: str
+    gap_questions: list[TailorGapQuestion] = Field(default_factory=list)
+    gap_answers: list[TailorGapAnswerRecord] = Field(default_factory=list)
+    tailored_content: TailoredResumeContent | None = None
+    interview_prep: InterviewPrepNotes | None = None
+    pdf_filename: str | None = None
+    pdf_ready: bool = False
+    page_count: int | None = None
+    compile_attempts: int = 0
+    error_message: str | None = None
+    created_at: datetime
+    updated_at: datetime

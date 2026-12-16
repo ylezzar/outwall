@@ -36,6 +36,7 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "territories",
         "user_job_states",
         "dossiers",
+        "tailor_sessions",
     }.issubset(tables)
     ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
     assert {
@@ -46,7 +47,21 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "scored_at",
         "status_updated_at",
         "last_expedition_id",
+        "applied_tailor_session_id",
     }.issubset(ujs_cols)
+    tailor_cols = {col["name"] for col in insp.get_columns("tailor_sessions")}
+    assert {
+        "user_id",
+        "job_id",
+        "status",
+        "gap_questions_json",
+        "gap_answers_json",
+        "tailored_content_json",
+        "interview_prep_json",
+        "pdf_path",
+        "pdf_filename",
+        "page_count",
+    }.issubset(tailor_cols)
     dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
     assert {
         "skills_json",
@@ -55,6 +70,14 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "experience_highlights_json",
         "non_experience_guardrails_json",
     }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0002_dossier_and_flare_scoring")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "tailor_sessions" not in set(insp.get_table_names())
+    ujs_cols_after_0003 = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "applied_tailor_session_id" not in ujs_cols_after_0003
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0001_initial_schema")

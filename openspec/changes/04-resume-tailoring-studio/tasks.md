@@ -2,9 +2,9 @@
 
 ## 1. Schema, Config & Dependencies
 
-- [ ] 1.1 Add `pypdf>=5.0.0` to `backend/pyproject.toml` and extend `Settings` (`backend/src/outwall/config.py`) with `tailor_output_dir` (default `data/resumes`), `typst_bin` (default `typst`), `tailor_max_questions` (default `5`), `tailor_max_compile_attempts` (default `3`), and local-only `resume_candidate_*` header settings (`full_name`, `email`, `phone`, `location`, `linkedin`, `github`, `website`); verify `pip install -e "backend[dev]"` succeeds.
-- [ ] 1.2 Add `TailorSession` ORM model (`tailor_sessions` table with `user_id` FK and `job_id` FK) and `applied_tailor_session_id` FK column on `UserJobState` in `backend/src/outwall/models.py`, plus Pydantic v2 request/response schemas in `backend/src/outwall/schemas.py`.
-- [ ] 1.3 Create Alembic migration `backend/alembic/versions/0003_tailor_sessions.py` (using `batch_alter_table` on `user_job_states` for SQLite/Postgres compatibility), extend `backend/tests/test_schema_and_seed.py` for upgrade/downgrade verification, and run `make migrate-check`.
+- [x] 1.1 Add `pypdf>=5.0.0` to `backend/pyproject.toml` and extend `Settings` (`backend/src/outwall/config.py`) with `tailor_output_dir` (default `data/resumes`), `typst_bin` (default `typst`), `tailor_max_questions` (default `5`), `tailor_max_compile_attempts` (default `3`), and local-only `resume_candidate_*` header settings (`full_name`, `email`, `phone`, `location`, `linkedin`, `github`, `website`); verify `pip install -e "backend[dev]"` succeeds.
+- [x] 1.2 Add `TailorSession` ORM model (`tailor_sessions` table with `user_id` FK and `job_id` FK) and `applied_tailor_session_id` FK column on `UserJobState` in `backend/src/outwall/models.py`, plus Pydantic v2 request/response schemas in `backend/src/outwall/schemas.py`.
+- [x] 1.3 Create Alembic migration `backend/alembic/versions/0003_tailor_sessions.py` (using `batch_alter_table` on `user_job_states` for SQLite/Postgres compatibility), extend `backend/tests/test_schema_and_seed.py` for upgrade/downgrade verification, and run `make migrate-check`.
 
 ## 2. Tailoring Core Logic — Gap Extraction, Guardrails & Dossier Learning
 
