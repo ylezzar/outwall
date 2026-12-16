@@ -1,0 +1,228 @@
+"""Comprehensive unit tests for territory matching, keyword scoring, and salary parsing."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from outwall.filtering import (
+    FilterConfig,
+    check_title_exclusion,
+    evaluate_full_job,
+    evaluate_pre_detail,
+    evaluate_salary_floor,
+    extract_salary,
+    filter_config_from_defaults,
+    is_placeholder_location,
+    match_territories,
+    score_keywords,
+)
+from outwall.models import Territory
+from outwall.seed import seed_defaults
+
+
+def _load_territories(db_session: Session) -> list[Territory]:
+    seed_defaults(db_session)
+    return list(
+        db_session.scalars(
+            select(Territory)
+            .where(Territory.user_id == "local-default")
+            .order_by(Territory.priority)
+        ).all()
+    )
+
+
+def test_vancouver_bc_vs_vancouver_wa_disambiguation(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+
+    bc_match = match_territories(["Vancouver, BC, Canada"], "Vancouver, BC, Canada", territories)
+    assert bc_match.matched_territory is not None
+    assert bc_match.matched_territory.slug == "vancouver_bc"
+    assert [t.slug for t in bc_match.matched_territories] == ["vancouver_bc"]
+
+    wa_match = match_territories(["Vancouver, WA, USA"], "Vancouver, WA, USA", territories)
+    assert wa_match.matched_territory is not None
+    assert wa_match.matched_territory.slug == "washington_us"
+    assert [t.slug for t in wa_match.matched_territories] == ["washington_us"]
+
+    bare_match = match_territories(["Vancouver"], "Vancouver", territories)
+    assert bare_match.matched_territory is None
+
+
+def test_washington_dc_is_excluded_from_washington_state(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+
+    for loc in ("Washington, DC", "Washington, D.C.", "District of Columbia"):
+        result = match_territories([loc], loc, territories)
+        assert result.matched_territory is None
+        assert result.matched_territories == []
+
+
+def test_priority_ordering_for_multi_location_postings(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+
+    result = match_territories(
+        ["San Diego, CA", "Sunnyvale, CA"],
+        "San Diego, CA | Sunnyvale, CA",
+        territories,
+    )
+    assert result.matched_territory is not None
+    assert result.matched_territory.slug == "bay_area"
+    assert [t.slug for t in result.matched_territories] == ["bay_area", "san_diego"]
+
+
+def test_workday_placeholder_location_defers_rejection(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+    cfg = filter_config_from_defaults()
+
+    assert is_placeholder_location(["3 Locations"], "3 Locations") is True
+    assert is_placeholder_location(["Multiple Locations"], "Multiple Locations") is True
+    assert is_placeholder_location(["Seattle, WA"], "Seattle, WA") is False
+
+    pre = evaluate_pre_detail(
+        title="Senior Networking Systems Architect",
+        team="Architecture",
+        locations=["3 Locations"],
+        location_raw="3 Locations",
+        territories=territories,
+        filter_config=cfg,
+    )
+    assert pre.passed is True
+    assert pre.deferred_placeholder is True
+
+    # Resolved to non-target locations -> rejected as filtered_location
+    rejected = evaluate_full_job(
+        title="Principal DPDK Kernel Engineer",
+        team=None,
+        locations=["US, TX, Austin", "US, NC, Durham"],
+        location_raw="US, TX, Austin | US, NC, Durham",
+        description_text="DPDK C++ kernel",
+        salary_raw_hint=None,
+        broad_portal=True,
+        territories=territories,
+        filter_config=cfg,
+    )
+    assert rejected.triage_status == "filtered_location"
+
+
+def test_boundary_aware_title_exclusions() -> None:
+    cfg = filter_config_from_defaults()
+
+    assert (
+        check_title_exclusion(
+            "Senior Network Management Engineer",
+            "Cloud Infrastructure",
+            cfg.excluded_title_keywords,
+            cfg.excluded_team_keywords,
+        )
+        is None
+    )
+    assert (
+        check_title_exclusion(
+            "Engineering Manager, Core Networking",
+            "Core",
+            cfg.excluded_title_keywords,
+            cfg.excluded_team_keywords,
+        )
+        == "excluded_title:manager"
+    )
+    assert (
+        check_title_exclusion(
+            "Systems Engineer",
+            "Apple Store Retail",
+            cfg.excluded_title_keywords,
+            cfg.excluded_team_keywords,
+        )
+        == "excluded_team:retail"
+    )
+
+
+def test_special_symbol_keywords_and_broad_portal_threshold(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+    cfg = filter_config_from_defaults()
+
+    score, matched = score_keywords(
+        title="5G Systems Engineer",
+        description="Strong C++17, C/C++, DPDK, and eBPF experience required.",
+        team=None,
+        positive_keywords=cfg.positive_keywords,
+    )
+    assert "c++" in matched
+    assert "dpdk" in matched
+    assert "ebpf" in matched
+    assert "5g" in matched
+    assert score >= 12
+
+    low_signal = evaluate_full_job(
+        title="Backend Engineer",
+        team="Core",
+        locations=["Seattle, WA"],
+        location_raw="Seattle, WA",
+        description_text="Build python web services.",
+        salary_raw_hint=None,
+        broad_portal=True,
+        territories=territories,
+        filter_config=FilterConfig(
+            excluded_title_keywords=cfg.excluded_title_keywords,
+            excluded_team_keywords=cfg.excluded_team_keywords,
+            positive_keywords=cfg.positive_keywords,
+            broad_portal_min_pre_score=3,
+        ),
+    )
+    assert low_signal.triage_status == "filtered_keywords"
+
+
+def test_multi_format_salary_extraction_and_ignores() -> None:
+    apple_sal = extract_salary("The base pay range is between $150,400 and $277,600 annually.")
+    assert (apple_sal.salary_min, apple_sal.salary_max, apple_sal.salary_currency) == (
+        150400,
+        277600,
+        "USD",
+    )
+
+    nv_sal = extract_salary("Base salary range: 157,500 USD – 299,000 USD.")
+    assert (nv_sal.salary_min, nv_sal.salary_max, nv_sal.salary_currency) == (
+        157500,
+        299000,
+        "USD",
+    )
+
+    ca_sal = extract_salary("Vancouver range: CA$155,000–$195,000.")
+    assert (ca_sal.salary_min, ca_sal.salary_max, ca_sal.salary_currency) == (
+        155000,
+        195000,
+        "CAD",
+    )
+
+    k_sal = extract_salary("Total base compensation: $160k - $210k.")
+    assert (k_sal.salary_min, k_sal.salary_max, k_sal.salary_currency) == (
+        160000,
+        210000,
+        "USD",
+    )
+
+    hourly = extract_salary("Contractor rate: $55/hr - $75/hr.")
+    assert hourly.salary_min is None and hourly.salary_max is None
+
+    revenue = extract_salary("Our business generated $400,000,000 in revenue last year.")
+    assert revenue.salary_min is None and revenue.salary_max is None
+
+
+def test_salary_floor_evaluation_policy_and_currency_parity() -> None:
+    floor = 165_000
+
+    assert evaluate_salary_floor(110_000, 130_000, "USD", floor, "USD") == "below_floor"
+    assert evaluate_salary_floor(150_400, 277_600, "USD", floor, "USD") == "straddles_floor"
+    assert evaluate_salary_floor(184_700, 324_800, "USD", floor, "USD") == "meets_floor"
+    assert evaluate_salary_floor(None, None, None, floor, "USD") == "unlisted"
+
+    # CAD 155,000 - 195,000 converted at 1.38 = USD 112,319 - 141,304 -> below USD 165,000 floor
+    assert (
+        evaluate_salary_floor(155_000, 195_000, "CAD", 165_000, "USD", usd_to_cad=1.38)
+        == "below_floor"
+    )
+    # USD 150,000 - 200,000 converted at 1.38 = CAD 207,000 - 276,000 -> meets CAD 155,000 floor
+    assert (
+        evaluate_salary_floor(150_000, 200_000, "USD", 155_000, "CAD", usd_to_cad=1.38)
+        == "meets_floor"
+    )

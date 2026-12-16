@@ -14,10 +14,10 @@
 
 ## 3. Deterministic Territory, Keyword & Salary Engine
 
-- [ ] 3.1 Implement territory matcher with Vancouver BC/WA and Washington DC disambiguation plus Workday placeholder location deferral.
-- [ ] 3.2 Implement boundary-aware title exclusion filter and weighted keyword pre-scorer (`c++`, `dpdk`, `ebpf`, `5g`, etc.).
-- [ ] 3.3 Implement multi-format base-salary extractor (`$X–$Y`, `between $X and $Y`, `X USD – Y USD`, `CA$X–$Y`) and currency parity evaluator (`below_floor`, `straddles_floor`, `meets_floor`, `unlisted`).
-- [ ] 3.4 Write comprehensive unit tests covering territory edge cases, title boundaries, and all salary formats/policies.
+- [x] 3.1 Implement territory matcher with Vancouver BC/WA and Washington DC disambiguation plus Workday placeholder location deferral.
+- [x] 3.2 Implement boundary-aware title exclusion filter and weighted keyword pre-scorer (`c++`, `dpdk`, `ebpf`, `5g`, etc.).
+- [x] 3.3 Implement multi-format base-salary extractor (`$X–$Y`, `between $X and $Y`, `X USD – Y USD`, `CA$X–$Y`) and currency parity evaluator (`below_floor`, `straddles_floor`, `meets_floor`, `unlisted`).
+- [x] 3.4 Write comprehensive unit tests covering territory edge cases, title boundaries, and all salary formats/policies.
 
 ## 4. REST API Endpoints & Integration Tests
 
