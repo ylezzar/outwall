@@ -12,8 +12,8 @@
 
 ## 3. Slate Scout Regiment Theme, Wing Mark & Responsive App Shell
 
-- [ ] 3.1 Implement the dark-first Slate Scout Regiment theme (`#090d16` / `#0f172a` surfaces, `#1e293b` borders, tabular monospace metrics), minimalist geometric wing SVG mark (`ScoutWingMark`), semantic `FlareBadge` (`Green Flare` / `Amber Flare` / `Red Flare`), `SalaryBadge`, `OfflineBanner`, and responsive `AppShell` (desktop left navigation rail and mobile bottom bar across all 4 routes).
-- [ ] 3.2 Configure Vitest + React Testing Library (`web/vitest.config.ts`, `web/src/test/setup.ts`) and add component tests verifying `AppShell` responsive links, `FlareBadge` variants, and `OfflineBanner` states; verify `npm test` passes.
+- [x] 3.1 Implement the dark-first Slate Scout Regiment theme (`#090d16` / `#0f172a` surfaces, `#1e293b` borders, tabular monospace metrics), minimalist geometric wing SVG mark (`ScoutWingMark`), semantic `FlareBadge` (`Green Flare` / `Amber Flare` / `Red Flare`), `SalaryBadge`, `OfflineBanner`, and responsive `AppShell` (desktop left navigation rail and mobile bottom bar across all 4 routes).
+- [x] 3.2 Configure Vitest + React Testing Library (`web/vitest.config.ts`, `web/src/test/setup.ts`) and add component tests verifying `AppShell` responsive links, `FlareBadge` variants, and `OfflineBanner` states; verify `npm test` passes.
 
 ## 4. Flare Feed (Home), Filters, Split-Pane Inspector & Keyboard Shortcuts
 
