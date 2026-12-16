@@ -7,7 +7,7 @@ Manage per-user candidate dossiers—storing role archetypes, verified skills, w
 ## ADDED Requirements
 
 ### Requirement: User-Scoped Dossier Persistence and CRUD
-The system SHALL store candidate dossiers scoped per user (`user_id` foreign key with at most one dossier per user) containing `headline`, `summary`, `work_authorization`, `role_archetypes`, `verified_skills`, `experience_highlights`, `non_experience_guardrails`, `source_format`, `created_at`, and `updated_at`, and SHALL expose `GET /api/v1/dossier` and `PUT /api/v1/dossier`.
+The system SHALL store one candidate dossier per user (`user_id` FK) with `headline`, `summary`, `work_authorization`, `role_archetypes`, categorized `skills`, flat `verified_skills`, `experience_highlights`, appendable `verified_facts`, and `non_experience_guardrails` (`do_not_claim` / `do_not_ask_again`), and SHALL expose `GET /api/v1/dossier`, `PUT /api/v1/dossier`, and incremental append `PATCH /api/v1/dossier`.
 
 #### Scenario: Fetching dossier before configuration returns 404
 - **WHEN** a client sends `GET /api/v1/dossier` for a user who has not configured a dossier yet
@@ -20,6 +20,10 @@ The system SHALL store candidate dossiers scoped per user (`user_id` foreign key
 #### Scenario: Dossiers are strictly isolated across users
 - **WHEN** user A saves a dossier and user B queries `GET /api/v1/dossier`
 - **THEN** user B MUST NOT receive user A's dossier data
+
+#### Scenario: Incrementally appending skills, guardrails, and verified facts via PATCH preserves existing entries
+- **WHEN** a client sends `PATCH /api/v1/dossier` with new categorized `skills`, `non_experience_guardrails` (`do_not_claim`, `do_not_ask_again`), `verified_facts`, or `experience_highlights`
+- **THEN** the API MUST merge and deduplicate the new entries into the existing dossier without overwriting prior categories, facts, or guardrails, keep `verified_skills` synchronized, and reject an empty append payload with `422 Unprocessable Content`
 
 ### Requirement: Runtime YAML Experience Import with PII Stripping
 The system SHALL expose `POST /api/v1/dossier/import-yaml` accepting raw YAML text at runtime (such as a local `master_experience.yaml`), parsing it safely into the user's dossier (`role_archetypes`, flattened/deduplicated `verified_skills`, `work_authorization`, `experience_highlights`, and `non_experience_guardrails`), stripping personal contact PII fields before persistence, and never reading arbitrary server filesystem paths from API requests or storing personal experience YAML files in git.

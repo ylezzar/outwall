@@ -24,6 +24,11 @@ data/
 .env
 .env.*
 !.env.example
+master_experience.yaml
+*experience*.yaml
+*experience*.yml
+*resume*.yaml
+*resume*.yml
 
 # macOS / Apple / Xcode
 .DS_Store

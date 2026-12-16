@@ -1,0 +1,639 @@
+"""Candidate Dossier persistence and PII-stripping runtime YAML importer."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+import yaml
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from outwall.models import Dossier
+from outwall.schemas import (
+    DossierAppendRequest,
+    DossierResponse,
+    DossierUpsertRequest,
+    ExperienceHighlight,
+    NonExperienceGuardrail,
+    RoleArchetype,
+    SkillCategory,
+    VerifiedFact,
+    WorkAuthorization,
+)
+
+_PII_KEYS = frozenset(
+    {
+        "email",
+        "emails",
+        "phone",
+        "phone_number",
+        "mobile",
+        "telephone",
+        "address",
+        "street",
+        "street_address",
+        "home_address",
+        "postal_code",
+        "zip",
+        "zip_code",
+        "ssn",
+        "sin",
+        "dob",
+        "date_of_birth",
+        "birthdate",
+        "contact",
+        "contact_info",
+        "personal_info",
+        "personal_details",
+    }
+)
+
+
+def strip_pii(data: Any) -> Any:
+    """Recursively remove personal contact and identity PII keys from parsed mappings."""
+    if isinstance(data, dict):
+        cleaned: dict[str, Any] = {}
+        for key, value in data.items():
+            key_norm = str(key).strip().lower()
+            if key_norm in _PII_KEYS:
+                continue
+            cleaned[str(key)] = strip_pii(value)
+        return cleaned
+    if isinstance(data, list):
+        return [strip_pii(item) for item in data]
+    return data
+
+
+def _flatten_strings(value: Any) -> list[str]:
+    """Flatten nested lists/mappings of skills or tags into deduplicated strings."""
+    collected: list[str] = []
+    if isinstance(value, str):
+        for part in value.split(","):
+            item = part.strip()
+            if item:
+                collected.append(item)
+    elif isinstance(value, list | tuple | set):
+        for elem in value:
+            collected.extend(_flatten_strings(elem))
+    elif isinstance(value, dict):
+        for elem in value.values():
+            collected.extend(_flatten_strings(elem))
+
+    seen: set[str] = set()
+    deduped: list[str] = []
+    for item in collected:
+        lowered = item.lower()
+        if lowered not in seen:
+            seen.add(lowered)
+            deduped.append(item)
+    return deduped
+
+
+def _parse_work_authorization(raw: Any) -> WorkAuthorization:
+    if isinstance(raw, str):
+        text = raw.strip()
+        lowered = text.lower()
+        canadian_citizen = "canadian citizen" in lowered
+        canada_auth = canadian_citizen or "authorized to work in canada" in lowered
+        us_auth = "tn visa" in lowered or "authorized to work in the us" in lowered
+        return WorkAuthorization(
+            canadian_citizen=canadian_citizen,
+            canada_work_authorized=canada_auth,
+            us_work_authorized=us_auth,
+            notes=text or None,
+        )
+    if not isinstance(raw, dict):
+        return WorkAuthorization()
+
+    citizenships = {str(c).strip().lower() for c in (raw.get("citizenships") or []) if c}
+    authorized_countries = {
+        str(c).strip().lower() for c in (raw.get("authorized_countries") or []) if c
+    }
+    clearances = [
+        str(c).strip()
+        for c in (raw.get("security_clearances") or raw.get("clearances") or [])
+        if str(c).strip()
+    ]
+
+    us_citizen = bool(raw.get("us_citizen")) or bool(
+        {"us", "usa", "united states"} & citizenships
+    )
+    canadian_citizen = bool(raw.get("canadian_citizen")) or bool(
+        {"ca", "can", "canada"} & citizenships
+    )
+    us_work_authorized = bool(raw.get("us_work_authorized")) or us_citizen or bool(
+        {"us", "usa", "united states"} & authorized_countries
+    )
+    canada_work_authorized = bool(raw.get("canada_work_authorized")) or canadian_citizen or bool(
+        {"ca", "can", "canada"} & authorized_countries
+    )
+    has_clearance = bool(raw.get("has_security_clearance")) or bool(clearances)
+    itar_eligible = bool(raw.get("itar_eligible")) or us_citizen
+
+    return WorkAuthorization(
+        us_citizen=us_citizen,
+        canadian_citizen=canadian_citizen,
+        us_work_authorized=us_work_authorized,
+        canada_work_authorized=canada_work_authorized,
+        requires_sponsorship=bool(raw.get("requires_sponsorship", False)),
+        has_security_clearance=has_clearance,
+        security_clearances=clearances,
+        itar_eligible=itar_eligible,
+        notes=str(raw["notes"]).strip() if raw.get("notes") else None,
+    )
+
+
+def _parse_archetypes(raw: Any) -> list[RoleArchetype]:
+    if not raw:
+        return []
+    items: list[RoleArchetype] = []
+    if isinstance(raw, dict):
+        entries = [
+            {"name": k, **(v if isinstance(v, dict) else {"description": v})}
+            for k, v in raw.items()
+        ]
+    elif isinstance(raw, list):
+        entries = list(raw)
+    else:
+        return []
+
+    for idx, entry in enumerate(entries):
+        if isinstance(entry, str) and entry.strip():
+            items.append(RoleArchetype(name=entry.strip(), priority=(idx + 1) * 10))
+        elif isinstance(entry, dict):
+            name = str(entry.get("name") or entry.get("title") or entry.get("role") or "").strip()
+            if not name:
+                continue
+            items.append(
+                RoleArchetype(
+                    name=name,
+                    description=(
+                        str(entry["description"]).strip() if entry.get("description") else None
+                    ),
+                    target_titles=_flatten_strings(
+                        entry.get("target_titles") or entry.get("titles") or []
+                    ),
+                    key_strengths=_flatten_strings(
+                        entry.get("key_strengths") or entry.get("strengths") or []
+                    ),
+                    priority=int(entry.get("priority", (idx + 1) * 10)),
+                )
+            )
+    return items
+
+
+def _parse_guardrails(raw: Any) -> list[NonExperienceGuardrail]:
+    if not raw:
+        return []
+    if isinstance(raw, dict):
+        entries: list[Any] = [
+            {"skill": k, **(v if isinstance(v, dict) else {"reason": str(v)})}
+            for k, v in raw.items()
+        ]
+    elif isinstance(raw, list):
+        entries = list(raw)
+    else:
+        return []
+
+    guardrails: list[NonExperienceGuardrail] = []
+    for entry in entries:
+        if isinstance(entry, str) and entry.strip():
+            guardrails.append(NonExperienceGuardrail(skill=entry.strip()))
+        elif isinstance(entry, dict):
+            skill = str(
+                entry.get("skill") or entry.get("term") or entry.get("name") or ""
+            ).strip()
+            if not skill:
+                continue
+            keywords = _flatten_strings(entry.get("keywords") or entry.get("aliases") or [])
+            reason = str(entry["reason"]).strip() if entry.get("reason") else None
+            require_mandatory = bool(entry.get("require_mandatory_context", True))
+            do_not_claim = bool(entry.get("do_not_claim", True))
+            do_not_ask_again = bool(entry.get("do_not_ask_again", True))
+            guardrails.append(
+                NonExperienceGuardrail(
+                    skill=skill,
+                    keywords=keywords,
+                    reason=reason,
+                    require_mandatory_context=require_mandatory,
+                    do_not_claim=do_not_claim,
+                    do_not_ask_again=do_not_ask_again,
+                )
+            )
+    return guardrails
+
+
+def _parse_categorized_skills(raw: Any) -> list[SkillCategory]:
+    if not raw:
+        return []
+    categories: list[SkillCategory] = []
+    if isinstance(raw, dict):
+        for cat_name, cat_items in raw.items():
+            name = str(cat_name).strip()
+            items = _flatten_strings(cat_items)
+            if name and items:
+                categories.append(SkillCategory(category=name, items=items))
+        return categories
+
+    if isinstance(raw, list):
+        if all(isinstance(elem, dict) for elem in raw):
+            for entry in raw:
+                cat = str(entry.get("category") or entry.get("name") or "").strip()
+                items = _flatten_strings(entry.get("items") or entry.get("skills") or [])
+                if cat and items:
+                    categories.append(SkillCategory(category=cat, items=items))
+            return categories
+        flat = _flatten_strings(raw)
+        if flat:
+            return [SkillCategory(category="general", items=flat)]
+    return []
+
+
+def _sync_verified_skills(
+    skills: list[SkillCategory],
+    explicit_verified: list[str],
+) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    for item in [*explicit_verified, *(s for cat in skills for s in cat.items)]:
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        lowered = cleaned.lower()
+        if lowered not in seen:
+            seen.add(lowered)
+            merged.append(cleaned)
+    return merged
+
+
+def _parse_verified_facts(raw: Any) -> list[VerifiedFact]:
+    if not raw:
+        return []
+    if isinstance(raw, dict):
+        entries: list[Any] = []
+        for cat_name, val in raw.items():
+            if isinstance(val, list):
+                for elem in val:
+                    if isinstance(elem, str):
+                        entries.append({"category": cat_name, "statement": elem})
+                    elif isinstance(elem, dict):
+                        entries.append({"category": cat_name, **elem})
+            elif isinstance(val, str):
+                entries.append({"category": cat_name, "statement": val})
+    elif isinstance(raw, list):
+        entries = list(raw)
+    else:
+        return []
+
+    facts: list[VerifiedFact] = []
+    for entry in entries:
+        if isinstance(entry, str) and entry.strip():
+            facts.append(VerifiedFact(statement=entry.strip()))
+        elif isinstance(entry, dict):
+            stmt = str(
+                entry.get("statement")
+                or entry.get("text")
+                or entry.get("fact")
+                or entry.get("bullet")
+                or ""
+            ).strip()
+            if not stmt:
+                continue
+            facts.append(
+                VerifiedFact(
+                    category=str(entry.get("category") or "general").strip() or "general",
+                    statement=stmt,
+                    tags=_flatten_strings(entry.get("tags") or []),
+                    source=str(entry.get("source") or "yaml").strip() or "yaml",
+                )
+            )
+    return facts
+
+
+def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
+    if not isinstance(raw, list):
+        return []
+    items: list[ExperienceHighlight] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        role = str(entry.get("role") or entry.get("title") or entry.get("name") or "").strip()
+        if not role:
+            continue
+        org_raw = entry.get("organization") or entry.get("company")
+        period_raw = entry.get("period") or entry.get("dates")
+        items.append(
+            ExperienceHighlight(
+                organization=str(org_raw).strip() if org_raw else None,
+                role=role,
+                period=str(period_raw).strip() if period_raw else None,
+                highlights=_flatten_strings(
+                    entry.get("highlights")
+                    or entry.get("bullets")
+                    or entry.get("achievements")
+                    or []
+                ),
+                technologies=_flatten_strings(
+                    entry.get("technologies") or entry.get("tech") or entry.get("skills") or []
+                ),
+            )
+        )
+    return items
+
+
+def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
+    """Safely parse a runtime experience YAML string into a sanitized Dossier payload."""
+    try:
+        loaded = yaml.safe_load(yaml_content)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML syntax: {exc}") from exc
+
+    if not isinstance(loaded, dict):
+        raise ValueError("Experience YAML must parse to a top-level mapping/object.")
+
+    sanitized: dict[str, Any] = strip_pii(loaded)
+    if not sanitized:
+        raise ValueError("Experience YAML contained no importable fields after sanitization.")
+
+    nested_profile: dict[str, Any] = {}
+    for container_key in ("candidate", "profile"):
+        container = sanitized.get(container_key)
+        if isinstance(container, dict):
+            nested_profile = container
+            break
+
+    headline_raw = (
+        sanitized.get("headline")
+        or sanitized.get("title")
+        or sanitized.get("target_title")
+        or nested_profile.get("headline")
+        or nested_profile.get("title")
+    )
+    raw_profile_val = sanitized.get("profile")
+    summary_raw = (
+        sanitized.get("summary")
+        or sanitized.get("positioning")
+        or nested_profile.get("summary")
+        or nested_profile.get("positioning")
+        or (raw_profile_val if isinstance(raw_profile_val, str) else None)
+    )
+    work_auth_raw = (
+        sanitized.get("work_authorization")
+        or sanitized.get("authorization")
+        or sanitized.get("eligibility")
+        or nested_profile.get("work_authorization")
+        or nested_profile.get("authorization")
+        or nested_profile.get("eligibility")
+    )
+    archetypes_raw = (
+        sanitized.get("role_archetypes")
+        or sanitized.get("archetypes")
+        or sanitized.get("target_roles")
+    )
+    skills_raw = (
+        sanitized.get("verified_skills")
+        or sanitized.get("skills")
+        or sanitized.get("technical_skills")
+        or sanitized.get("core_skills")
+    )
+    experience_raw = (
+        sanitized.get("experience_highlights")
+        or sanitized.get("experience")
+        or sanitized.get("work_experience")
+        or sanitized.get("employment")
+        or sanitized.get("roles")
+        or sanitized.get("projects")
+    )
+    guardrails_raw = (
+        sanitized.get("non_experience_guardrails")
+        or sanitized.get("guardrails")
+        or sanitized.get("non_experience")
+        or sanitized.get("non_experience_skills")
+        or sanitized.get("exclusions")
+        or sanitized.get("do_not_claim")
+    )
+
+    facts_raw = (
+        sanitized.get("verified_facts")
+        or sanitized.get("facts")
+        or sanitized.get("verified_bullets")
+    )
+    categorized_skills = _parse_categorized_skills(skills_raw)
+    explicit_flat = _flatten_strings(sanitized.get("verified_skills"))
+    synced_verified = _sync_verified_skills(categorized_skills, explicit_flat)
+
+    return DossierUpsertRequest(
+        headline=str(headline_raw).strip() if headline_raw else None,
+        summary=str(summary_raw).strip() if summary_raw else None,
+        work_authorization=_parse_work_authorization(work_auth_raw),
+        role_archetypes=_parse_archetypes(archetypes_raw),
+        skills=categorized_skills,
+        verified_skills=synced_verified,
+        experience_highlights=_parse_experience_highlights(experience_raw),
+        verified_facts=_parse_verified_facts(facts_raw),
+        non_experience_guardrails=_parse_guardrails(guardrails_raw),
+    )
+
+
+def get_dossier(session: Session, user_id: str) -> Dossier | None:
+    """Return the active user's Dossier or None."""
+    return session.scalar(select(Dossier).where(Dossier.user_id == user_id))
+
+
+def upsert_dossier(
+    session: Session,
+    user_id: str,
+    payload: DossierUpsertRequest,
+    *,
+    source_format: str = "json",
+) -> Dossier:
+    """Create or update the user's single Dossier row idempotently."""
+    now = datetime.now(UTC)
+    synced_skills = _sync_verified_skills(payload.skills, payload.verified_skills)
+    skills_dump = [cat.model_dump(mode="json") for cat in payload.skills]
+    facts_dump = [fact.model_dump(mode="json") for fact in payload.verified_facts]
+    guardrails_dump = [g.model_dump(mode="json") for g in payload.non_experience_guardrails]
+
+    dossier = get_dossier(session, user_id)
+    if dossier is None:
+        dossier = Dossier(
+            user_id=user_id,
+            headline=payload.headline,
+            summary=payload.summary,
+            work_authorization_json=payload.work_authorization.model_dump(mode="json"),
+            role_archetypes_json=[
+                item.model_dump(mode="json") for item in payload.role_archetypes
+            ],
+            skills_json=skills_dump,
+            verified_skills_json=synced_skills,
+            experience_highlights_json=[
+                item.model_dump(mode="json") for item in payload.experience_highlights
+            ],
+            verified_facts_json=facts_dump,
+            non_experience_guardrails_json=guardrails_dump,
+            source_format=source_format,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(dossier)
+    else:
+        dossier.headline = payload.headline
+        dossier.summary = payload.summary
+        dossier.work_authorization_json = payload.work_authorization.model_dump(mode="json")
+        dossier.role_archetypes_json = [
+            item.model_dump(mode="json") for item in payload.role_archetypes
+        ]
+        dossier.skills_json = skills_dump
+        dossier.verified_skills_json = synced_skills
+        dossier.experience_highlights_json = [
+            item.model_dump(mode="json") for item in payload.experience_highlights
+        ]
+        dossier.verified_facts_json = facts_dump
+        dossier.non_experience_guardrails_json = guardrails_dump
+        dossier.source_format = source_format
+        dossier.updated_at = now
+
+    session.commit()
+    session.refresh(dossier)
+    return dossier
+
+
+def append_to_dossier(
+    session: Session,
+    user_id: str,
+    payload: DossierAppendRequest,
+) -> Dossier:
+    """Incrementally append skills, guardrails, verified facts, or experience bullets."""
+    now = datetime.now(UTC)
+    dossier = get_dossier(session, user_id)
+    if dossier is None:
+        dossier = upsert_dossier(session, user_id, DossierUpsertRequest(), source_format="json")
+
+    existing_skills = [
+        SkillCategory.model_validate(item) for item in (dossier.skills_json or [])
+    ]
+    cat_index = {cat.category.strip().lower(): cat for cat in existing_skills}
+    for incoming_cat in payload.skills:
+        key = incoming_cat.category.strip().lower()
+        clean_items = _flatten_strings(incoming_cat.items)
+        if key in cat_index:
+            cat_index[key].items = _flatten_strings([*cat_index[key].items, *clean_items])
+        elif clean_items:
+            new_cat = SkillCategory(category=incoming_cat.category.strip(), items=clean_items)
+            existing_skills.append(new_cat)
+            cat_index[key] = new_cat
+
+    existing_guardrails = [
+        NonExperienceGuardrail.model_validate(item)
+        for item in (dossier.non_experience_guardrails_json or [])
+    ]
+    guardrail_index = {g.skill.strip().lower(): g for g in existing_guardrails}
+    for incoming_g in payload.non_experience_guardrails:
+        key = incoming_g.skill.strip().lower()
+        if key in guardrail_index:
+            target_g = guardrail_index[key]
+            target_g.keywords = _flatten_strings([*target_g.keywords, *incoming_g.keywords])
+            if incoming_g.reason:
+                target_g.reason = incoming_g.reason
+            target_g.do_not_claim = target_g.do_not_claim or incoming_g.do_not_claim
+            target_g.do_not_ask_again = (
+                target_g.do_not_ask_again or incoming_g.do_not_ask_again
+            )
+        else:
+            new_g = incoming_g.model_copy(
+                update={"added_at": incoming_g.added_at or now}
+            )
+            existing_guardrails.append(new_g)
+            guardrail_index[key] = new_g
+
+    existing_facts = [
+        VerifiedFact.model_validate(item) for item in (dossier.verified_facts_json or [])
+    ]
+    fact_seen = {fact.statement.strip().lower() for fact in existing_facts}
+    for incoming_fact in payload.verified_facts:
+        norm_stmt = incoming_fact.statement.strip().lower()
+        if norm_stmt not in fact_seen:
+            fact_seen.add(norm_stmt)
+            existing_facts.append(incoming_fact)
+
+    existing_highlights = [
+        ExperienceHighlight.model_validate(item)
+        for item in (dossier.experience_highlights_json or [])
+    ]
+    highlight_index = {
+        ((h.organization or "").strip().lower(), h.role.strip().lower()): h
+        for h in existing_highlights
+    }
+    for incoming_h in payload.experience_highlights:
+        h_key = ((incoming_h.organization or "").strip().lower(), incoming_h.role.strip().lower())
+        if h_key in highlight_index:
+            target_h = highlight_index[h_key]
+            target_h.highlights = _flatten_strings(
+                [*target_h.highlights, *incoming_h.highlights]
+            )
+            target_h.technologies = _flatten_strings(
+                [*target_h.technologies, *incoming_h.technologies]
+            )
+            if incoming_h.period and not target_h.period:
+                target_h.period = incoming_h.period
+        else:
+            existing_highlights.append(incoming_h)
+            highlight_index[h_key] = incoming_h
+
+    dossier.skills_json = [cat.model_dump(mode="json") for cat in existing_skills]
+    dossier.verified_skills_json = _sync_verified_skills(
+        existing_skills, list(dossier.verified_skills_json or [])
+    )
+    dossier.non_experience_guardrails_json = [
+        g.model_dump(mode="json") for g in existing_guardrails
+    ]
+    dossier.verified_facts_json = [fact.model_dump(mode="json") for fact in existing_facts]
+    dossier.experience_highlights_json = [
+        h.model_dump(mode="json") for h in existing_highlights
+    ]
+    dossier.updated_at = now
+
+    session.commit()
+    session.refresh(dossier)
+    return dossier
+
+
+def import_dossier_yaml(session: Session, user_id: str, yaml_content: str) -> Dossier:
+    """Parse runtime YAML experience data, strip PII, and persist the user's Dossier."""
+    payload = parse_experience_yaml(yaml_content)
+    return upsert_dossier(session, user_id, payload, source_format="yaml")
+
+
+def dossier_to_response(dossier: Dossier) -> DossierResponse:
+    """Convert a Dossier ORM model into its public API schema."""
+    return DossierResponse(
+        id=dossier.id,
+        user_id=dossier.user_id,
+        headline=dossier.headline,
+        summary=dossier.summary,
+        work_authorization=WorkAuthorization.model_validate(
+            dossier.work_authorization_json or {}
+        ),
+        role_archetypes=[
+            RoleArchetype.model_validate(item) for item in (dossier.role_archetypes_json or [])
+        ],
+        skills=[
+            SkillCategory.model_validate(item) for item in (dossier.skills_json or [])
+        ],
+        verified_skills=list(dossier.verified_skills_json or []),
+        experience_highlights=[
+            ExperienceHighlight.model_validate(item)
+            for item in (dossier.experience_highlights_json or [])
+        ],
+        verified_facts=[
+            VerifiedFact.model_validate(item) for item in (dossier.verified_facts_json or [])
+        ],
+        non_experience_guardrails=[
+            NonExperienceGuardrail.model_validate(item)
+            for item in (dossier.non_experience_guardrails_json or [])
+        ],
+        source_format=dossier.source_format,
+        created_at=dossier.created_at,
+        updated_at=dossier.updated_at,
+    )
