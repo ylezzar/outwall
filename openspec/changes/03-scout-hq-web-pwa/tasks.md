@@ -30,8 +30,8 @@
 
 ## 6. PWA Manifest, Icons & Offline Shell
 
-- [ ] 6.1 Add geometric wing vector and raster PWA icons (`web/public/favicon.svg`, `web/public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`), configure `web/public/manifest.webmanifest` and Apple macOS Dock / iOS Home Screen meta tags in `web/index.html`, and configure `vite-plugin-pwa` (`generateSW`, `navigateFallback: '/index.html'`, `navigateFallbackDenylist: [/^\/api\//, /^\/health$/]`, `NetworkOnly` for `/api/*` and `/health`).
-- [ ] 6.2 Verify `npm run build` outputs a valid `dist/manifest.webmanifest`, `dist/sw.js`, and all referenced icon assets with zero broken asset paths.
+- [x] 6.1 Add geometric wing vector and raster PWA icons (`web/public/favicon.svg`, `web/public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`), configure `web/public/manifest.webmanifest` and Apple macOS Dock / iOS Home Screen meta tags in `web/index.html`, and configure `vite-plugin-pwa` (`generateSW`, `navigateFallback: '/index.html'`, `navigateFallbackDenylist: [/^\/api\//, /^\/health$/]`, `NetworkOnly` for `/api/*` and `/health`).
+- [x] 6.2 Verify `npm run build` outputs a valid `dist/manifest.webmanifest`, `dist/sw.js`, and all referenced icon assets with zero broken asset paths.
 
 ## 7. Playwright Mocked E2E Smoke Suite, Makefile & CI Integration
 
