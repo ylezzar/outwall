@@ -40,5 +40,5 @@
 
 ## 8. Frontend Offline Tests, E2E Smoke & Final Verification
 
-- [ ] 8.1 Add OpenAPI-typed tailor fixtures to `web/src/test/fixtures.ts`, write Vitest unit/component tests (`web/src/features/tailor/TailorResumeDrawer.test.tsx`, `JobInspector` badge tests, shortcut suppression inside dialog), and extend `web/e2e/smoke.spec.ts` with mocked E2E verification of the full 3-step Tailoring Studio flow.
-- [ ] 8.2 Run `make check` and `make web-check` locally to verify all backend, OpenAPI/TypeScript drift, ESLint, Vitest, PWA build, and Playwright E2E checks pass cleanly, then perform a manual UI smoke test against a real Green Flare job before archiving.
+- [x] 8.1 Add OpenAPI-typed tailor fixtures to `web/src/test/fixtures.ts`, write Vitest unit/component tests (`web/src/features/tailor/TailorResumeDrawer.test.tsx`, `JobInspector` badge tests, shortcut suppression inside dialog), and extend `web/e2e/smoke.spec.ts` with mocked E2E verification of the full 3-step Tailoring Studio flow.
+- [x] 8.2 Run `make check` and `make web-check` locally to verify all backend, OpenAPI/TypeScript drift, ESLint, Vitest, PWA build, and Playwright E2E checks pass cleanly, then perform a manual UI smoke test against a real Green Flare job before archiving.

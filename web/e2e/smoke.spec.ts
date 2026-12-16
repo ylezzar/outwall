@@ -7,6 +7,9 @@ import {
   mockExpeditions,
   mockHealth,
   mockJobDetails,
+  mockMinimalPdfText,
+  mockTailorSessionAwaiting,
+  mockTailorSessionCompleted,
   mockTerritories,
   sampleValidYaml,
   toJobSummary,
@@ -18,6 +21,7 @@ async function installMockApi(page: Page) {
   const expeditions = structuredClone(mockExpeditions);
   let territories = structuredClone(mockTerritories);
   let dossier = structuredClone(mockDossier);
+  const tailorSessionsByJob: Record<string, Array<typeof mockTailorSessionCompleted>> = {};
 
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -158,10 +162,60 @@ async function installMockApi(page: Page) {
       const body = route.request().postDataJSON() as {
         triage_status?: string;
         notes?: string;
+        applied_tailor_session_id?: string | null;
       };
       if (body.triage_status) target.triage_status = body.triage_status;
       if (body.notes !== undefined) target.notes = body.notes;
+      if (body.applied_tailor_session_id !== undefined) {
+        target.applied_tailor_session_id = body.applied_tailor_session_id;
+      }
       await route.fulfill({ json: target });
+      return;
+    }
+
+    const tailorListMatch = pathname.match(/^\/api\/v1\/jobs\/([^/]+)\/tailor\/sessions$/);
+    if (tailorListMatch && method === "GET") {
+      await route.fulfill({ json: tailorSessionsByJob[tailorListMatch[1]] ?? [] });
+      return;
+    }
+    if (tailorListMatch && method === "POST") {
+      const jobId = tailorListMatch[1];
+      const created = { ...structuredClone(mockTailorSessionAwaiting), job_id: jobId };
+      tailorSessionsByJob[jobId] = [created as typeof mockTailorSessionCompleted];
+      await route.fulfill({ status: 201, json: created });
+      return;
+    }
+
+    const tailorConfirmMatch = pathname.match(/^\/api\/v1\/tailor\/sessions\/([^/]+)\/confirm$/);
+    if (tailorConfirmMatch && method === "POST") {
+      const sessionId = tailorConfirmMatch[1];
+      const completed = { ...structuredClone(mockTailorSessionCompleted), id: sessionId };
+      const targetJob = details[completed.job_id];
+      if (targetJob) {
+        targetJob.tailored_resume_count = (targetJob.tailored_resume_count ?? 0) + 1;
+      }
+      tailorSessionsByJob[completed.job_id] = [completed];
+      await route.fulfill({ json: completed });
+      return;
+    }
+
+    const tailorDetailMatch = pathname.match(/^\/api\/v1\/tailor\/sessions\/([^/]+)$/);
+    if (tailorDetailMatch && method === "GET") {
+      await route.fulfill({ json: mockTailorSessionCompleted });
+      return;
+    }
+
+    const tailorPdfMatch = pathname.match(/^\/api\/v1\/tailor\/sessions\/([^/]+)\/pdf$/);
+    if (tailorPdfMatch && method === "GET") {
+      const isDownload = url.searchParams.get("download") === "true";
+      await route.fulfill({
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `${isDownload ? "attachment" : "inline"}; filename="Jane_Doe_Resume.pdf"`,
+        },
+        body: Buffer.from(mockMinimalPdfText, "utf-8"),
+      });
       return;
     }
 
@@ -238,6 +292,43 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await page.keyboard.press("s");
   await page.getByRole("tab", { name: /Saved/i }).click();
   await expect(page.getByText("Senior Network Telemetry Engineer").first()).toBeVisible();
+
+  // 1b. Resume Tailoring Studio 3-step flow on remaining Green Flare
+  await page.getByRole("tab", { name: /Green Flares/i }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Tailor Resume/i }).click();
+  const tailorDialog = page.getByRole("dialog");
+  await expect(tailorDialog.getByRole("heading", { name: "Wireshark" })).toBeVisible();
+
+  await tailorDialog
+    .getByRole("region", { name: "Skill check: Wireshark" })
+    .getByRole("button", { name: "Yes, I have this" })
+    .click();
+  await tailorDialog
+    .getByRole("region", { name: "Skill check: BGP" })
+    .getByRole("button", { name: "Adjacent (Prep only)" })
+    .click();
+  await tailorDialog
+    .getByRole("region", { name: "Skill check: Kubernetes" })
+    .getByRole("button", { name: "No" })
+    .click();
+
+  await tailorDialog.getByRole("button", { name: /Generate 1-Page Resume/i }).click();
+  await expect(tailorDialog.getByTitle("Tailored 1-Page Resume Preview")).toBeVisible();
+  await expect(
+    tailorDialog.getByRole("link", { name: /Download Jane_Doe_Resume\.pdf/i }),
+  ).toBeVisible();
+
+  await tailorDialog.getByRole("tab", { name: /Interview Talking Points/i }).click();
+  await expect(tailorDialog.getByText("Matched Keywords")).toBeVisible();
+
+  await tailorDialog.getByRole("button", { name: /Mark Applied/i }).click();
+  await tailorDialog.getByRole("button", { name: /Close Tailoring Studio/i }).click();
+
+  await page.getByRole("tab", { name: /Applied/i }).click();
+  await expect(page.getByText("Applied w/ Tailored")).toBeVisible();
 
   // 2. Expeditions
   await page.getByRole("link", { name: /Expeditions/i }).first().click();
