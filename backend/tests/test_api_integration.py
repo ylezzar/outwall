@@ -149,7 +149,8 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert territories[0]["slug"] == "bay_area"
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 8
+        assert len(companies) == 9
+        assert "ciena" in {c["id"] for c in companies}
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:

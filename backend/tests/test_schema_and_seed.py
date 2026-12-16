@@ -97,7 +97,8 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     }
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 8
+    assert len(companies) == 9
+    assert "ciena" in {c.id for c in companies}
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",

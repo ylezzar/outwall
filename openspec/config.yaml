@@ -20,6 +20,7 @@ context: |
   - All automated tests MUST use recorded/mocked JSON fixtures — zero live network calls in CI.
   - Unlisted salaries are ALWAYS preserved (`unlisted`), never auto-rejected.
   - Never commit personal resumes, PII, or API keys/secrets to git.
+  - Every new test file, suite, or verification check MUST be covered by CI (`.github/workflows/ci.yml`) and `Makefile` (`make check`), and verified locally via `make check` before opening a PR.
 
   Git Workflow:
   - One branch per OpenSpec slice/change (e.g., `feat/01-core-api-ingestion`); never commit slice work directly to `main`; merge to `main` via Pull Requests using rebase and merge only (keep linear history; every commit must be self-contained and clean).
@@ -38,12 +39,14 @@ rules:
     - Document failure modes and idempotency guarantees.
   tasks:
     - Order tasks vertically (schema -> core logic -> API -> fixture tests) and include explicit test verification tasks.
+    - Confirm all new tests are executed automatically by CI (`.github/workflows/ci.yml`) and `make check`.
 
 operations:
   apply:
     guidance:
       - Implement strictly what is specified in the active change's `specs/` and `design.md`.
       - Run unit and integration tests using recorded fixtures before marking tasks complete.
+      - Ensure all new tests are covered by `.github/workflows/ci.yml` and `Makefile`, and run `make check` locally before committing final verification.
       - Work on a dedicated feature branch for the slice (e.g., `feat/<change-name>`), never directly on `main`.
       - Commit locally with a Conventional Commit message (subject <= 72 chars; details in wrapped body) after each completed task group passes tests; keep commits clean for rebase-only merges; never push without asking.
   archive:

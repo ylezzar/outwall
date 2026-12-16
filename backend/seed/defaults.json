@@ -323,6 +323,21 @@
       "enabled": true
     },
     {
+      "id": "ciena",
+      "name": "Ciena",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "ciena",
+        "wd_instance": "wd5",
+        "site": "Careers",
+        "search_text": "software engineer",
+        "limit": 20,
+        "max_pages": 2
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
       "id": "cloudflare",
       "name": "Cloudflare",
       "connector_type": "greenhouse",

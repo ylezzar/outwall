@@ -155,3 +155,26 @@ non_experience_guardrails:
 def test_yaml_import_rejects_malformed_or_empty_yaml(bad_yaml: str) -> None:
     with pytest.raises(ValueError):
         parse_experience_yaml(bad_yaml)
+
+
+def test_yaml_import_supports_nested_profile_and_string_work_auth() -> None:
+    yaml_text = """
+profile:
+  headline: "Senior Packet Processing Engineer"
+  summary: "Kernel & DPDK data plane builder"
+  work_authorization: "Canadian citizen; eligible for TN visa in US"
+  email: "hidden@private.test"
+technical_skills:
+  - C++
+  - DPDK
+non_experience_skills:
+  - CUDA
+"""
+    parsed = parse_experience_yaml(yaml_text)
+    assert parsed.headline == "Senior Packet Processing Engineer"
+    assert parsed.summary == "Kernel & DPDK data plane builder"
+    assert parsed.work_authorization.canadian_citizen is True
+    assert parsed.work_authorization.us_citizen is False
+    assert parsed.work_authorization.us_work_authorized is True
+    assert parsed.verified_skills == ["C++", "DPDK"]
+    assert parsed.non_experience_guardrails[0].skill == "CUDA"

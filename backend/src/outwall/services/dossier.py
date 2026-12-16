@@ -88,6 +88,18 @@ def _flatten_strings(value: Any) -> list[str]:
 
 
 def _parse_work_authorization(raw: Any) -> WorkAuthorization:
+    if isinstance(raw, str):
+        text = raw.strip()
+        lowered = text.lower()
+        canadian_citizen = "canadian citizen" in lowered
+        canada_auth = canadian_citizen or "authorized to work in canada" in lowered
+        us_auth = "tn visa" in lowered or "authorized to work in the us" in lowered
+        return WorkAuthorization(
+            canadian_citizen=canadian_citizen,
+            canada_work_authorized=canada_auth,
+            us_work_authorized=us_auth,
+            notes=text or None,
+        )
     if not isinstance(raw, dict):
         return WorkAuthorization()
 
@@ -250,27 +262,52 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
     if not sanitized:
         raise ValueError("Experience YAML contained no importable fields after sanitization.")
 
+    nested_profile: dict[str, Any] = {}
+    for container_key in ("candidate", "profile"):
+        container = sanitized.get(container_key)
+        if isinstance(container, dict):
+            nested_profile = container
+            break
+
     headline_raw = (
-        sanitized.get("headline") or sanitized.get("title") or sanitized.get("target_title")
+        sanitized.get("headline")
+        or sanitized.get("title")
+        or sanitized.get("target_title")
+        or nested_profile.get("headline")
+        or nested_profile.get("title")
     )
+    raw_profile_val = sanitized.get("profile")
     summary_raw = (
-        sanitized.get("summary") or sanitized.get("profile") or sanitized.get("positioning")
+        sanitized.get("summary")
+        or sanitized.get("positioning")
+        or nested_profile.get("summary")
+        or nested_profile.get("positioning")
+        or (raw_profile_val if isinstance(raw_profile_val, str) else None)
     )
     work_auth_raw = (
         sanitized.get("work_authorization")
         or sanitized.get("authorization")
         or sanitized.get("eligibility")
+        or nested_profile.get("work_authorization")
+        or nested_profile.get("authorization")
+        or nested_profile.get("eligibility")
     )
     archetypes_raw = (
         sanitized.get("role_archetypes")
         or sanitized.get("archetypes")
         or sanitized.get("target_roles")
     )
-    skills_raw = sanitized.get("verified_skills") or sanitized.get("skills")
+    skills_raw = (
+        sanitized.get("verified_skills")
+        or sanitized.get("skills")
+        or sanitized.get("technical_skills")
+        or sanitized.get("core_skills")
+    )
     experience_raw = (
         sanitized.get("experience_highlights")
         or sanitized.get("experience")
         or sanitized.get("work_experience")
+        or sanitized.get("employment")
         or sanitized.get("roles")
         or sanitized.get("projects")
     )
@@ -278,6 +315,8 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         sanitized.get("non_experience_guardrails")
         or sanitized.get("guardrails")
         or sanitized.get("non_experience")
+        or sanitized.get("non_experience_skills")
+        or sanitized.get("exclusions")
         or sanitized.get("do_not_claim")
     )
 
