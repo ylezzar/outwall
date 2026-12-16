@@ -282,3 +282,24 @@ def test_append_to_dossier_merges_skills_guardrails_facts_and_experience(
         "Cut p99 packet jitter by 42%",
     ]
     assert resp.experience_highlights[0].technologies == ["C++", "DPDK", "eBPF"]
+
+
+def test_yaml_import_supports_long_prose_guardrails() -> None:
+    long_rule = (
+        "NEVER mention '6 Gbps total throughput' or any aggregate throughput number "
+        "without explicitly clarifying that it was measured across multi-core packet-plane "
+        "pipelines with zero-copy ring buffers, and do not extrapolate single-core "
+        "benchmarks beyond verified telemetry runs across fewer cores."
+    )
+    assert len(long_rule) > 255
+
+    yaml_text = f"""
+headline: Principal Systems Engineer
+guardrails:
+  - "{long_rule}"
+  - rule: "Do not claim production BGP route-reflector administration at Tier-1 ISP scale."
+"""
+    parsed = parse_experience_yaml(yaml_text)
+    assert len(parsed.non_experience_guardrails) == 2
+    assert parsed.non_experience_guardrails[0].skill == long_rule
+    assert parsed.non_experience_guardrails[1].skill.startswith("Do not claim")
