@@ -11,7 +11,7 @@
 <!-- Commands run and observed results (tests, linter, spec validation, OpenAPI export). -->
 - [ ] Offline test suite passes (`pytest` — zero live network calls)
 - [ ] Linter / static checks pass (`ruff check`)
-- [ ] All CI checks pass locally (`make check`: `ruff check`, offline `pytest`, Alembic migration, OpenAPI drift) and new tests are covered by `.github/workflows/ci.yml`
+- [ ] All CI checks pass locally (`make check`: `ruff check`, offline `pytest`, Alembic migration, OpenAPI drift; plus `make web-check` when touching `web/`) and new tests are covered by `.github/workflows/ci.yml`
 - [ ] Specs / tasks updated and validated (`openspec validate`, if applicable)
 
 ## Checklist
