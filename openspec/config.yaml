@@ -22,8 +22,9 @@ context: |
   - Never commit personal resumes, PII, or API keys/secrets to git.
 
   Git Workflow:
-  - One branch per OpenSpec slice/change (e.g., `feat/01-core-api-ingestion`); never commit slice work directly to `main`; merge to `main` via Pull Requests only.
-  - Commit locally with a Conventional Commit message after each completed task group passes tests; never push without asking.
+  - One branch per OpenSpec slice/change (e.g., `feat/01-core-api-ingestion`); never commit slice work directly to `main`; merge to `main` via Pull Requests using rebase and merge only (keep linear history; every commit must be self-contained and clean).
+  - Commit locally with a Conventional Commit message after each completed task group passes tests; cap commit subject lines at <= 72 characters (target <= 68) so GitHub never truncates titles into PR descriptions; put extra details in the commit body wrapped at 72 characters.
+  - Never push without asking. Fill out `.github/pull_request_template.md` for every Pull Request.
 
 rules:
   proposal:
@@ -44,8 +45,8 @@ operations:
       - Implement strictly what is specified in the active change's `specs/` and `design.md`.
       - Run unit and integration tests using recorded fixtures before marking tasks complete.
       - Work on a dedicated feature branch for the slice (e.g., `feat/<change-name>`), never directly on `main`.
-      - Commit locally with a Conventional Commit message after each completed task group passes tests; never push without asking.
+      - Commit locally with a Conventional Commit message (subject <= 72 chars; details in wrapped body) after each completed task group passes tests; keep commits clean for rebase-only merges; never push without asking.
   archive:
     guidance:
       - Confirm `openspec validate` passes and all tasks are checked before archiving.
-      - Commit archive/spec sync changes locally with a Conventional Commit message; never push without asking; merge slice branches into `main` via Pull Requests only.
+      - Commit archive/spec sync changes locally with a Conventional Commit message (subject <= 72 chars); never push without asking; merge slice branches into `main` via Pull Request (rebase and merge) using `.github/pull_request_template.md`.
