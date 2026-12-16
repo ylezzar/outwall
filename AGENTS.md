@@ -19,5 +19,6 @@
 - Query public ATS APIs only; respect per-host concurrency/rate limits; never bypass CAPTCHAs or bot gates.
 - All automated tests must run offline using recorded/mocked JSON fixtures—zero live network calls in CI.
 - Unlisted salaries (`unlisted`) are always preserved and never auto-rejected.
-- Never commit personal resumes, PII, `.env` secrets, or local `.db` files to git.
+- Resume tailoring must stay strictly grounded in the user's verified Dossier and honor `non_experience_guardrails` (`do_not_claim`); never fabricate skills, employers, titles, dates, metrics, or credentials.
+- Never commit personal resumes (`.yaml`, `.yml`, `.pdf`, `.docx`, or personal `.tex`), PII, `.env` secrets, or local `.db` files to git.
 - Ensure all new tests are wired into `.github/workflows/ci.yml` and `Makefile` (`make check` / `make web-check`).

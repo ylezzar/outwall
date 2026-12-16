@@ -1,8 +1,16 @@
 schema: spec-driven
 
 context: |
-  Project: Outwall — high-signal job discovery, regional salary-parity filtering, AI fit/dealbreaker scoring, and application tracking.
-  Deployment Model: Personal / self-hosted first (Day 1), architected with clean multi-user boundaries (Shared Ingestion Catalog vs. Per-User Dossier, Territories, Evaluations, and Applications) so it can expand into a public multi-user product without rewrites.
+  Project: Outwall — high-signal job discovery, regional salary-parity filtering, AI fit/dealbreaker scoring, Dossier-grounded resume tailoring, and application tracking.
+  Deployment Model: Personal / self-hosted first (Day 1), architected with clean multi-user boundaries (Shared Ingestion Catalog vs. Per-User Dossier, Territories, Evaluations, Tailored Resumes, and Applications) so it can expand into a public multi-user product without rewrites.
+
+  Slice Roadmap:
+  - 01-core-api-ingestion (complete)
+  - 02-flare-scoring-engine (complete)
+  - 03-scout-hq-web-pwa (complete)
+  - 04-resume-tailoring-studio (next)
+  - 05-scheduled-expeditions (planned)
+  - 06-apple-native-swiftui (planned)
 
   Domain Language (Tasteful Scout Regiment Theme — trademark-safe, no copyrighted art or character names):
   - Expeditions: Manual or scheduled ATS fetch + deterministic filter runs with funnel telemetry (Fetched -> Unseen -> Territory Match -> Pre-Filtered -> Ready for Flare).
@@ -19,8 +27,9 @@ context: |
   - Query public ATS APIs only (Apple, Amazon, Workday, Greenhouse, Lever, Ashby, SmartRecruiters); polite per-host concurrency/rate limits; never bypass CAPTCHAs or bot gates.
   - All automated tests MUST use recorded/mocked JSON fixtures — zero live network calls in CI.
   - Unlisted salaries are ALWAYS preserved (`unlisted`), never auto-rejected.
-  - Never commit personal resumes, PII, or API keys/secrets to git.
-  - Every new test file, suite, or verification check MUST be covered by CI (`.github/workflows/ci.yml`) and `Makefile` (`make check`), and verified locally via `make check` before opening a PR.
+  - Resume tailoring MUST stay strictly grounded in the user's verified Dossier and honor non_experience_guardrails (do_not_claim); never fabricate skills, employers, titles, dates, metrics, or credentials.
+  - Never commit personal resumes (.yaml, .yml, .pdf, .docx, personal .tex), PII, or API keys/secrets to git.
+  - Every new test file, suite, or verification check MUST be covered by CI (`.github/workflows/ci.yml`) and `Makefile` (`make check` / `make web-check`), and verified locally via `make check` (and `make web-check` when touching `web/`) before opening a PR.
 
   Git Workflow:
   - One branch per OpenSpec slice/change following `feat/<change-name>` (e.g., `feat/01-core-api-ingestion`, `feat/03-scout-hq-web-pwa`) for both OpenSpec planning-artifact PRs and implementation PRs; never use `docs/...` branches for slices and never commit slice work directly to `main`.
@@ -41,14 +50,14 @@ rules:
     - Document failure modes and idempotency guarantees.
   tasks:
     - Order tasks vertically (schema -> core logic -> API -> fixture tests) and include explicit test verification tasks.
-    - Confirm all new tests are executed automatically by CI (`.github/workflows/ci.yml`) and `make check`.
+    - Confirm all new tests are executed automatically by CI (`.github/workflows/ci.yml`) and `make check` / `make web-check`.
 
 operations:
   apply:
     guidance:
       - Implement strictly what is specified in the active change's `specs/` and `design.md`.
       - Run unit and integration tests using recorded fixtures before marking tasks complete.
-      - Ensure all new tests are covered by `.github/workflows/ci.yml` and `Makefile`, and run `make check` locally before committing final verification.
+      - Ensure all new tests are covered by `.github/workflows/ci.yml` and `Makefile`, and run `make check` (and `make web-check` when touching `web/`) locally before committing final verification.
       - Work on a dedicated `feat/<change-name>` branch created from (or rebased onto) the latest `origin/main`, never directly on `main`.
       - Commit locally with a Conventional Commit message (subject <= 72 chars; details in wrapped body) after each completed task group passes tests; keep commits clean for rebase-only merges; never push without asking.
   archive:
