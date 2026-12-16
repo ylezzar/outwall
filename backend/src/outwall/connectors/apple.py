@@ -41,12 +41,21 @@ class AppleConnector(BaseConnector):
         return [str(single)] if single else [""]
 
     def _search_page(self, query: str, page: int) -> dict[str, Any]:
+        filters = dict(self.config.get("filters") or {})
+        filters.setdefault(
+            "range",
+            {"standardWeeklyHours": {"start": None, "end": None}},
+        )
         payload = {
             "query": query,
-            "filters": self.config.get("filters", {}),
+            "filters": filters,
             "page": page,
             "locale": self._locale(),
-            "sort": self.config.get("sort", "newest"),
+            "sort": self.config.get("sort", ""),
+            "format": {
+                "longDate": "MMMM D, YYYY",
+                "mediumDate": "MMM D, YYYY",
+            },
         }
         data = self.http_client.post_json(_APPLE_SEARCH_URL, json_body=payload)
         if not isinstance(data, dict):
