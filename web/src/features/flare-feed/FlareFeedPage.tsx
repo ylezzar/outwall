@@ -8,11 +8,13 @@ import {
   useUpdateJobStatus,
 } from "../../api/queries";
 import type {
+  JobDetailResponse,
   ListJobsParams,
   ManualTriageStatus,
   SalaryStatus,
 } from "../../api/types";
 import { ApiError } from "../../api/client";
+import { TailorResumeDrawer } from "../tailor/TailorResumeDrawer";
 import { JobInspector } from "./JobInspector";
 import { JobListItem } from "./JobListItem";
 import { useTriageShortcuts } from "./useTriageShortcuts";
@@ -69,6 +71,7 @@ export function FlareFeedPage() {
   const [offset, setOffset] = useState(0);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [tailorJob, setTailorJob] = useState<JobDetailResponse | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -115,6 +118,10 @@ export function FlareFeedPage() {
   }, [items, selectedJobId]);
 
   const jobDetailQuery = useJobDetail(selectedJobId);
+  const activeTailorJob =
+    tailorJob && jobDetailQuery.data?.id === tailorJob.id
+      ? jobDetailQuery.data
+      : tailorJob;
 
   const companyNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -392,6 +399,7 @@ export function FlareFeedPage() {
             isUpdating={updateStatusMutation.isPending}
             onTriage={handleTriage}
             onSaveNotes={handleSaveNotes}
+            onTailorResume={(job) => setTailorJob(job)}
           />
         </div>
 
@@ -410,11 +418,17 @@ export function FlareFeedPage() {
               isUpdating={updateStatusMutation.isPending}
               onTriage={handleTriage}
               onSaveNotes={handleSaveNotes}
+              onTailorResume={(job) => setTailorJob(job)}
               onCloseMobile={() => setMobileDrawerOpen(false)}
             />
           </div>
         )}
       </div>
+
+      <TailorResumeDrawer
+        job={activeTailorJob}
+        onClose={() => setTailorJob(null)}
+      />
     </div>
   );
 }

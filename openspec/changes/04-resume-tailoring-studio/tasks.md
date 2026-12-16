@@ -35,8 +35,8 @@
 
 ## 7. Web PWA 3-Step Tailoring Drawer UI
 
-- [ ] 7.1 Implement `web/src/features/tailor/TailorResumeDrawer.tsx` (`role="dialog"`, `Escape` close, shortcut suppression while open, existing-version launch vs. new tailoring pass) and `SkillCheckStep.tsx` (0–5 gap cards with `Yes, I have this` + 1-line detail + `Save to Dossier` toggle, `Adjacent (Prep only)` + note, and `No` + `Don't ask again` toggle).
-- [ ] 7.2 Implement `GeneratingStep.tsx` (progress indicator + retry on error) and `ReviewApplyStep.tsx` (embedded PDF preview, recruiter-clean Download button, `Interview Talking Points` tab showing `matched_keywords` and `gap_talking_points`, version selector, and one-click `"Mark Applied"` linking `applied_tailor_session_id`).
+- [x] 7.1 Implement `web/src/features/tailor/TailorResumeDrawer.tsx` (`role="dialog"`, `Escape` close, shortcut suppression while open, existing-version launch vs. new tailoring pass) and `SkillCheckStep.tsx` (0–5 gap cards with `Yes, I have this` + 1-line detail + `Save to Dossier` toggle, `Adjacent (Prep only)` + note, and `No` + `Don't ask again` toggle).
+- [x] 7.2 Implement `GeneratingStep.tsx` (progress indicator + retry on error) and `ReviewApplyStep.tsx` (embedded PDF preview, recruiter-clean Download button, `Interview Talking Points` tab showing `matched_keywords` and `gap_talking_points`, version selector, and one-click `"Mark Applied"` linking `applied_tailor_session_id`).
 
 ## 8. Frontend Offline Tests, E2E Smoke & Final Verification
 
