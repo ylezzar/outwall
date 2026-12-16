@@ -131,6 +131,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Lead packet-plane performance, XDP/eBPF datapath filtering, and Linux kernel observability across global edge PoPs.",
@@ -174,6 +176,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Design low-overhead host network diagnostics and C++ telemetry collectors for fleet health.",
@@ -217,6 +221,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Build Raft-backed metadata services and failure-recovery automation for petabyte storage clusters.",
@@ -260,6 +266,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-14T15:00:00Z",
     status_updated_at: "2026-12-14T16:00:00Z",
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-14T16:00:00Z",
     description_text: "Scale Anycast edge routing automation and DDoS mitigation pipelines.",
     min_base_floor: 185000,
@@ -302,6 +310,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-09T12:00:00Z",
     status_updated_at: "2026-12-09T14:00:00Z",
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-09T14:00:00Z",
     description_text: "Architect multi-region metrics and trace ingestion pipelines.",
     min_base_floor: 185000,
@@ -344,6 +354,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text: "Active TS/SCI security clearance and U.S. Citizenship required on day one.",
     min_base_floor: 195000,
@@ -392,6 +404,8 @@ export function toJobSummary(detail: JobDetailResponse): JobSummaryResponse {
     scoring_model: detail.scoring_model,
     scored_at: detail.scored_at,
     status_updated_at: detail.status_updated_at,
+    tailored_resume_count: detail.tailored_resume_count,
+    applied_tailor_session_id: detail.applied_tailor_session_id,
     updated_at: detail.updated_at,
   };
 }

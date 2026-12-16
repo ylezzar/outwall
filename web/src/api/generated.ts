@@ -323,9 +323,93 @@ export interface paths {
         head?: never;
         /**
          * Patch Job Status
-         * @description Update user triage_status (saved/applied/dismissed) and/or notes for a job.
+         * @description Update user triage_status, notes, and/or applied_tailor_session_id for a job.
          */
         patch: operations["patch_job_status_api_v1_jobs__job_id__status_patch"];
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/tailor/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tailor Sessions For Job
+         * @description List user-scoped tailored resume version history for a job ordered newest first.
+         */
+        get: operations["list_tailor_sessions_for_job_api_v1_jobs__job_id__tailor_sessions_get"];
+        put?: never;
+        /**
+         * Create Job Tailor Session
+         * @description Compare JD vs. Dossier to extract 0–5 gap questions (or auto-compile if 0 gaps).
+         */
+        post: operations["create_job_tailor_session_api_v1_jobs__job_id__tailor_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tailor/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tailor Session Detail
+         * @description Fetch metadata, gap Q&A, tailored content, and interview prep for a session.
+         */
+        get: operations["get_tailor_session_detail_api_v1_tailor_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tailor/sessions/{session_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Job Tailor Session
+         * @description Confirm gap answers, persist opted-in Dossier updates, and compile 1-page PDF.
+         */
+        post: operations["confirm_job_tailor_session_api_v1_tailor_sessions__session_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tailor/sessions/{session_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Tailor Session Pdf
+         * @description Stream the compiled 1-page Typst PDF with a recruiter-clean filename.
+         */
+        get: operations["download_tailor_session_pdf_api_v1_tailor_sessions__session_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -363,6 +447,26 @@ export interface components {
             not_found_job_ids?: string[];
             /** Results */
             results?: components["schemas"]["ScoredJobResultItem"][];
+        };
+        /**
+         * CandidateHeaderInput
+         * @description Local-only candidate header fields injected at PDF render time (never sent to LLM).
+         */
+        CandidateHeaderInput: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Linkedin */
+            linkedin?: string | null;
+            /** Github */
+            github?: string | null;
+            /** Website */
+            website?: string | null;
         };
         /**
          * CompanyCheckItem
@@ -752,6 +856,21 @@ export interface components {
             /** Technologies */
             technologies?: string[];
         };
+        /**
+         * GapTalkingPoint
+         * @description Truthful interview framing for an adjacent or unaddressed JD gap.
+         */
+        GapTalkingPoint: {
+            /** Skill */
+            skill: string;
+            /**
+             * Disposition
+             * @enum {string}
+             */
+            disposition: "adjacent" | "none" | "gap";
+            /** Talking Point */
+            talking_point: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -768,6 +887,16 @@ export interface components {
             database: string;
             /** Default User Id */
             default_user_id: string;
+        };
+        /**
+         * InterviewPrepNotes
+         * @description Interview preparation keywords and gap talking points.
+         */
+        InterviewPrepNotes: {
+            /** Matched Keywords */
+            matched_keywords?: string[];
+            /** Gap Talking Points */
+            gap_talking_points?: components["schemas"]["GapTalkingPoint"][];
         };
         /**
          * JobDetailResponse
@@ -847,6 +976,13 @@ export interface components {
             /** Status Updated At */
             status_updated_at?: string | null;
             /**
+             * Tailored Resume Count
+             * @default 0
+             */
+            tailored_resume_count: number;
+            /** Applied Tailor Session Id */
+            applied_tailor_session_id?: string | null;
+            /**
              * Updated At
              * Format: date-time
              */
@@ -916,13 +1052,15 @@ export interface components {
         };
         /**
          * JobStatusUpdateRequest
-         * @description User triage status and/or notes update payload.
+         * @description User triage status, notes, and/or applied tailored resume link update payload.
          */
         JobStatusUpdateRequest: {
             /** Triage Status */
             triage_status?: ("saved" | "applied" | "dismissed") | null;
             /** Notes */
             notes?: string | null;
+            /** Applied Tailor Session Id */
+            applied_tailor_session_id?: string | null;
         };
         /**
          * JobSummaryResponse
@@ -1001,6 +1139,13 @@ export interface components {
             scored_at?: string | null;
             /** Status Updated At */
             status_updated_at?: string | null;
+            /**
+             * Tailored Resume Count
+             * @default 0
+             */
+            tailored_resume_count: number;
+            /** Applied Tailor Session Id */
+            applied_tailor_session_id?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -1155,6 +1300,191 @@ export interface components {
          * @description Categorized list of verified skills.
          */
         SkillCategory: {
+            /** Category */
+            category: string;
+            /** Items */
+            items?: string[];
+        };
+        /**
+         * TailorGapAnswerInput
+         * @description User disposition for one extracted JD gap question.
+         */
+        TailorGapAnswerInput: {
+            /** Question Id */
+            question_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "adjacent" | "none";
+            /** User Context */
+            user_context?: string | null;
+            /**
+             * Save To Dossier
+             * @default false
+             */
+            save_to_dossier: boolean;
+            /**
+             * Remember Non Experience
+             * @default false
+             */
+            remember_non_experience: boolean;
+        };
+        /**
+         * TailorGapAnswerRecord
+         * @description Persisted user answer annotated with the gap skill name.
+         */
+        TailorGapAnswerRecord: {
+            /** Question Id */
+            question_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "confirmed" | "adjacent" | "none";
+            /** User Context */
+            user_context?: string | null;
+            /**
+             * Save To Dossier
+             * @default false
+             */
+            save_to_dossier: boolean;
+            /**
+             * Remember Non Experience
+             * @default false
+             */
+            remember_non_experience: boolean;
+            /** Skill */
+            skill: string;
+        };
+        /**
+         * TailorGapQuestion
+         * @description Single JD gap question extracted against the candidate's Dossier.
+         */
+        TailorGapQuestion: {
+            /** Id */
+            id: string;
+            /** Skill */
+            skill: string;
+            /**
+             * Importance
+             * @default high
+             * @enum {string}
+             */
+            importance: "high" | "medium" | "low";
+            /** Jd Context */
+            jd_context: string;
+            /** Question */
+            question: string;
+        };
+        /**
+         * TailorSessionConfirmRequest
+         * @description Gap confirmation answers triggering Dossier learning and 1-page PDF generation.
+         */
+        TailorSessionConfirmRequest: {
+            /** Answers */
+            answers?: components["schemas"]["TailorGapAnswerInput"][];
+            candidate_header?: components["schemas"]["CandidateHeaderInput"] | null;
+        };
+        /**
+         * TailorSessionCreateRequest
+         * @description Optional parameters when starting a resume tailoring session for a job.
+         */
+        TailorSessionCreateRequest: {
+            /** Provider */
+            provider?: ("gemini" | "openai" | "anthropic" | "ollama" | "manual_batch") | null;
+            /** Model */
+            model?: string | null;
+            candidate_header?: components["schemas"]["CandidateHeaderInput"] | null;
+        };
+        /**
+         * TailorSessionResponse
+         * @description Full resume tailoring session state, metadata, and interview prep notes.
+         */
+        TailorSessionResponse: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Job Id */
+            job_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "awaiting_gap_answers" | "generating" | "completed" | "failed";
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Gap Questions */
+            gap_questions?: components["schemas"]["TailorGapQuestion"][];
+            /** Gap Answers */
+            gap_answers?: components["schemas"]["TailorGapAnswerRecord"][];
+            tailored_content?: components["schemas"]["TailoredResumeContent"] | null;
+            interview_prep?: components["schemas"]["InterviewPrepNotes"] | null;
+            /** Pdf Filename */
+            pdf_filename?: string | null;
+            /**
+             * Pdf Ready
+             * @default false
+             */
+            pdf_ready: boolean;
+            /** Page Count */
+            page_count?: number | null;
+            /**
+             * Compile Attempts
+             * @default 0
+             */
+            compile_attempts: number;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * TailoredExperienceSection
+         * @description Single role entry rendered on the tailored 1-page resume.
+         */
+        TailoredExperienceSection: {
+            /** Organization */
+            organization?: string | null;
+            /** Role */
+            role: string;
+            /** Period */
+            period?: string | null;
+            /** Bullets */
+            bullets?: string[];
+        };
+        /**
+         * TailoredResumeContent
+         * @description Structured truthful resume payload passed to the Typst 1-page compiler.
+         */
+        TailoredResumeContent: {
+            /** Headline */
+            headline: string;
+            /** Summary */
+            summary: string;
+            /** Skill Groups */
+            skill_groups?: components["schemas"]["TailoredSkillGroup"][];
+            /** Experience Sections */
+            experience_sections?: components["schemas"]["TailoredExperienceSection"][];
+            /** Education Lines */
+            education_lines?: string[];
+        };
+        /**
+         * TailoredSkillGroup
+         * @description Categorized skills block rendered on the tailored 1-page resume.
+         */
+        TailoredSkillGroup: {
             /** Category */
             category: string;
             /** Items */
@@ -1966,6 +2296,186 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobDetailResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tailor_sessions_for_job_api_v1_jobs__job_id__tailor_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorSessionResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_job_tailor_session_api_v1_jobs__job_id__tailor_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TailorSessionCreateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tailor_session_detail_api_v1_tailor_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_job_tailor_session_api_v1_tailor_sessions__session_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TailorSessionConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailorSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_tailor_session_pdf_api_v1_tailor_sessions__session_id__pdf_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compiled 1-page PDF resume */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Tailor session not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tailor session PDF is not completed or failed 1-page gate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

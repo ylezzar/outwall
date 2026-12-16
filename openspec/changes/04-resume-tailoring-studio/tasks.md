@@ -30,8 +30,8 @@
 
 ## 6. Web PWA Types, API Hooks & Flare Inspector Entry Point
 
-- [ ] 6.1 Regenerate `web/src/api/generated.ts` via `make web-types`, add typed tailor client methods (`createTailorSession`, `confirmTailorSession`, `getTailorSession`, `listJobTailorSessions`, `getTailorPdfUrl`) in `web/src/api/client.ts` and `web/src/api/types.ts`, and add TanStack Query hooks + cache invalidation (`jobs`, `jobDetail`, `tailorSessions`, `dossier`) in `web/src/api/queries.ts`.
-- [ ] 6.2 Update `JobInspector.tsx` and `JobListItem.tsx` to render the `"Tailor Resume"` button, tailored-resume count badge (`tailored_resume_count`), and `"Applied w/ Tailored"` indicator (`applied_tailor_session_id`).
+- [x] 6.1 Regenerate `web/src/api/generated.ts` via `make web-types`, add typed tailor client methods (`createTailorSession`, `confirmTailorSession`, `getTailorSession`, `listJobTailorSessions`, `getTailorPdfUrl`) in `web/src/api/client.ts` and `web/src/api/types.ts`, and add TanStack Query hooks + cache invalidation (`jobs`, `jobDetail`, `tailorSessions`, `dossier`) in `web/src/api/queries.ts`.
+- [x] 6.2 Update `JobInspector.tsx` and `JobListItem.tsx` to render the `"Tailor Resume"` button, tailored-resume count badge (`tailored_resume_count`), and `"Applied w/ Tailored"` indicator (`applied_tailor_session_id`).
 
 ## 7. Web PWA 3-Step Tailoring Drawer UI
 

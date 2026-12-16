@@ -17,6 +17,9 @@ import type {
   JobListResponse,
   JobStatusUpdateRequest,
   ListJobsParams,
+  TailorSessionConfirmRequest,
+  TailorSessionCreateRequest,
+  TailorSessionResponse,
   TerritoryBulkUpdateRequest,
   TerritoryResponse,
 } from "./types";
@@ -229,5 +232,50 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  createTailorSession(
+    jobId: string,
+    payload?: TailorSessionCreateRequest | null,
+  ): Promise<TailorSessionResponse> {
+    return requestJson<TailorSessionResponse>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/tailor/sessions`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      },
+    );
+  },
+
+  listJobTailorSessions(jobId: string): Promise<TailorSessionResponse[]> {
+    return requestJson<TailorSessionResponse[]>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/tailor/sessions`,
+    );
+  },
+
+  getTailorSession(sessionId: string): Promise<TailorSessionResponse> {
+    return requestJson<TailorSessionResponse>(
+      `/api/v1/tailor/sessions/${encodeURIComponent(sessionId)}`,
+    );
+  },
+
+  confirmTailorSession(
+    sessionId: string,
+    payload: TailorSessionConfirmRequest,
+  ): Promise<TailorSessionResponse> {
+    return requestJson<TailorSessionResponse>(
+      `/api/v1/tailor/sessions/${encodeURIComponent(sessionId)}/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  getTailorPdfUrl(sessionId: string, download = false): string {
+    return buildUrl(
+      `/api/v1/tailor/sessions/${encodeURIComponent(sessionId)}/pdf`,
+      download ? { download: true } : undefined,
+    );
   },
 };
