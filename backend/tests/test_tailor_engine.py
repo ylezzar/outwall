@@ -450,3 +450,76 @@ def test_confirm_dossier_learning_guardrails_and_zero_gap_auto_complete(
     assert s2.status == "completed"
     assert s2.gap_questions_json == []
     assert s2.page_count == 1
+
+
+def _assert_gemini_schema_valid(node: Any) -> None:
+    if isinstance(node, dict):
+        assert "additionalProperties" not in node
+        if "type" in node:
+            assert isinstance(node["type"], str)
+        for val in node.values():
+            _assert_gemini_schema_valid(val)
+    elif isinstance(node, list):
+        for item in node:
+            _assert_gemini_schema_valid(item)
+
+
+def test_gemini_draft_schema_uses_openapi_nullable_strings(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    job, user_id = _seed_job_and_dossier(db_session)
+    draft_requests: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        user_text = body["contents"][0]["parts"][0]["text"]
+        if "Identify up to 8 high-impact" in json.dumps(body):
+            payload = {"gaps": []}
+        else:
+            draft_requests.append(body)
+            payload = {
+                "headline": "Staff Systems Engineer",
+                "summary": "Experienced C++ and DPDK systems engineer.",
+                "skill_groups": [{"category": "Systems", "items": ["C++", "DPDK"]}],
+                "experience_sections": [
+                    {
+                        "organization": None,
+                        "role": "Senior Systems Engineer",
+                        "period": None,
+                        "bullets": ["Built C++ packet pipelines."],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++", "DPDK"],
+                "gap_talking_points": [],
+            }
+        assert user_text
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        tailor_provider="gemini",
+        tailor_output_dir=tmp_path / "resumes",
+        resume_candidate_name="Jane Doe",
+    )
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    session = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert session.status == "completed"
+    assert len(draft_requests) == 1
+    schema = draft_requests[0]["generationConfig"]["responseSchema"]
+    _assert_gemini_schema_valid(schema)
+    exp_props = schema["properties"]["experience_sections"]["items"]["properties"]
+    assert exp_props["organization"] == {"type": "string", "nullable": True}
+    assert exp_props["period"] == {"type": "string", "nullable": True}

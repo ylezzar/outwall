@@ -463,10 +463,12 @@ class TailorLlmClient:
             ),
             schema_name="tailored_resume",
             schema_with_additional_props=tailored_resume_json_schema(
-                include_additional_properties=True
+                include_additional_properties=True,
+                openapi_nullable=False,
             ),
             schema_no_additional_props=tailored_resume_json_schema(
-                include_additional_properties=False
+                include_additional_properties=False,
+                openapi_nullable=True,
             ),
             model_cls=TailoredResumePayload,
         )

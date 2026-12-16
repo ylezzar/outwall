@@ -69,8 +69,17 @@ def gap_extraction_json_schema(*, include_additional_properties: bool = True) ->
     return root_schema
 
 
-def tailored_resume_json_schema(*, include_additional_properties: bool = True) -> dict[str, Any]:
+def tailored_resume_json_schema(
+    *,
+    include_additional_properties: bool = True,
+    openapi_nullable: bool = False,
+) -> dict[str, Any]:
     """Return inline JSON Schema for tailored resume + interview prep generation."""
+    nullable_string: dict[str, Any] = (
+        {"type": "string", "nullable": True}
+        if openapi_nullable
+        else {"type": ["string", "null"]}
+    )
     skill_group_schema: dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -82,9 +91,9 @@ def tailored_resume_json_schema(*, include_additional_properties: bool = True) -
     exp_schema: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "organization": {"type": ["string", "null"]},
+            "organization": dict(nullable_string),
             "role": {"type": "string"},
-            "period": {"type": ["string", "null"]},
+            "period": dict(nullable_string),
             "bullets": {"type": "array", "items": {"type": "string"}},
         },
         "required": ["organization", "role", "period", "bullets"],
