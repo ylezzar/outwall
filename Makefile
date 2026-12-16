@@ -5,7 +5,7 @@ BASE_URL ?= http://localhost:8000
 DOSSIER_YAML ?= master_experience.yaml
 PROVIDER ?= manual_batch
 
-.PHONY: help install lint test migrate migrate-check openapi openapi-check check dev smoke-live smoke-scoring
+.PHONY: help install lint test migrate migrate-check openapi openapi-check check dev smoke-live smoke-scoring web-install web-types web-types-check web-lint web-typecheck web-test web-build web-e2e web-check web-dev
 
 help:
 	@echo "Outwall development targets:"
@@ -19,6 +19,9 @@ help:
 	@echo "  make dev            Start FastAPI server with reload on port 8000"
 	@echo "  make smoke-live     Run optional live smoke test against running server ($(BASE_URL))"
 	@echo "  make smoke-scoring  Import $(DOSSIER_YAML), run Apple/NVIDIA/Ciena expedition, score & query green flares"
+	@echo "  make web-install    Install web/ npm dependencies"
+	@echo "  make web-check      Run all frontend CI checks (types, lint, typecheck, Vitest, build, Playwright)"
+	@echo "  make web-dev        Start Vite dev server for web/ on port 5173"
 
 install:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -71,3 +74,32 @@ smoke-scoring:
 	curl -sf -X POST "$(BASE_URL)/api/v1/expeditions/$$EXP_ID/score" -H "Content-Type: application/json" -d '{"provider": "$(PROVIDER)", "max_jobs": 15}' && echo "" && \
 	echo "-> GET $(BASE_URL)/api/v1/jobs?flare=green" && \
 	curl -sf "$(BASE_URL)/api/v1/jobs?flare=green" && echo ""
+
+web-install:
+	cd web && npm ci
+
+web-types:
+	cd web && npm run gen:types
+
+web-types-check:
+	cd web && npm run check:types
+
+web-lint:
+	cd web && npm run lint
+
+web-typecheck:
+	cd web && npm run typecheck
+
+web-test:
+	cd web && npm test
+
+web-build:
+	cd web && npm run build
+
+web-e2e:
+	cd web && npm run test:e2e
+
+web-check: web-types-check web-lint web-typecheck web-test web-build web-e2e
+
+web-dev:
+	cd web && npm run dev
