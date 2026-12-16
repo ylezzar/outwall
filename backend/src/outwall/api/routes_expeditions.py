@@ -2,20 +2,33 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from outwall.api.deps import get_current_user_id, get_db, get_http_client
+from outwall.api.deps import (
+    get_current_user_id,
+    get_db,
+    get_http_client,
+    get_llm_http_client,
+    get_sleep_fn,
+)
 from outwall.config import get_settings
 from outwall.connectors import PoliteHttpClient
 from outwall.models import Expedition
 from outwall.schemas import (
     ExpeditionCreateRequest,
     ExpeditionResponse,
+    ExpeditionScoreRequest,
+    ExpeditionScoreResponse,
     ExpeditionStats,
 )
+from outwall.scoring.base import ScorerConfigError
 from outwall.services.expedition import run_expedition
+from outwall.services.scoring import score_expedition
 
 router = APIRouter(prefix="/api/v1/expeditions", tags=["expeditions"])
 
@@ -46,6 +59,7 @@ def _to_response(exp: Expedition) -> ExpeditionResponse:
         salary_rejected=stats.salary_rejected,
         ready_for_flare=stats.ready_for_flare,
         errors=stats.errors,
+        scoring=raw_stats.get("scoring"),
     )
 
 
@@ -104,3 +118,41 @@ def get_expedition(
             detail=f"Expedition '{expedition_id}' not found.",
         )
     return _to_response(exp)
+
+
+@router.post("/{expedition_id}/score", response_model=ExpeditionScoreResponse)
+def score_expedition_route(
+    expedition_id: str,
+    payload: ExpeditionScoreRequest | None = None,
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+    llm_http_client: httpx.Client | None = Depends(get_llm_http_client),
+    sleep_fn: Callable[[float], None] | None = Depends(get_sleep_fn),
+) -> ExpeditionScoreResponse:
+    """Score pending_flare jobs for an expedition in chunks or prepare manual_batch."""
+    req = payload or ExpeditionScoreRequest()
+    settings = get_settings()
+    try:
+        return score_expedition(
+            db,
+            expedition_id=expedition_id,
+            user_id=user_id,
+            settings=settings,
+            provider=req.provider,
+            model=req.model,
+            chunk_size=req.chunk_size,
+            max_jobs=req.max_jobs,
+            job_ids=req.job_ids,
+            http_client=llm_http_client,
+            sleep_fn=sleep_fn,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except (ValueError, ScorerConfigError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc

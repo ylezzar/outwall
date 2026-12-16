@@ -22,7 +22,7 @@
 
 ## 4. REST API Endpoints, OpenAPI Export & Integration Tests
 
-- [ ] 4.1 Implement `backend/src/outwall/api/routes_dossier.py` (`GET /api/v1/dossier`, `PUT /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`) and register the router in `backend/src/outwall/main.py`.
-- [ ] 4.2 Add `POST /api/v1/expeditions/{id}/score` to `backend/src/outwall/api/routes_expeditions.py`, and add `POST /api/v1/jobs/scores`, `PATCH /api/v1/jobs/{id}/status`, Stage-3 response fields, and `landing_odds` filtering to `backend/src/outwall/api/routes_jobs.py` and `schemas.py`.
-- [ ] 4.3 Write FastAPI `TestClient` offline integration tests (`backend/tests/test_scoring_api.py`) verifying end-to-end dossier YAML import, expedition creation, chunked mocked-LLM scoring, hard-rule Red Flare override, `manual_batch` + `POST /api/v1/jobs/scores` ingest, `PATCH /api/v1/jobs/{id}/status` + notes, and status preservation across re-expedition and re-scoring.
-- [ ] 4.4 Run full offline verification: `pytest` passes 100% offline across all existing and new tests, `ruff check` passes cleanly, Alembic upgrade/downgrade succeeds, and `python -m outwall.export_openapi` updates `docs/openapi.json` cleanly.
+- [x] 4.1 Implement `backend/src/outwall/api/routes_dossier.py` (`GET /api/v1/dossier`, `PUT /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`) and register the router in `backend/src/outwall/main.py`.
+- [x] 4.2 Add `POST /api/v1/expeditions/{id}/score` to `backend/src/outwall/api/routes_expeditions.py`, and add `POST /api/v1/jobs/scores`, `PATCH /api/v1/jobs/{id}/status`, Stage-3 response fields, and `landing_odds` filtering to `backend/src/outwall/api/routes_jobs.py` and `schemas.py`.
+- [x] 4.3 Write FastAPI `TestClient` offline integration tests (`backend/tests/test_scoring_api.py`) verifying end-to-end dossier YAML import, expedition creation, chunked mocked-LLM scoring, hard-rule Red Flare override, `manual_batch` + `POST /api/v1/jobs/scores` ingest, `PATCH /api/v1/jobs/{id}/status` + notes, and status preservation across re-expedition and re-scoring.
+- [x] 4.4 Run full offline verification: `pytest` passes 100% offline across all existing and new tests, `ruff check` passes cleanly, Alembic upgrade/downgrade succeeds, and `python -m outwall.export_openapi` updates `docs/openapi.json` cleanly.

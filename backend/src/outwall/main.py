@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from outwall import models  # noqa: F401
 from outwall.api.routes_companies import router as companies_router
+from outwall.api.routes_dossier import router as dossier_router
 from outwall.api.routes_expeditions import router as expeditions_router
 from outwall.api.routes_health import router as health_router
 from outwall.api.routes_jobs import router as jobs_router
@@ -23,6 +25,8 @@ def create_app(
     *,
     database_url: str | None = None,
     http_client: PoliteHttpClient | None = None,
+    llm_http_client: httpx.Client | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI application instance."""
     settings = get_settings()
@@ -44,6 +48,8 @@ def create_app(
         app.state.engine = engine
         app.state.session_factory = session_factory
         app.state.http_client = client
+        app.state.llm_http_client = llm_http_client
+        app.state.sleep_fn = sleep_fn
         app.state.default_user_id = settings.default_user_id
         try:
             yield
@@ -65,6 +71,7 @@ def create_app(
     application.include_router(health_router)
     application.include_router(companies_router)
     application.include_router(territories_router)
+    application.include_router(dossier_router)
     application.include_router(expeditions_router)
     application.include_router(jobs_router)
 
