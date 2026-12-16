@@ -1,0 +1,32 @@
+{
+  "hits": 2,
+  "jobs": [
+    {
+      "id_icims": "2841901",
+      "title": "Senior Systems Development Engineer, eBPF",
+      "job_path": "/en/jobs/2841901/senior-systems-dev-eng",
+      "posted_date": "December 11, 2026",
+      "job_category": "Software Development",
+      "locations": [
+        "{\"city\": \"Seattle\", \"region\": \"WA\", \"normalizedCountryName\": \"United States\"}",
+        "US, WA, Bellevue"
+      ],
+      "description": "<p>Build kernel telemetry using eBPF, C++, and Linux networking.</p>",
+      "basic_qualifications": "<ul><li>5+ years in C/C++ or Rust</li></ul>",
+      "preferred_qualifications": "<p>Experience with XDP and packet processing. Base pay range $184,700 - $324,800.</p>"
+    },
+    {
+      "id_icims": "2841902",
+      "title": "Embedded Linux Engineer",
+      "job_path": "/en/jobs/2841902/embedded-linux-engineer",
+      "posted_date": "December 10, 2026",
+      "job_category": "Systems Engineering",
+      "locations": [
+        "Vancouver, BC, Canada"
+      ],
+      "description": "",
+      "basic_qualifications": "",
+      "preferred_qualifications": ""
+    }
+  ]
+}

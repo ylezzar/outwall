@@ -1,0 +1,22 @@
+{
+  "res": {
+    "positionId": "200581001",
+    "postingTitle": "5G Cellular Systems Engineer",
+    "locations": [
+      {
+        "name": "San Diego",
+        "stateProvince": "CA",
+        "countryName": "United States"
+      },
+      {
+        "name": "Sunnyvale",
+        "stateProvince": "CA",
+        "countryName": "United States"
+      }
+    ],
+    "jobSummary": "<p>Build next-generation 5G RAN and C++17 protocol stacks.</p>",
+    "description": "<p>Work on low-latency packet processing, DPDK, and Linux kernel networking.</p>",
+    "keyQualifications": "<ul><li>Strong C++ and embedded firmware experience</li><li>5G NR / LTE protocol knowledge</li></ul>",
+    "payAndBenefits": "<p>At Apple, base pay is one part of our total compensation package. The base pay range for this role is between $150,400 and $277,600, and your base pay will depend on your skills, qualifications, experience, and location.</p>"
+  }
+}

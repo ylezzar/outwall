@@ -1,0 +1,18 @@
+{
+  "totalFound": 1,
+  "content": [
+    {
+      "id": "7440001001",
+      "name": "Principal C++ Routing Protocol Engineer",
+      "releasedDate": "2026-12-08T15:30:00.000Z",
+      "location": {
+        "city": "Vancouver",
+        "region": "BC",
+        "country": "Canada",
+        "fullLocation": "Vancouver, BC, Canada"
+      },
+      "department": { "label": "EOS Routing" },
+      "ref": "https://api.smartrecruiters.com/v1/companies/AristaNetworks/postings/7440001001"
+    }
+  ]
+}

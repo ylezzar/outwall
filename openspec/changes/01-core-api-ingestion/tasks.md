@@ -8,9 +8,9 @@
 
 ## 2. ATS Connectors & Offline Fixtures
 
-- [ ] 2.1 Implement `BaseConnector` interface, retry/rate-limit HTTP client (`httpx`), and `CONNECTOR_REGISTRY`.
-- [ ] 2.2 Port and harden all 7 connectors (`apple`, `amazon`, `workday`, `greenhouse`, `lever`, `ashby`, `smartrecruiters`), including Apple multi-location merging and `Pay & Benefits` footer extraction.
-- [ ] 2.3 Capture sanitized JSON response fixtures and write offline `pytest` unit tests for all 7 connectors.
+- [x] 2.1 Implement `BaseConnector` interface, retry/rate-limit HTTP client (`httpx`), and `CONNECTOR_REGISTRY`.
+- [x] 2.2 Port and harden all 7 connectors (`apple`, `amazon`, `workday`, `greenhouse`, `lever`, `ashby`, `smartrecruiters`), including Apple multi-location merging and `Pay & Benefits` footer extraction.
+- [x] 2.3 Capture sanitized JSON response fixtures and write offline `pytest` unit tests for all 7 connectors.
 
 ## 3. Deterministic Territory, Keyword & Salary Engine
 

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "lever-9901",
+    "text": "Deployment Infrastructure Engineer",
+    "hostedUrl": "https://jobs.lever.co/palantir/lever-9901",
+    "createdAt": 1796900000000,
+    "categories": {
+      "location": "New York, NY",
+      "allLocations": ["New York, NY", "Washington, DC"],
+      "team": "Infrastructure"
+    },
+    "descriptionPlain": "Operate distributed systems and Kubernetes networking planes.",
+    "lists": [
+      {
+        "text": "Requirements",
+        "content": "<ul><li>Linux, Go, and C++ systems troubleshooting</li></ul>"
+      }
+    ],
+    "additionalPlain": "Equal opportunity employer.",
+    "salaryRange": {
+      "min": 185000,
+      "max": 240000,
+      "currency": "USD",
+      "interval": "per-year-salary"
+    }
+  }
+]
