@@ -15,6 +15,7 @@
 - [ ] Specs / tasks updated and validated (`openspec validate`, if applicable)
 
 ## Checklist
+- [ ] Branch follows naming convention (`feat/<name>` for slices/features) and is branched/rebased on latest `origin/main`
 - [ ] Branch is scoped to a single cohesive slice/change
 - [ ] Every commit uses Conventional Commits with subject line <= 72 characters (clean for rebase merge)
 - [ ] No personal resumes, PII, `.env` secrets, or local `.db` files included

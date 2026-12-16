@@ -23,7 +23,9 @@ context: |
   - Every new test file, suite, or verification check MUST be covered by CI (`.github/workflows/ci.yml`) and `Makefile` (`make check`), and verified locally via `make check` before opening a PR.
 
   Git Workflow:
-  - One branch per OpenSpec slice/change (e.g., `feat/01-core-api-ingestion`); never commit slice work directly to `main`; merge to `main` via Pull Requests using rebase and merge only (keep linear history; every commit must be self-contained and clean).
+  - One branch per OpenSpec slice/change following `feat/<change-name>` (e.g., `feat/01-core-api-ingestion`, `feat/03-scout-hq-web-pwa`) for both OpenSpec planning-artifact PRs and implementation PRs; never use `docs/...` branches for slices and never commit slice work directly to `main`.
+  - Always run `git fetch origin` and branch from (or rebase onto) the latest `origin/main` before committing, pushing, or creating/updating a Pull Request so PRs are never behind `main`.
+  - Merge to `main` via Pull Requests using rebase and merge only (keep linear history; every commit must be self-contained and clean).
   - Commit locally with a Conventional Commit message after each completed task group passes tests; cap commit subject lines at <= 72 characters (target <= 68) so GitHub never truncates titles into PR descriptions; put extra details in the commit body wrapped at 72 characters.
   - Never push without asking. Fill out `.github/pull_request_template.md` for every Pull Request.
 
@@ -47,7 +49,7 @@ operations:
       - Implement strictly what is specified in the active change's `specs/` and `design.md`.
       - Run unit and integration tests using recorded fixtures before marking tasks complete.
       - Ensure all new tests are covered by `.github/workflows/ci.yml` and `Makefile`, and run `make check` locally before committing final verification.
-      - Work on a dedicated feature branch for the slice (e.g., `feat/<change-name>`), never directly on `main`.
+      - Work on a dedicated `feat/<change-name>` branch created from (or rebased onto) the latest `origin/main`, never directly on `main`.
       - Commit locally with a Conventional Commit message (subject <= 72 chars; details in wrapped body) after each completed task group passes tests; keep commits clean for rebase-only merges; never push without asking.
   archive:
     guidance:
