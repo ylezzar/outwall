@@ -1,0 +1,287 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  mockCompanies,
+  mockCompanyCheckResponse,
+  mockDossier,
+  mockExpeditionScoreResponse,
+  mockExpeditions,
+  mockHealth,
+  mockJobDetails,
+  mockTerritories,
+  sampleValidYaml,
+  toJobSummary,
+} from "../src/test/fixtures";
+
+async function installMockApi(page: Page) {
+  const details = structuredClone(mockJobDetails);
+  const companies = structuredClone(mockCompanies);
+  const expeditions = structuredClone(mockExpeditions);
+  let territories = structuredClone(mockTerritories);
+  let dossier = structuredClone(mockDossier);
+
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+
+    // Hard guardrail: block any non-localhost external network requests
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
+      await route.abort();
+      return;
+    }
+
+    const method = route.request().method().toUpperCase();
+    const pathname = url.pathname;
+
+    if (pathname === "/health") {
+      await route.fulfill({ json: mockHealth });
+      return;
+    }
+
+    if (pathname === "/api/v1/companies" && method === "GET") {
+      await route.fulfill({ json: companies });
+      return;
+    }
+
+    if (pathname === "/api/v1/companies/check" && method === "POST") {
+      await route.fulfill({ json: mockCompanyCheckResponse });
+      return;
+    }
+
+    if (pathname.startsWith("/api/v1/companies/") && method === "PATCH") {
+      const cid = pathname.split("/").pop()!;
+      const body = route.request().postDataJSON() as { enabled?: boolean };
+      const target = companies.find((c) => c.id === cid);
+      if (target && typeof body.enabled === "boolean") {
+        target.enabled = body.enabled;
+      }
+      await route.fulfill({ json: target });
+      return;
+    }
+
+    if (pathname === "/api/v1/territories" && method === "GET") {
+      await route.fulfill({ json: territories });
+      return;
+    }
+
+    if (pathname === "/api/v1/territories" && method === "PUT") {
+      const body = route.request().postDataJSON() as {
+        territories: Array<Record<string, unknown>>;
+      };
+      territories = body.territories.map((t, idx) => ({
+        id: `terr-${idx}`,
+        user_id: "local-default",
+        slug: String(t.slug),
+        label: String(t.label),
+        country: String(t.country),
+        currency: String(t.currency),
+        min_base_salary: Number(t.min_base_salary),
+        priority: Number(t.priority),
+        patterns_json: (t.patterns_json as string[]) ?? [],
+        exclude_patterns_json: (t.exclude_patterns_json as string[]) ?? [],
+        ambiguous_city_json: {},
+        state_abbrev: (t.state_abbrev as string | null) ?? null,
+      }));
+      await route.fulfill({ json: territories });
+      return;
+    }
+
+    if (pathname === "/api/v1/expeditions" && method === "GET") {
+      await route.fulfill({ json: expeditions });
+      return;
+    }
+
+    if (pathname === "/api/v1/expeditions" && method === "POST") {
+      const body = route.request().postDataJSON() as {
+        company_ids?: string[] | null;
+      };
+      const created = {
+        ...expeditions[0],
+        id: "exp-200",
+        company_ids: body.company_ids ?? ["apple", "cloudflare"],
+        raw_fetched: 95,
+        new_unseen: 33,
+        territory_matched: 16,
+        passed_pre_filter: 10,
+        salary_rejected: 2,
+        ready_for_flare: 8,
+        scoring: null,
+      };
+      expeditions.unshift(created);
+      await route.fulfill({ status: 201, json: created });
+      return;
+    }
+
+    if (pathname.endsWith("/score") && method === "POST") {
+      await route.fulfill({ json: mockExpeditionScoreResponse });
+      return;
+    }
+
+    if (pathname === "/api/v1/jobs" && method === "GET") {
+      const flare = url.searchParams.get("flare");
+      const triage = url.searchParams.get("triage_status");
+      const salaryStatus = url.searchParams.get("salary_status");
+      const search = url.searchParams.get("search")?.toLowerCase();
+
+      const items = Object.values(details)
+        .filter((j) => (!flare ? true : j.flare === flare))
+        .filter((j) => (!triage ? true : j.triage_status === triage))
+        .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
+        .filter((j) =>
+          !search
+            ? true
+            : j.title.toLowerCase().includes(search) ||
+              (j.description_text ?? "").toLowerCase().includes(search),
+        )
+        .map(toJobSummary);
+
+      await route.fulfill({
+        json: { total: items.length, limit: 50, offset: 0, items },
+      });
+      return;
+    }
+
+    const detailMatch = pathname.match(/^\/api\/v1\/jobs\/([^/]+)$/);
+    if (detailMatch && method === "GET") {
+      const job = details[detailMatch[1]];
+      await route.fulfill(
+        job ? { json: job } : { status: 404, json: { detail: "Not found" } },
+      );
+      return;
+    }
+
+    const statusMatch = pathname.match(/^\/api\/v1\/jobs\/([^/]+)\/status$/);
+    if (statusMatch && method === "PATCH") {
+      const target = details[statusMatch[1]];
+      if (!target) {
+        await route.fulfill({ status: 404, json: { detail: "Not found" } });
+        return;
+      }
+      const body = route.request().postDataJSON() as {
+        triage_status?: string;
+        notes?: string;
+      };
+      if (body.triage_status) target.triage_status = body.triage_status;
+      if (body.notes !== undefined) target.notes = body.notes;
+      await route.fulfill({ json: target });
+      return;
+    }
+
+    if (pathname === "/api/v1/dossier" && method === "GET") {
+      await route.fulfill({ json: dossier });
+      return;
+    }
+
+    if (pathname === "/api/v1/dossier" && method === "PUT") {
+      const body = route.request().postDataJSON() as typeof mockDossier;
+      dossier = { ...dossier, ...body, updated_at: "2026-12-15T22:30:00Z" };
+      await route.fulfill({ json: dossier });
+      return;
+    }
+
+    if (pathname === "/api/v1/dossier" && method === "PATCH") {
+      const body = route.request().postDataJSON() as {
+        non_experience_guardrails?: typeof mockDossier.non_experience_guardrails;
+      };
+      if (body.non_experience_guardrails) {
+        dossier = {
+          ...dossier,
+          non_experience_guardrails: [
+            ...dossier.non_experience_guardrails,
+            ...body.non_experience_guardrails,
+          ],
+        };
+      }
+      await route.fulfill({ json: dossier });
+      return;
+    }
+
+    if (pathname === "/api/v1/dossier/import-yaml" && method === "POST") {
+      const body = route.request().postDataJSON() as { yaml_content: string };
+      if (body.yaml_content.includes("invalid: [")) {
+        await route.fulfill({
+          status: 422,
+          json: { detail: "Malformed YAML syntax" },
+        });
+        return;
+      }
+      dossier = {
+        ...dossier,
+        headline: "Principal Platform Architect",
+        updated_at: "2026-12-15T22:31:00Z",
+      };
+      await route.fulfill({ json: dossier });
+      return;
+    }
+
+    await route.continue();
+  });
+}
+
+test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", async ({
+  page,
+  context,
+}) => {
+  await installMockApi(page);
+
+  await page.goto("/");
+
+  // 1. Flare Feed & Inspector + Keyboard Shortcuts
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
+  await expect(page.getByText(/Direct overlap with production eBPF\/XDP/i)).toBeVisible();
+
+  await page.keyboard.press("j");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Senior Network Telemetry Engineer" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("s");
+  await page.getByRole("tab", { name: /Saved/i }).click();
+  await expect(page.getByText("Senior Network Telemetry Engineer").first()).toBeVisible();
+
+  // 2. Expeditions
+  await page.getByRole("link", { name: /Expeditions/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Expeditions & Sources" })).toBeVisible();
+  await page.getByRole("button", { name: /Launch Expedition/i }).click();
+  await expect(page.getByText("95", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Check Sources/i }).click();
+  await expect(page.getByText(/OK \(20 samples\)/i)).toBeVisible();
+
+  // 3. Territories & Comp Floors
+  await page.getByRole("link", { name: /Territories/i }).first().click();
+  await expect(
+    page.getByRole("heading", { name: "Territories & Comp Floors" }),
+  ).toBeVisible();
+  const floorInput = page.locator("#terr-floor-0");
+  await floorInput.fill("210000");
+  await page.getByRole("button", { name: /Save Territories/i }).click();
+  await expect(page.getByText(/Saved 2 territories/i)).toBeVisible();
+
+  // 4. Dossier & YAML import
+  await page.getByRole("link", { name: /Dossier/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Candidate Dossier" })).toBeVisible();
+  await page.getByLabel("YAML content").fill(sampleValidYaml);
+  await page.getByRole("button", { name: /Import YAML/i }).click();
+  await expect(page.locator("#dossier-headline")).toHaveValue("Principal Platform Architect");
+
+  // 5. PWA Manifest, Icons, Apple Meta Tags, and Offline Banner
+  const manifestRes = await page.request.get("/manifest.webmanifest");
+  expect(manifestRes.status()).toBe(200);
+  const manifest = await manifestRes.json();
+  expect(manifest.name).toBe("Outwall");
+  expect(manifest.display).toBe("standalone");
+  for (const icon of manifest.icons as Array<{ src: string }>) {
+    const iconRes = await page.request.get(icon.src);
+    expect(iconRes.status()).toBe(200);
+  }
+  const appleIconRes = await page.request.get("/icons/apple-touch-icon-180.png");
+  expect(appleIconRes.status()).toBe(200);
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute(
+    "content",
+    "yes",
+  );
+
+  await context.setOffline(true);
+  await expect(page.getByText(/You are offline/i)).toBeVisible();
+  await context.setOffline(false);
+});

@@ -370,3 +370,83 @@ def test_fault_isolation_and_user_state_preservation(tmp_path: Path) -> None:
             )
             assert state_after is not None
             assert state_after.triage_status == "saved"
+
+
+def test_jobs_salary_status_filter_and_cors(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["apple", "nvidia"], "max_batch": 25},
+        )
+        assert exp_resp.status_code == 201
+
+        meets_resp = client.get("/api/v1/jobs", params={"salary_status": "meets_floor"})
+        assert meets_resp.status_code == 200
+        meets_data = meets_resp.json()
+        assert meets_data["total"] >= 1
+        assert all(item["salary_status"] == "meets_floor" for item in meets_data["items"])
+
+        unlisted_resp = client.get("/api/v1/jobs", params={"salary_status": "unlisted"})
+        assert unlisted_resp.status_code == 200
+        unlisted_data = unlisted_resp.json()
+        assert unlisted_data["total"] >= 1
+        assert all(item["salary_status"] == "unlisted" for item in unlisted_data["items"])
+
+        below_resp = client.get("/api/v1/jobs", params={"salary_status": "below_floor"})
+        assert below_resp.status_code == 200
+        below_data = below_resp.json()
+        assert below_data["total"] == 1
+        assert below_data["items"][0]["external_id"] == "JR1988103"
+
+        invalid_resp = client.get("/api/v1/jobs", params={"salary_status": "invalid"})
+        assert invalid_resp.status_code == 422
+
+        preflight = client.options(
+            "/api/v1/jobs",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "PATCH",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        allow_methods = preflight.headers.get("access-control-allow-methods", "")
+        for method in ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            assert method in allow_methods
+
+        allowed_get = client.get(
+            "/api/v1/jobs",
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert allowed_get.status_code == 200
+        assert allowed_get.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+        blocked_get = client.get(
+            "/api/v1/jobs",
+            headers={"Origin": "https://evil.example"},
+        )
+        assert blocked_get.status_code == 200
+        assert "access-control-allow-origin" not in blocked_get.headers
+
+
+def test_delete_company_cascades_jobs_and_handles_missing(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["cloudflare"], "max_batch": 25},
+        )
+        assert exp_resp.status_code == 201
+        jobs_before = client.get("/api/v1/jobs", params={"company_id": "cloudflare"}).json()
+        assert jobs_before["total"] >= 1
+
+        del_resp = client.delete("/api/v1/companies/cloudflare")
+        assert del_resp.status_code == 204
+
+        companies = client.get("/api/v1/companies").json()
+        assert all(c["id"] != "cloudflare" for c in companies)
+
+        jobs_after = client.get("/api/v1/jobs", params={"company_id": "cloudflare"}).json()
+        assert jobs_after["total"] == 0
+
+        missing_resp = client.delete("/api/v1/companies/does-not-exist")
+        assert missing_resp.status_code == 404

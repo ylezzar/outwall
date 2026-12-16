@@ -76,6 +76,31 @@ def _validate_chunk_payload(
     return {jid: by_id[jid] for jid in expected_job_ids}
 
 
+def _extract_provider_error_detail(response: httpx.Response) -> str:
+    """Safely extract a brief provider error message without echoing credentials."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    raw_err = payload.get("error")
+    msg: str | None = None
+    if isinstance(raw_err, dict):
+        candidate = raw_err.get("message") or raw_err.get("status")
+        if isinstance(candidate, str):
+            msg = candidate
+    elif isinstance(raw_err, str):
+        msg = raw_err
+    elif isinstance(payload.get("message"), str):
+        msg = payload["message"]
+
+    if not msg:
+        return ""
+    cleaned = " ".join(msg.split())
+    return cleaned[:200] + ("…" if len(cleaned) > 200 else "")
+
+
 class _HttpJsonScorer(BaseFlareScorer):
     """Shared HTTP POST and status-classification logic for REST LLM scorers."""
 
@@ -115,13 +140,15 @@ class _HttpJsonScorer(BaseFlareScorer):
                 f"{self.provider_name} authentication failed (HTTP {status_code}). "
                 "Verify the provider API key in .env."
             )
+        detail = _extract_provider_error_detail(response)
+        suffix = f" ({detail})" if detail else ""
         if status_code == 429 or status_code >= 500:
             raise ScorerTransientError(
-                f"{self.provider_name} transient HTTP {status_code} error."
+                f"{self.provider_name} transient HTTP {status_code} error{suffix}."
             )
         if status_code >= 400:
             raise ScorerError(
-                f"{self.provider_name} rejected scoring request (HTTP {status_code})."
+                f"{self.provider_name} rejected scoring request (HTTP {status_code}){suffix}."
             )
 
         try:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -148,6 +150,8 @@ def list_jobs(
     triage_status: str | None = Query(default=None),
     flare: str | None = Query(default=None),
     landing_odds: str | None = Query(default=None),
+    salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"]
+    | None = Query(default=None),
     company_id: str | None = Query(default=None),
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
@@ -171,6 +175,8 @@ def list_jobs(
         base_stmt = base_stmt.where(UserJobState.flare == flare)
     if landing_odds is not None:
         base_stmt = base_stmt.where(UserJobState.landing_odds == landing_odds)
+    if salary_status is not None:
+        base_stmt = base_stmt.where(UserJobState.salary_status == salary_status)
     if company_id is not None:
         base_stmt = base_stmt.where(Job.company_id == company_id)
     if territory_id is not None:

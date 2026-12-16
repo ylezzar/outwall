@@ -1,5 +1,6 @@
 """Application configuration using Pydantic Settings."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
 
@@ -53,6 +54,24 @@ class Settings(BaseSettings):
     scoring_max_retries: int = 3
     scoring_backoff_base_seconds: float = 1.0
     scoring_timeout_seconds: float = 60.0
+
+    # Web PWA CORS origins (comma-separated or JSON array in OUTWALL_CORS_ORIGINS)
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:4173,http://127.0.0.1:4173"
+    )
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Return normalized allowed CORS origins."""
+        raw = self.cors_origins.strip()
+        if not raw:
+            return []
+        if raw.startswith("["):
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(item).strip() for item in parsed if str(item).strip()]
+        return [item.strip() for item in raw.split(",") if item.strip()]
 
 
 @lru_cache(maxsize=1)

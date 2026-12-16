@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -162,3 +162,20 @@ def update_company(
     db.commit()
     db.refresh(company)
     return company
+
+
+@router.delete("/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_company(
+    company_id: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Remove a tracked company portal and cascade its ingested jobs."""
+    company = db.get(Company, company_id)
+    if company is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Company '{company_id}' not found.",
+        )
+    db.delete(company)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

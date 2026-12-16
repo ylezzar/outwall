@@ -243,8 +243,8 @@ non_experience_guardrails:
 def test_expedition_scoring_hard_rules_and_error_handling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("OUTWALL_GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("OUTWALL_GEMINI_API_KEY", "")
 
     llm_calls = {"count": 0}
 

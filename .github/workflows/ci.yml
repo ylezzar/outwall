@@ -49,3 +49,44 @@ jobs:
         run: |
           python -m outwall.export_openapi
           git diff --exit-code docs/openapi.json
+
+  web-checks:
+    name: web-checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify OpenAPI TypeScript contract has no drift
+        run: npm run check:types
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run offline Vitest suite
+        run: npm test
+
+      - name: Build production PWA bundle
+        run: npm run build
+
+      - name: Run offline Playwright E2E smoke tests
+        run: npm run test:e2e

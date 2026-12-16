@@ -1,0 +1,420 @@
+import { RotateCcw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCompanies,
+  useJobDetail,
+  useJobs,
+  useTerritories,
+  useUpdateJobStatus,
+} from "../../api/queries";
+import type {
+  ListJobsParams,
+  ManualTriageStatus,
+  SalaryStatus,
+} from "../../api/types";
+import { ApiError } from "../../api/client";
+import { JobInspector } from "./JobInspector";
+import { JobListItem } from "./JobListItem";
+import { useTriageShortcuts } from "./useTriageShortcuts";
+
+type FeedTabId = "green" | "amber" | "saved" | "applied" | "red";
+
+const TABS: Array<{
+  id: FeedTabId;
+  label: string;
+  dotClass: string;
+  query: Partial<ListJobsParams>;
+}> = [
+  {
+    id: "green",
+    label: "Green Flares",
+    dotClass: "bg-emerald-400",
+    query: { flare: "green", triage_status: "scored" },
+  },
+  {
+    id: "amber",
+    label: "Amber Flares",
+    dotClass: "bg-amber-400",
+    query: { flare: "amber", triage_status: "scored" },
+  },
+  {
+    id: "saved",
+    label: "Saved",
+    dotClass: "bg-sky-400",
+    query: { triage_status: "saved" },
+  },
+  {
+    id: "applied",
+    label: "Applied",
+    dotClass: "bg-indigo-400",
+    query: { triage_status: "applied" },
+  },
+  {
+    id: "red",
+    label: "Red Flares",
+    dotClass: "bg-rose-400",
+    query: { flare: "red" },
+  },
+];
+
+const PAGE_LIMIT = 50;
+
+export function FlareFeedPage() {
+  const [activeTab, setActiveTab] = useState<FeedTabId>("green");
+  const [territoryId, setTerritoryId] = useState<string>("");
+  const [companyId, setCompanyId] = useState<string>("");
+  const [salaryStatus, setSalaryStatus] = useState<SalaryStatus | "">("");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setOffset(0);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const tabConfig = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+
+  const queryParams = useMemo<ListJobsParams>(
+    () => ({
+      ...tabConfig.query,
+      territory_id: territoryId || undefined,
+      company_id: companyId || undefined,
+      salary_status: salaryStatus || undefined,
+      search: debouncedSearch || undefined,
+      limit: PAGE_LIMIT,
+      offset,
+    }),
+    [tabConfig, territoryId, companyId, salaryStatus, debouncedSearch, offset],
+  );
+
+  const jobsQuery = useJobs(queryParams);
+  const companiesQuery = useCompanies();
+  const territoriesQuery = useTerritories();
+  const updateStatusMutation = useUpdateJobStatus();
+
+  const items = useMemo(() => jobsQuery.data?.items ?? [], [jobsQuery.data]);
+  const total = jobsQuery.data?.total ?? 0;
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setSelectedJobId(null);
+      return;
+    }
+    if (!selectedJobId || !items.some((j) => j.id === selectedJobId)) {
+      setSelectedJobId(items[0].id);
+    }
+  }, [items, selectedJobId]);
+
+  const jobDetailQuery = useJobDetail(selectedJobId);
+
+  const companyNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const company of companiesQuery.data ?? []) {
+      map.set(company.id, company.name);
+    }
+    return map;
+  }, [companiesQuery.data]);
+
+  const handleTriage = useCallback(
+    (jobId: string, status: ManualTriageStatus) => {
+      setActionError(null);
+      updateStatusMutation.mutate(
+        { jobId, payload: { triage_status: status } },
+        {
+          onError: (err) => {
+            const msg =
+              err instanceof ApiError ? err.detail : "Failed to update job status.";
+            setActionError(msg);
+          },
+        },
+      );
+    },
+    [updateStatusMutation],
+  );
+
+  const handleSaveNotes = useCallback(
+    async (jobId: string, notes: string) => {
+      setActionError(null);
+      try {
+        await updateStatusMutation.mutateAsync({
+          jobId,
+          payload: { notes },
+        });
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.detail : "Failed to save notes.";
+        setActionError(msg);
+        throw err;
+      }
+    },
+    [updateStatusMutation],
+  );
+
+  useTriageShortcuts({
+    jobs: items,
+    selectedJobId,
+    onSelectJob: (id) => {
+      setSelectedJobId(id);
+    },
+    onTriage: handleTriage,
+    onFocusSearch: () => searchInputRef.current?.focus(),
+    onCloseMobileDetail: () => setMobileDrawerOpen(false),
+  });
+
+  const handleSelectTab = (tab: FeedTabId) => {
+    setActiveTab(tab);
+    setOffset(0);
+    setSelectedJobId(null);
+    setMobileDrawerOpen(false);
+    setActionError(null);
+  };
+
+  const clearFilters = () => {
+    setTerritoryId("");
+    setCompanyId("");
+    setSalaryStatus("");
+    setSearchInput("");
+    setDebouncedSearch("");
+    setOffset(0);
+  };
+
+  const hasFilters = Boolean(
+    territoryId || companyId || salaryStatus || searchInput,
+  );
+
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:h-screen">
+      {/* Top Tabs & Filters */}
+      <div className="border-b border-slate-800 bg-[#0c1220] px-4 pt-3 pb-3">
+        <div
+          role="tablist"
+          aria-label="Flare triage categories"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {TABS.map((tab) => {
+            const active = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => handleSelectTab(tab.id)}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? "bg-slate-800 text-slate-50 ring-1 ring-inset ring-slate-700"
+                    : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${tab.dotClass}`} />
+                {tab.label}
+              </button>
+            );
+          })}
+
+          <span className="font-mono-tabular ml-auto text-xs text-slate-400">
+            {total} {total === 1 ? "role" : "roles"}
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-500" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              aria-label="Search roles"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search title, team, or keywords ( / )"
+              className="w-full rounded-lg border border-slate-800 bg-[#090d16] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by Territory"
+            value={territoryId}
+            onChange={(e) => {
+              setTerritoryId(e.target.value);
+              setOffset(0);
+            }}
+            className="rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Territories</option>
+            {(territoriesQuery.data ?? []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Company"
+            value={companyId}
+            onChange={(e) => {
+              setCompanyId(e.target.value);
+              setOffset(0);
+            }}
+            className="rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Companies</option>
+            {(companiesQuery.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Salary Status"
+            value={salaryStatus}
+            onChange={(e) => {
+              setSalaryStatus(e.target.value as SalaryStatus | "");
+              setOffset(0);
+            }}
+            className="rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Salaries</option>
+            <option value="meets_floor">Meets Floor</option>
+            <option value="straddles_floor">Straddles Floor</option>
+            <option value="unlisted">Unlisted</option>
+            <option value="below_floor">Below Floor</option>
+          </select>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Clear
+            </button>
+          )}
+        </div>
+
+        {actionError && (
+          <div
+            role="alert"
+            className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-1.5 text-xs text-rose-200"
+          >
+            {actionError}
+          </div>
+        )}
+      </div>
+
+      {/* Split Pane */}
+      <div className="relative flex min-h-0 flex-1">
+        {/* Left List Pane */}
+        <div className="flex w-full flex-col border-r border-slate-800/90 bg-[#090d16] lg:w-[420px] lg:shrink-0">
+          <div className="flex-1 overflow-y-auto">
+            {jobsQuery.isLoading ? (
+              <div className="p-6 text-xs text-slate-400">
+                Loading Flare Feed...
+              </div>
+            ) : jobsQuery.isError ? (
+              <div className="p-6 text-xs text-rose-300">
+                Could not load jobs:{" "}
+                {jobsQuery.error instanceof ApiError
+                  ? jobsQuery.error.detail
+                  : "Network error"}
+              </div>
+            ) : items.length === 0 ? (
+              <div className="p-8 text-center">
+                <p className="text-sm font-medium text-slate-300">
+                  No roles match this view
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Launch an Expedition or adjust filters to inspect other Flares.
+                </p>
+              </div>
+            ) : (
+              items.map((job) => (
+                <JobListItem
+                  key={job.id}
+                  job={job}
+                  companyName={companyNameMap.get(job.company_id) ?? job.company_id}
+                  selected={job.id === selectedJobId}
+                  onSelect={(id) => {
+                    setSelectedJobId(id);
+                    setMobileDrawerOpen(true);
+                  }}
+                />
+              ))
+            )}
+          </div>
+
+          {total > PAGE_LIMIT && (
+            <div className="flex items-center justify-between border-t border-slate-800 bg-[#0c1220] px-4 py-2 text-xs text-slate-400">
+              <button
+                type="button"
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}
+                className="rounded border border-slate-700 px-2.5 py-1 text-slate-200 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="font-mono-tabular">
+                {offset + 1}–{Math.min(offset + PAGE_LIMIT, total)} of {total}
+              </span>
+              <button
+                type="button"
+                disabled={offset + PAGE_LIMIT >= total}
+                onClick={() => setOffset(offset + PAGE_LIMIT)}
+                className="rounded border border-slate-700 px-2.5 py-1 text-slate-200 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Split-Pane Inspector */}
+        <div className="hidden min-w-0 flex-1 lg:block">
+          <JobInspector
+            job={jobDetailQuery.data}
+            companyName={
+              jobDetailQuery.data
+                ? companyNameMap.get(jobDetailQuery.data.company_id) ??
+                  jobDetailQuery.data.company_id
+                : ""
+            }
+            isLoading={Boolean(selectedJobId) && jobDetailQuery.isLoading}
+            isUpdating={updateStatusMutation.isPending}
+            onTriage={handleTriage}
+            onSaveNotes={handleSaveNotes}
+          />
+        </div>
+
+        {/* Mobile Full-Height Inspector Drawer */}
+        {mobileDrawerOpen && selectedJobId && (
+          <div className="fixed inset-0 z-50 bg-[#0b1120] lg:hidden">
+            <JobInspector
+              job={jobDetailQuery.data}
+              companyName={
+                jobDetailQuery.data
+                  ? companyNameMap.get(jobDetailQuery.data.company_id) ??
+                    jobDetailQuery.data.company_id
+                  : ""
+              }
+              isLoading={jobDetailQuery.isLoading}
+              isUpdating={updateStatusMutation.isPending}
+              onTriage={handleTriage}
+              onSaveNotes={handleSaveNotes}
+              onCloseMobile={() => setMobileDrawerOpen(false)}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

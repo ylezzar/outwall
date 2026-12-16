@@ -144,6 +144,14 @@ def _parse_work_authorization(raw: Any) -> WorkAuthorization:
     )
 
 
+def _cap(text: str, limit: int) -> str:
+    """Trim whitespace and cap overly long YAML labels to schema bounds."""
+    cleaned = text.strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return f"{cleaned[: limit - 1].rstrip()}…"
+
+
 def _parse_archetypes(raw: Any) -> list[RoleArchetype]:
     if not raw:
         return []
@@ -160,14 +168,14 @@ def _parse_archetypes(raw: Any) -> list[RoleArchetype]:
 
     for idx, entry in enumerate(entries):
         if isinstance(entry, str) and entry.strip():
-            items.append(RoleArchetype(name=entry.strip(), priority=(idx + 1) * 10))
+            items.append(RoleArchetype(name=_cap(entry, 255), priority=(idx + 1) * 10))
         elif isinstance(entry, dict):
             name = str(entry.get("name") or entry.get("title") or entry.get("role") or "").strip()
             if not name:
                 continue
             items.append(
                 RoleArchetype(
-                    name=name,
+                    name=_cap(name, 255),
                     description=(
                         str(entry["description"]).strip() if entry.get("description") else None
                     ),
@@ -199,21 +207,35 @@ def _parse_guardrails(raw: Any) -> list[NonExperienceGuardrail]:
     guardrails: list[NonExperienceGuardrail] = []
     for entry in entries:
         if isinstance(entry, str) and entry.strip():
-            guardrails.append(NonExperienceGuardrail(skill=entry.strip()))
+            raw_text = entry.strip()
+            guardrails.append(
+                NonExperienceGuardrail(
+                    skill=_cap(raw_text, 2000),
+                    reason=raw_text if len(raw_text) > 2000 else None,
+                )
+            )
         elif isinstance(entry, dict):
-            skill = str(
-                entry.get("skill") or entry.get("term") or entry.get("name") or ""
+            raw_skill = str(
+                entry.get("skill")
+                or entry.get("term")
+                or entry.get("name")
+                or entry.get("rule")
+                or entry.get("statement")
+                or entry.get("text")
+                or ""
             ).strip()
-            if not skill:
+            if not raw_skill:
                 continue
             keywords = _flatten_strings(entry.get("keywords") or entry.get("aliases") or [])
             reason = str(entry["reason"]).strip() if entry.get("reason") else None
+            if len(raw_skill) > 2000 and not reason:
+                reason = raw_skill
             require_mandatory = bool(entry.get("require_mandatory_context", True))
             do_not_claim = bool(entry.get("do_not_claim", True))
             do_not_ask_again = bool(entry.get("do_not_ask_again", True))
             guardrails.append(
                 NonExperienceGuardrail(
-                    skill=skill,
+                    skill=_cap(raw_skill, 2000),
                     keywords=keywords,
                     reason=reason,
                     require_mandatory_context=require_mandatory,
@@ -230,7 +252,7 @@ def _parse_categorized_skills(raw: Any) -> list[SkillCategory]:
     categories: list[SkillCategory] = []
     if isinstance(raw, dict):
         for cat_name, cat_items in raw.items():
-            name = str(cat_name).strip()
+            name = _cap(str(cat_name), 128)
             items = _flatten_strings(cat_items)
             if name and items:
                 categories.append(SkillCategory(category=name, items=items))
@@ -239,7 +261,7 @@ def _parse_categorized_skills(raw: Any) -> list[SkillCategory]:
     if isinstance(raw, list):
         if all(isinstance(elem, dict) for elem in raw):
             for entry in raw:
-                cat = str(entry.get("category") or entry.get("name") or "").strip()
+                cat = _cap(str(entry.get("category") or entry.get("name") or ""), 128)
                 items = _flatten_strings(entry.get("items") or entry.get("skills") or [])
                 if cat and items:
                     categories.append(SkillCategory(category=cat, items=items))
@@ -289,7 +311,7 @@ def _parse_verified_facts(raw: Any) -> list[VerifiedFact]:
     facts: list[VerifiedFact] = []
     for entry in entries:
         if isinstance(entry, str) and entry.strip():
-            facts.append(VerifiedFact(statement=entry.strip()))
+            facts.append(VerifiedFact(statement=_cap(entry, 2000)))
         elif isinstance(entry, dict):
             stmt = str(
                 entry.get("statement")
@@ -302,10 +324,10 @@ def _parse_verified_facts(raw: Any) -> list[VerifiedFact]:
                 continue
             facts.append(
                 VerifiedFact(
-                    category=str(entry.get("category") or "general").strip() or "general",
-                    statement=stmt,
+                    category=_cap(str(entry.get("category") or "general"), 128) or "general",
+                    statement=_cap(stmt, 2000),
                     tags=_flatten_strings(entry.get("tags") or []),
-                    source=str(entry.get("source") or "yaml").strip() or "yaml",
+                    source=_cap(str(entry.get("source") or "yaml"), 64) or "yaml",
                 )
             )
     return facts
@@ -326,7 +348,7 @@ def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
         items.append(
             ExperienceHighlight(
                 organization=str(org_raw).strip() if org_raw else None,
-                role=role,
+                role=_cap(role, 255),
                 period=str(period_raw).strip() if period_raw else None,
                 highlights=_flatten_strings(
                     entry.get("highlights")
@@ -424,7 +446,7 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
     synced_verified = _sync_verified_skills(categorized_skills, explicit_flat)
 
     return DossierUpsertRequest(
-        headline=str(headline_raw).strip() if headline_raw else None,
+        headline=_cap(str(headline_raw), 255) if headline_raw else None,
         summary=str(summary_raw).strip() if summary_raw else None,
         work_authorization=_parse_work_authorization(work_auth_raw),
         role_archetypes=_parse_archetypes(archetypes_raw),

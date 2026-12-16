@@ -301,7 +301,7 @@ class SkillCategory(BaseModel):
 class NonExperienceGuardrail(BaseModel):
     """Explicit skill or qualification the candidate does NOT hold (do not claim / ask again)."""
 
-    skill: str = Field(..., min_length=1, max_length=255)
+    skill: str = Field(..., min_length=1, max_length=2000)
     keywords: list[str] = Field(default_factory=list)
     reason: str | None = None
     require_mandatory_context: bool = True

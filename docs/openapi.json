@@ -222,6 +222,40 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "companies"
+        ],
+        "summary": "Delete Company",
+        "description": "Remove a tracked company portal and cascade its ingested jobs.",
+        "operationId": "delete_company_api_v1_companies__company_id__delete",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Company Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/territories": {
@@ -781,6 +815,28 @@
                 }
               ],
               "title": "Landing Odds"
+            }
+          },
+          {
+            "name": "salary_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "meets_floor",
+                    "straddles_floor",
+                    "unlisted",
+                    "below_floor"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Salary Status"
             }
           },
           {
@@ -2776,7 +2832,7 @@
         "properties": {
           "skill": {
             "type": "string",
-            "maxLength": 255,
+            "maxLength": 2000,
             "minLength": 1,
             "title": "Skill"
           },
