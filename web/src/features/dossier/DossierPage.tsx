@@ -1,0 +1,595 @@
+import { FileUp, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type DragEvent } from "react";
+import { ApiError } from "../../api/client";
+import {
+  useAppendDossier,
+  useDossier,
+  useImportDossierYaml,
+  useUpsertDossier,
+} from "../../api/queries";
+import type {
+  DossierResponse,
+  DossierUpsertRequest,
+  NonExperienceGuardrail,
+  WorkAuthorization,
+} from "../../api/types";
+
+const EMPTY_AUTH: WorkAuthorization = {
+  us_citizen: false,
+  canadian_citizen: false,
+  us_work_authorized: false,
+  canada_work_authorized: false,
+  requires_sponsorship: false,
+  has_security_clearance: false,
+  security_clearances: [],
+  itar_eligible: false,
+  notes: null,
+};
+
+function dossierToDraft(d?: DossierResponse | null): DossierUpsertRequest {
+  return {
+    headline: d?.headline ?? "",
+    summary: d?.summary ?? "",
+    work_authorization: { ...EMPTY_AUTH, ...(d?.work_authorization ?? {}) },
+    role_archetypes: d?.role_archetypes ?? [],
+    skills: d?.skills ?? [],
+    verified_skills: d?.verified_skills ?? [],
+    experience_highlights: d?.experience_highlights ?? [],
+    verified_facts: d?.verified_facts ?? [],
+    non_experience_guardrails: d?.non_experience_guardrails ?? [],
+  };
+}
+
+export function DossierPage() {
+  const dossierQuery = useDossier();
+  const upsertMutation = useUpsertDossier();
+  const appendMutation = useAppendDossier();
+  const importYamlMutation = useImportDossierYaml();
+
+  const [draft, setDraft] = useState<DossierUpsertRequest>(() =>
+    dossierToDraft(null),
+  );
+  const [editingNew, setEditingNew] = useState(false);
+  const [yamlText, setYamlText] = useState("");
+  const [quickGuardrailSkill, setQuickGuardrailSkill] = useState("");
+  const [quickGuardrailReason, setQuickGuardrailReason] = useState("");
+  const [newArchetypeName, setNewArchetypeName] = useState("");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryItems, setNewCategoryItems] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const dossier = dossierQuery.data;
+
+  useEffect(() => {
+    if (dossier) {
+      setDraft(dossierToDraft(dossier));
+      setEditingNew(false);
+    }
+  }, [dossier]);
+
+  const handleSaveDossier = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const saved = await upsertMutation.mutateAsync(draft);
+      setDraft(dossierToDraft(saved));
+      setSuccessMessage("Dossier saved.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.detail : "Failed to save dossier.",
+      );
+    }
+  };
+
+  const handleImportYaml = async () => {
+    if (!yamlText.trim()) {
+      setErrorMessage("Paste YAML content or select a .yaml/.yml file first.");
+      return;
+    }
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const imported = await importYamlMutation.mutateAsync({
+        yaml_content: yamlText,
+      });
+      setDraft(dossierToDraft(imported));
+      setSuccessMessage("YAML imported and PII stripped cleanly.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.detail : "YAML import failed.",
+      );
+    }
+  };
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setYamlText(text);
+    setErrorMessage(null);
+  };
+
+  const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setYamlText(text);
+    setErrorMessage(null);
+  };
+
+  const handleQuickAddGuardrail = async () => {
+    const skill = quickGuardrailSkill.trim();
+    if (!skill) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    const guardrail: NonExperienceGuardrail = {
+      skill,
+      keywords: [skill],
+      reason: quickGuardrailReason.trim() || null,
+      require_mandatory_context: true,
+      do_not_claim: true,
+      do_not_ask_again: true,
+    };
+
+    if (!dossier) {
+      setDraft((prev) => ({
+        ...prev,
+        non_experience_guardrails: [
+          ...(prev.non_experience_guardrails ?? []),
+          guardrail,
+        ],
+      }));
+      setQuickGuardrailSkill("");
+      setQuickGuardrailReason("");
+      return;
+    }
+
+    try {
+      const updated = await appendMutation.mutateAsync({
+        non_experience_guardrails: [guardrail],
+      });
+      setDraft(dossierToDraft(updated));
+      setQuickGuardrailSkill("");
+      setQuickGuardrailReason("");
+      setSuccessMessage(`Added guardrail "${skill}".`);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.detail : "Failed to append guardrail.",
+      );
+    }
+  };
+
+  const handleAddSkillCategory = () => {
+    const category = newCategoryName.trim();
+    const items = newCategoryItems
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!category || items.length === 0) return;
+
+    setDraft((prev) => ({
+      ...prev,
+      skills: [...(prev.skills ?? []), { category, items }],
+    }));
+    setNewCategoryName("");
+    setNewCategoryItems("");
+  };
+
+  const handleAddArchetype = () => {
+    const name = newArchetypeName.trim();
+    if (!name) return;
+    setDraft((prev) => ({
+      ...prev,
+      role_archetypes: [
+        ...(prev.role_archetypes ?? []),
+        { name, target_titles: [], key_strengths: [], priority: 100 },
+      ],
+    }));
+    setNewArchetypeName("");
+  };
+
+  const auth = draft.work_authorization ?? EMPTY_AUTH;
+  const showEmptyOnboarding = !dossierQuery.isLoading && dossier === null && !editingNew;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-5 lg:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-100">
+            Candidate Dossier
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-400">
+            Verified skills, work authorization, role archetypes, and hard non-experience guardrails.
+          </p>
+        </div>
+
+        {!showEmptyOnboarding && (
+          <button
+            type="button"
+            disabled={upsertMutation.isPending}
+            onClick={() => void handleSaveDossier()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {upsertMutation.isPending ? "Saving..." : "Save Dossier"}
+          </button>
+        )}
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200"
+        >
+          {successMessage}
+        </div>
+      )}
+
+      {/* Runtime YAML Import Card (Always accessible including onboarding) */}
+      <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-100">
+              Import Runtime YAML
+            </h2>
+            <p className="text-xs text-slate-400">
+              Load a local experience YAML file in browser memory. Contact PII is stripped automatically by the API.
+            </p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700">
+            <FileUp className="h-3.5 w-3.5" />
+            Choose YAML File
+            <input
+              type="file"
+              accept=".yaml,.yml,text/yaml"
+              onChange={(e) => void handleFileChange(e)}
+              className="sr-only"
+            />
+          </label>
+        </div>
+
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => void handleDrop(e)}
+        >
+          <textarea
+            aria-label="YAML content"
+            rows={5}
+            value={yamlText}
+            onChange={(e) => setYamlText(e.target.value)}
+            placeholder="Paste master_experience.yaml content or drag & drop a .yaml file here..."
+            className="font-mono-tabular w-full rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs text-slate-200 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+          />
+        </div>
+
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            disabled={importYamlMutation.isPending}
+            onClick={() => void handleImportYaml()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          >
+            {importYamlMutation.isPending ? "Importing..." : "Import YAML"}
+          </button>
+        </div>
+      </section>
+
+      {dossierQuery.isLoading ? (
+        <div className="text-sm text-slate-400">Loading dossier...</div>
+      ) : showEmptyOnboarding ? (
+        <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-8 text-center">
+          <h2 className="text-base font-semibold text-slate-100">
+            No Dossier Configured Yet
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-400">
+            Import your experience YAML above or initialize a structured Dossier form to unlock Flare AI scoring and dealbreaker guardrails.
+          </p>
+          <button
+            type="button"
+            onClick={() => setEditingNew(true)}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Initialize Structured Dossier
+          </button>
+        </section>
+      ) : (
+        <div className="space-y-6">
+          {/* Headline & Summary */}
+          <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-100">
+                Profile Summary
+              </h2>
+              {dossier?.updated_at && (
+                <span className="font-mono-tabular text-xs text-slate-400">
+                  Updated: {dossier.updated_at}
+                </span>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="dossier-headline"
+                className="block text-xs font-medium text-slate-400"
+              >
+                Headline
+              </label>
+              <input
+                id="dossier-headline"
+                value={draft.headline ?? ""}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, headline: e.target.value }))
+                }
+                className="mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="dossier-summary"
+                className="block text-xs font-medium text-slate-400"
+              >
+                Summary
+              </label>
+              <textarea
+                id="dossier-summary"
+                rows={3}
+                value={draft.summary ?? ""}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, summary: e.target.value }))
+                }
+                className="mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+              />
+            </div>
+          </section>
+
+          {/* Work Authorization */}
+          <section className="space-y-3 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+            <h2 className="text-sm font-semibold text-slate-100">
+              Work Authorization & Clearances
+            </h2>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {(
+                [
+                  ["canadian_citizen", "Canadian Citizen"],
+                  ["canada_work_authorized", "Canada Work Authorized"],
+                  ["us_citizen", "U.S. Citizen"],
+                  ["us_work_authorized", "U.S. Work Authorized"],
+                  ["requires_sponsorship", "Requires Sponsorship"],
+                  ["has_security_clearance", "Has Security Clearance"],
+                  ["itar_eligible", "ITAR Eligible"],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-xs text-slate-200"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(auth[key])}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        work_authorization: {
+                          ...EMPTY_AUTH,
+                          ...prev.work_authorization,
+                          [key]: e.target.checked,
+                        },
+                      }))
+                    }
+                    className="rounded border-slate-700 bg-slate-900 accent-emerald-500"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </section>
+
+          {/* Role Archetypes & Skills */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="space-y-3 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+              <h2 className="text-sm font-semibold text-slate-100">
+                Role Archetypes
+              </h2>
+              <ul className="space-y-2">
+                {(draft.role_archetypes ?? []).map((arch, idx) => (
+                  <li
+                    key={`${arch.name}-${idx}`}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-semibold text-slate-100">
+                        {arch.name}
+                      </div>
+                      {arch.description && (
+                        <div className="mt-0.5 text-slate-400">
+                          {arch.description}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove archetype ${arch.name}`}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          role_archetypes: (prev.role_archetypes ?? []).filter(
+                            (_, i) => i !== idx,
+                          ),
+                        }))
+                      }
+                      className="text-rose-400 hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-2">
+                <input
+                  aria-label="New role archetype"
+                  value={newArchetypeName}
+                  onChange={(e) => setNewArchetypeName(e.target.value)}
+                  placeholder="Add role archetype..."
+                  className="flex-1 rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddArchetype}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  Add
+                </button>
+              </div>
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+              <h2 className="text-sm font-semibold text-slate-100">
+                Verified Skills
+              </h2>
+              <div className="space-y-2">
+                {(draft.skills ?? []).map((cat, idx) => (
+                  <div
+                    key={`${cat.category}-${idx}`}
+                    className="rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs"
+                  >
+                    <div className="font-semibold text-emerald-400">
+                      {cat.category}
+                    </div>
+                    <div className="mt-1 text-slate-300">
+                      {(cat.items ?? []).join(", ")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {dossier?.verified_skills && dossier.verified_skills.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {dossier.verified_skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-5 gap-2">
+                <input
+                  aria-label="Skill category"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="Category"
+                  className="col-span-2 rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100"
+                />
+                <input
+                  aria-label="Skill items"
+                  value={newCategoryItems}
+                  onChange={(e) => setNewCategoryItems(e.target.value)}
+                  placeholder="Comma-separated skills"
+                  className="col-span-2 rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSkillCategory}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  Add
+                </button>
+              </div>
+            </section>
+          </div>
+
+          {/* Non-Experience Guardrails */}
+          <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-rose-400" />
+              <h2 className="text-sm font-semibold text-slate-100">
+                Non-Experience Guardrails
+              </h2>
+            </div>
+
+            <div className="space-y-2">
+              {(draft.non_experience_guardrails ?? []).map((g, idx) => (
+                <div
+                  key={`${g.skill}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-rose-300">{g.skill}</span>
+                    {g.reason && (
+                      <span className="ml-2 text-slate-400">— {g.reason}</span>
+                    )}
+                    <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-400">
+                      <span>
+                        Mandatory Context:{" "}
+                        {g.require_mandatory_context ? "Yes" : "No"}
+                      </span>
+                      <span>Do Not Claim: {g.do_not_claim ? "Yes" : "No"}</span>
+                      <span>
+                        Do Not Ask Again: {g.do_not_ask_again ? "Yes" : "No"}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove guardrail ${g.skill}`}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        non_experience_guardrails: (
+                          prev.non_experience_guardrails ?? []
+                        ).filter((_, i) => i !== idx),
+                      }))
+                    }
+                    className="text-rose-400 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-2 border-t border-slate-800 pt-3 sm:grid-cols-5">
+              <input
+                aria-label="Guardrail skill"
+                value={quickGuardrailSkill}
+                onChange={(e) => setQuickGuardrailSkill(e.target.value)}
+                placeholder="Skill (e.g., CUDA)"
+                className="sm:col-span-2 rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100"
+              />
+              <input
+                aria-label="Guardrail reason"
+                value={quickGuardrailReason}
+                onChange={(e) => setQuickGuardrailReason(e.target.value)}
+                placeholder="Reason (optional)"
+                className="sm:col-span-2 rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100"
+              />
+              <button
+                type="button"
+                disabled={appendMutation.isPending}
+                onClick={() => void handleQuickAddGuardrail()}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Quick Add Guardrail
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

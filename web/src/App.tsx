@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { DossierPage } from "./features/dossier/DossierPage";
+import { ExpeditionsPage } from "./features/expeditions/ExpeditionsPage";
 import { FlareFeedPage } from "./features/flare-feed/FlareFeedPage";
+import { TerritoriesPage } from "./features/territories/TerritoriesPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,9 +20,9 @@ export function AppRoutes() {
     <AppShell>
       <Routes>
         <Route path="/" element={<FlareFeedPage />} />
-        <Route path="/expeditions" element={<div className="p-6 text-sm text-slate-300">Expeditions</div>} />
-        <Route path="/territories" element={<div className="p-6 text-sm text-slate-300">Territories</div>} />
-        <Route path="/dossier" element={<div className="p-6 text-sm text-slate-300">Dossier</div>} />
+        <Route path="/expeditions" element={<ExpeditionsPage />} />
+        <Route path="/territories" element={<TerritoriesPage />} />
+        <Route path="/dossier" element={<DossierPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>
