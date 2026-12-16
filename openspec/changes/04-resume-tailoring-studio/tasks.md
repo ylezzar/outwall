@@ -24,9 +24,9 @@
 
 ## 5. Backend Offline Fixture Tests & CI Typst Setup
 
-- [ ] 5.1 Write `backend/tests/test_tailor_engine.py` verifying mocked-LLM gap extraction, Dossier & `non_experience` suppression (including `C++`/`TCP/IP`), max-5 cap, 0-gap auto-completion, `confirmed`/`adjacent`/`none` Dossier updates, and no-fabricated-metrics / forbidden-claim guardrails.
-- [ ] 5.2 Write `backend/tests/test_tailor_typst.py` and `backend/tests/test_tailor_api.py` verifying real offline `typst compile` 1-page PDF output, `> 1` page compaction/trimming retry, irreducible overflow `409 Conflict`, PDF streaming headers (`<Name>_Resume.pdf`), version history ordering, `PATCH /status` session linking, and strict cross-user `404` isolation.
-- [ ] 5.3 Update `.github/workflows/ci.yml` (`backend-checks`) to install Typst CLI (`typst-community/setup-typst`), confirm all new tests execute automatically under `make check` and CI, and run `make check` locally.
+- [x] 5.1 Write `backend/tests/test_tailor_engine.py` verifying mocked-LLM gap extraction, Dossier & `non_experience` suppression (including `C++`/`TCP/IP`), max-5 cap, 0-gap auto-completion, `confirmed`/`adjacent`/`none` Dossier updates, and no-fabricated-metrics / forbidden-claim guardrails.
+- [x] 5.2 Write `backend/tests/test_tailor_typst.py` and `backend/tests/test_tailor_api.py` verifying real offline `typst compile` 1-page PDF output, `> 1` page compaction/trimming retry, irreducible overflow `409 Conflict`, PDF streaming headers (`<Name>_Resume.pdf`), version history ordering, `PATCH /status` session linking, and strict cross-user `404` isolation.
+- [x] 5.3 Update `.github/workflows/ci.yml` (`backend-checks`) to install Typst CLI (`typst-community/setup-typst`), confirm all new tests execute automatically under `make check` and CI, and run `make check` locally.
 
 ## 6. Web PWA Types, API Hooks & Flare Inspector Entry Point
 

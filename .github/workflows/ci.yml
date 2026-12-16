@@ -37,6 +37,9 @@ jobs:
       - name: Run Ruff linter
         run: ruff check backend
 
+      - name: Install Typst CLI
+        uses: typst-community/setup-typst@v4
+
       - name: Run offline pytest suite
         run: pytest -v backend/tests
 

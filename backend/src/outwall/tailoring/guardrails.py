@@ -18,7 +18,8 @@ from outwall.tailoring.llm import ExtractedGapItem, TailoredResumePayload
 _METRIC_TOKEN_RE = re.compile(
     r"(?:"
     r"\$\s*\d+(?:[.,]\d+)?\s*[kKmMbB]?"
-    r"|\b\d+(?:[.,]\d+)?\s*(?:%|x|ms|us|ns|s|gb|tb|mb|kb|k|m|b)\b"
+    r"|\b\d+(?:[.,]\d+)?\s*%"
+    r"|\b\d+(?:[.,]\d+)?\s*(?:x|ms|us|ns|s|gb|tb|mb|kb|k|m|b)\b"
     r"|\b\d+(?:[.,]\d+)?\s*\+"
     r"|\b\d+(?:[.,]\d+)?\s+(?:years?|yrs?|months?|weeks?|users?|customers?|nodes?|servers?|clusters?|engineers?|teams?|requests?|rps|qps|deployments?|services?|pipelines?)\b"
     r")",
@@ -214,17 +215,13 @@ def enforce_tailored_guardrails(
         if ans.status == "confirmed" and ans.user_context:
             verified_metrics.update(_extract_metric_tokens(ans.user_context))
 
-    # Track newly confirmed skills for which the user provided no numeric metrics.
-    metricless_confirmed: list[TailorGapAnswerRecord] = []
-    for ans in answers:
-        if ans.status != "confirmed":
-            continue
-        user_metrics = _extract_metric_tokens(ans.user_context or "")
-        already_in_dossier = any(
-            t.strip().lower() == ans.skill.strip().lower() for t in known_terms
-        ) or _matches_term(ans.skill, known_corpus)
-        if not user_metrics and not already_in_dossier:
-            metricless_confirmed.append(ans)
+    # Track confirmed skills in this session for which the user supplied no numeric metrics.
+    metricless_confirmed: list[TailorGapAnswerRecord] = [
+        ans
+        for ans in answers
+        if ans.status == "confirmed"
+        and not _extract_metric_tokens(ans.user_context or "")
+    ]
 
     # 1. Sanitize headline & summary
     headline = payload.headline.strip()

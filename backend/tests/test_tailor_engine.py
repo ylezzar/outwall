@@ -1,0 +1,452 @@
+"""Offline unit and guardrail tests for the Slice 4 resume tailoring engine."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy.orm import Session
+
+from outwall.config import Settings, get_settings
+from outwall.models import Job
+from outwall.schemas import (
+    CandidateHeaderInput,
+    DossierUpsertRequest,
+    ExperienceHighlight,
+    NonExperienceGuardrail,
+    RoleArchetype,
+    SkillCategory,
+    TailorGapAnswerInput,
+    TailorSessionConfirmRequest,
+    TailorSessionCreateRequest,
+    WorkAuthorization,
+)
+from outwall.seed import seed_defaults
+from outwall.services.dossier import get_dossier, upsert_dossier
+from outwall.tailoring.service import confirm_tailor_session, create_tailor_session
+
+
+@pytest.fixture(autouse=True)
+def _clear_settings_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    for env_key in (
+        "GEMINI_API_KEY",
+        "OUTWALL_GEMINI_API_KEY",
+        "OPENAI_API_KEY",
+        "OUTWALL_OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "OUTWALL_ANTHROPIC_API_KEY",
+        "OUTWALL_SCORER_PROVIDER",
+        "OUTWALL_TAILOR_PROVIDER",
+    ):
+        monkeypatch.delenv(env_key, raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _seed_job_and_dossier(db: Session) -> tuple[Job, str]:
+    seed_defaults(db)
+    job = Job(
+        company_id="cloudflare",
+        external_id="tailor-1",
+        title="Staff Packet & Telemetry Systems Engineer",
+        location_raw="San Francisco, CA",
+        locations_json=["San Francisco, CA"],
+        url="https://boards.greenhouse.io/cloudflare/jobs/tailor-1",
+        description_text=(
+            "Build high-throughput C++, DPDK, and TCP/IP packet pipelines. "
+            "Required: Wireshark diagnostics, eBPF tracing, gRPC, BGP routing, "
+            "Kubernetes orchestration, Terraform, and FPGA RTL prototyping."
+        ),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    upsert_dossier(
+        db,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Staff Systems & Networking Engineer",
+            summary="9 years building Linux kernel and DPDK packet pipelines.",
+            work_authorization=WorkAuthorization(
+                canadian_citizen=True,
+                canada_work_authorized=True,
+                us_work_authorized=True,
+            ),
+            role_archetypes=[RoleArchetype(name="Systems & Networking", priority=10)],
+            skills=[SkillCategory(category="Systems", items=["C++", "DPDK", "TCP/IP"])],
+            verified_skills=["C++", "DPDK", "TCP/IP"],
+            experience_highlights=[
+                ExperienceHighlight(
+                    organization="CoreNet Labs",
+                    role="Senior Systems Engineer",
+                    period="2020 - Present",
+                    highlights=[
+                        "Reduced tail latency by 42% across 10Gbps DPDK forwarding nodes.",
+                        "Built Linux packet capture tooling in C++.",
+                    ],
+                    technologies=["C++", "DPDK", "Linux"],
+                )
+            ],
+            non_experience_guardrails=[
+                NonExperienceGuardrail(
+                    skill="FPGA RTL",
+                    keywords=["FPGA RTL", "FPGA"],
+                    reason="No hardware RTL synthesis background",
+                    do_not_claim=True,
+                    do_not_ask_again=True,
+                )
+            ],
+        ),
+    )
+    return job, "local-default"
+
+
+def test_gap_suppression_max_five_cap_and_zero_pii_in_llm_prompt(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    job, user_id = _seed_job_and_dossier(db_session)
+    captured_bodies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_bodies.append(request.content.decode("utf-8"))
+        # Return 8 candidate gaps: DPDK + TCP/IP (already in Dossier),
+        # FPGA RTL (non_experience guardrail), plus 6 unknown skills -> cap at 5.
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": json.dumps(
+                                        {
+                                            "gaps": [
+                                                {
+                                                    "skill": "DPDK",
+                                                    "importance": "high",
+                                                    "jd_context": "DPDK packet pipelines",
+                                                    "question": "Have you used DPDK?",
+                                                },
+                                                {
+                                                    "skill": "TCP/IP",
+                                                    "importance": "high",
+                                                    "jd_context": "TCP/IP stacks",
+                                                    "question": "Have you built TCP/IP stacks?",
+                                                },
+                                                {
+                                                    "skill": "FPGA RTL",
+                                                    "importance": "high",
+                                                    "jd_context": "FPGA RTL prototyping",
+                                                    "question": "Do you know FPGA RTL?",
+                                                },
+                                                {
+                                                    "skill": "Wireshark",
+                                                    "importance": "high",
+                                                    "jd_context": "Wireshark diagnostics",
+                                                    "question": "Have you used Wireshark?",
+                                                },
+                                                {
+                                                    "skill": "eBPF",
+                                                    "importance": "high",
+                                                    "jd_context": "eBPF tracing",
+                                                    "question": "Have you written eBPF programs?",
+                                                },
+                                                {
+                                                    "skill": "gRPC",
+                                                    "importance": "medium",
+                                                    "jd_context": "gRPC services",
+                                                    "question": "Have you built gRPC APIs?",
+                                                },
+                                                {
+                                                    "skill": "BGP",
+                                                    "importance": "medium",
+                                                    "jd_context": "BGP routing",
+                                                    "question": "Have you operated BGP?",
+                                                },
+                                                {
+                                                    "skill": "Kubernetes",
+                                                    "importance": "medium",
+                                                    "jd_context": "Kubernetes orchestration",
+                                                    "question": "Have you run Kubernetes?",
+                                                },
+                                                {
+                                                    "skill": "Terraform",
+                                                    "importance": "low",
+                                                    "jd_context": "Terraform IaC",
+                                                    "question": "Have you used Terraform?",
+                                                },
+                                            ]
+                                        }
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        tailor_provider="gemini",
+        tailor_output_dir=tmp_path / "resumes",
+        resume_candidate_name="Secret Candidate Name",
+        resume_candidate_email="secret.pii@example.com",
+        resume_candidate_phone="+1-555-0199",
+    )
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    session = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(
+            candidate_header=CandidateHeaderInput(
+                full_name="Secret Override",
+                email="override.pii@example.com",
+            )
+        ),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+
+    assert session.status == "awaiting_gap_answers"
+    skills = [q["skill"] for q in session.gap_questions_json]
+    assert skills == ["Wireshark", "eBPF", "gRPC", "BGP", "Kubernetes"]
+    assert len(skills) == 5
+
+    # Local-only candidate contact PII must never be sent to external LLM providers.
+    assert len(captured_bodies) == 1
+    assert "secret.pii@example.com" not in captured_bodies[0]
+    assert "override.pii@example.com" not in captured_bodies[0]
+    assert "+1-555-0199" not in captured_bodies[0]
+    assert "Secret Candidate Name" not in captured_bodies[0]
+
+
+def test_confirm_dossier_learning_guardrails_and_zero_gap_auto_complete(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    job1, user_id = _seed_job_and_dossier(db_session)
+    job2 = Job(
+        company_id="cloudflare",
+        external_id="tailor-2",
+        title="Cloud Packet Control Plane Engineer",
+        location_raw="San Francisco, CA",
+        locations_json=["San Francisco, CA"],
+        url="https://boards.greenhouse.io/cloudflare/jobs/tailor-2",
+        description_text="Requires C++, DPDK, Wireshark, and Kubernetes.",
+    )
+    db_session.add(job2)
+    db_session.commit()
+    db_session.refresh(job2)
+
+    call_stage: dict[str, Any] = {"step": "extract_1"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        step = call_stage["step"]
+        if step == "extract_1":
+            payload = {
+                "gaps": [
+                    {
+                        "skill": "Wireshark",
+                        "importance": "high",
+                        "jd_context": "Wireshark diagnostics",
+                        "question": "Have you used Wireshark?",
+                    },
+                    {
+                        "skill": "eBPF",
+                        "importance": "high",
+                        "jd_context": "eBPF tracing",
+                        "question": "Have you written eBPF programs?",
+                    },
+                    {
+                        "skill": "Kubernetes",
+                        "importance": "medium",
+                        "jd_context": "Kubernetes orchestration",
+                        "question": "Have you operated Kubernetes?",
+                    },
+                ]
+            }
+        elif step == "draft_1":
+            # Intentionally simulate an LLM trying to leak a guardrail ('FPGA RTL'),
+            # claim an 'adjacent' skill ('eBPF'), claim a 'none' skill ('Kubernetes'),
+            # and fabricate '80%' metrics on metric-less confirmed skill ('Wireshark').
+            payload = {
+                "headline": "Staff Systems & Networking Engineer",
+                "summary": (
+                    "Built DPDK pipelines. Delivered 80% faster Wireshark triage. "
+                    "Designed FPGA RTL blocks."
+                ),
+                "skill_groups": [
+                    {"category": "Systems", "items": ["C++", "DPDK", "eBPF", "Kubernetes"]},
+                ],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Systems Engineer",
+                        "period": "2020 - Present",
+                        "bullets": [
+                            "Reduced tail latency by 42% across 10Gbps DPDK forwarding nodes.",
+                            "Used Wireshark to cut debugging time by 80% across 500 nodes.",
+                            "Operated Kubernetes clusters in production.",
+                            "Authored eBPF kernel probes for packet tracing.",
+                        ],
+                    }
+                ],
+                "education_lines": ["B.Sc. Computer Engineering"],
+                "matched_keywords": ["C++", "DPDK", "Wireshark"],
+                "gap_talking_points": [],
+            }
+        elif step == "extract_2":
+            # LLM returns Wireshark (now in Dossier) and Kubernetes (now non_experience)
+            payload = {
+                "gaps": [
+                    {
+                        "skill": "Wireshark",
+                        "importance": "high",
+                        "jd_context": "Wireshark",
+                        "question": "Wireshark?",
+                    },
+                    {
+                        "skill": "Kubernetes",
+                        "importance": "medium",
+                        "jd_context": "Kubernetes",
+                        "question": "Kubernetes?",
+                    },
+                ]
+            }
+        else:
+            payload = {
+                "headline": "Cloud Packet Control Plane Engineer",
+                "summary": "Experienced C++ and DPDK systems engineer with Wireshark diagnostics.",
+                "skill_groups": [{"category": "Systems", "items": ["C++", "DPDK", "Wireshark"]}],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Systems Engineer",
+                        "period": "2020 - Present",
+                        "bullets": [
+                            "Reduced tail latency by 42% across 10Gbps DPDK forwarding nodes."
+                        ],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++", "DPDK", "Wireshark"],
+                "gap_talking_points": [],
+            }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        tailor_provider="gemini",
+        tailor_output_dir=tmp_path / "resumes",
+        resume_candidate_name="Jane Doe",
+    )
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    # 1. Create session 1 -> awaiting_gap_answers
+    s1 = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job1.id,
+        payload=TailorSessionCreateRequest(),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s1.status == "awaiting_gap_answers"
+
+    # 2. Confirm answers: Wireshark (confirmed, empty context, save_to_dossier=True),
+    # eBPF (adjacent, prep-only), Kubernetes (none, remember_non_experience=True)
+    call_stage["step"] = "draft_1"
+    s1 = confirm_tailor_session(
+        db_session,
+        user_id=user_id,
+        session_id=s1.id,
+        payload=TailorSessionConfirmRequest(
+            answers=[
+                TailorGapAnswerInput(
+                    question_id="gap-1",
+                    status="confirmed",
+                    user_context="",
+                    save_to_dossier=True,
+                ),
+                TailorGapAnswerInput(
+                    question_id="gap-2",
+                    status="adjacent",
+                    user_context="Read BCC trace scripts in lab",
+                ),
+                TailorGapAnswerInput(
+                    question_id="gap-3",
+                    status="none",
+                    remember_non_experience=True,
+                ),
+            ]
+        ),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s1.status == "completed"
+    assert s1.page_count == 1
+    assert s1.pdf_filename == "Jane_Doe_Resume.pdf"
+
+    # Verify tailored content respects all truthfulness guardrails
+    content_text = json.dumps(s1.tailored_content_json)
+    assert "FPGA RTL" not in content_text
+    assert "Kubernetes" not in content_text
+    assert "eBPF" not in content_text
+    assert "80%" not in content_text
+    assert "500 nodes" not in content_text
+    assert "Wireshark" in content_text
+    assert "42%" in content_text  # Verified Dossier metric preserved
+
+    # Adjacent item MUST appear in interview prep talking points
+    tp_skills = [tp["skill"] for tp in s1.interview_prep_json["gap_talking_points"]]
+    assert "eBPF" in tp_skills
+
+    # Verify Dossier learned Wireshark + Kubernetes non-experience, and NOT eBPF
+    dossier = get_dossier(db_session, user_id)
+    assert dossier is not None
+    assert "Wireshark" in dossier.verified_skills_json
+    assert "eBPF" not in dossier.verified_skills_json
+    assert any(
+        g["skill"] == "Kubernetes" and g["do_not_ask_again"] and g["do_not_claim"]
+        for g in dossier.non_experience_guardrails_json
+    )
+
+    # 3. Job 2 has Wireshark & Kubernetes -> both suppressed -> 0 gaps -> immediate completion!
+    # Job 2: extract_2 returns Wireshark + Kubernetes, both get suppressed,
+    # so the service immediately invokes resume drafting on the same transport.
+    def handler_job2(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8")
+        if "Identify up to 8 high-impact" in body:
+            call_stage["step"] = "extract_2"
+        else:
+            call_stage["step"] = "draft_2"
+        return handler(request)
+
+    client2 = httpx.Client(transport=httpx.MockTransport(handler_job2))
+    s2 = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job2.id,
+        payload=TailorSessionCreateRequest(),
+        settings=settings,
+        http_client=client2,
+        sleep_fn=lambda _s: None,
+    )
+    assert s2.status == "completed"
+    assert s2.gap_questions_json == []
+    assert s2.page_count == 1
