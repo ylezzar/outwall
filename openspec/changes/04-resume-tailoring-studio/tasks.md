@@ -8,14 +8,14 @@
 
 ## 2. Tailoring Core Logic — Gap Extraction, Guardrails & Dossier Learning
 
-- [ ] 2.1 Implement `backend/src/outwall/tailoring/llm.py` and `prompts.py` reusing Outwall's multi-provider HTTP/retry pattern (`gemini`, `openai`, `anthropic`, `ollama`) with injectable `http_client` and `sleep_fn`, strict `GapExtractionPayload` / `TailoredResumePayload` schemas, and zero candidate contact PII sent to LLMs.
-- [ ] 2.2 Implement `backend/src/outwall/tailoring/guardrails.py` with boundary-aware suppression of candidate gaps already present in the Dossier (`skills`, `verified_skills`, `experience_highlights`, `verified_facts`) or `non_experience_guardrails` (`do_not_ask_again` / `do_not_claim`), max-5 question truncation, and post-generation verification blocking `do_not_claim` / `none` / `adjacent` leaks and unverified numeric metrics on newly confirmed skills.
-- [ ] 2.3 Implement `backend/src/outwall/tailoring/service.py` orchestrating session creation (auto-completing immediately if 0 gaps remain), `confirm` gap processing (`confirmed` + verbatim `save_to_dossier`, `adjacent` prep-only, `none` + `remember_non_experience` Dossier guardrail append), tailored content + `interview_prep` generation, and idempotent status transitions.
+- [x] 2.1 Implement `backend/src/outwall/tailoring/llm.py` and `prompts.py` reusing Outwall's multi-provider HTTP/retry pattern (`gemini`, `openai`, `anthropic`, `ollama`) with injectable `http_client` and `sleep_fn`, strict `GapExtractionPayload` / `TailoredResumePayload` schemas, and zero candidate contact PII sent to LLMs.
+- [x] 2.2 Implement `backend/src/outwall/tailoring/guardrails.py` with boundary-aware suppression of candidate gaps already present in the Dossier (`skills`, `verified_skills`, `experience_highlights`, `verified_facts`) or `non_experience_guardrails` (`do_not_ask_again` / `do_not_claim`), max-5 question truncation, and post-generation verification blocking `do_not_claim` / `none` / `adjacent` leaks and unverified numeric metrics on newly confirmed skills.
+- [x] 2.3 Implement `backend/src/outwall/tailoring/service.py` orchestrating session creation (auto-completing immediately if 0 gaps remain), `confirm` gap processing (`confirmed` + verbatim `save_to_dossier`, `adjacent` prep-only, `none` + `remember_non_experience` Dossier guardrail append), tailored content + `interview_prep` generation, and idempotent status transitions.
 
 ## 3. Typst Template, Compilation & 1-Page Gate
 
-- [ ] 3.1 Create ATS-friendly single-column Typst template (`backend/src/outwall/tailoring/templates/resume.typ`) and safe Typst escaping (`escape_typst`) plus local-only candidate header injection and recruiter-clean filename sanitization (`<Name>_Resume.pdf`) in `backend/src/outwall/tailoring/compiler.py`.
-- [ ] 3.2 Implement `typst compile` subprocess execution writing `.typ` and `.pdf` to gitignored `data/resumes/<session_id>/`, `pypdf` page-count verification, and the 3-attempt layout-compaction/bullet-trimming gate ensuring multi-page PDFs are never served.
+- [x] 3.1 Create ATS-friendly single-column Typst template (`backend/src/outwall/tailoring/templates/resume.typ`) and safe Typst escaping (`escape_typst`) plus local-only candidate header injection and recruiter-clean filename sanitization (`<Name>_Resume.pdf`) in `backend/src/outwall/tailoring/compiler.py`.
+- [x] 3.2 Implement `typst compile` subprocess execution writing `.typ` and `.pdf` to gitignored `data/resumes/<session_id>/`, `pypdf` page-count verification, and the 3-attempt layout-compaction/bullet-trimming gate ensuring multi-page PDFs are never served.
 
 ## 4. REST API Endpoints & OpenAPI Contract
 
