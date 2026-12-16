@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from outwall.config import Settings
-from outwall.models import Dossier, Expedition, Job, Territory, UserJobState
+from outwall.models import Dossier, Expedition, Job, TailorSession, Territory, UserJobState
 from outwall.schemas import (
     BatchScoreIngestRequest,
     BatchScoreIngestResponse,
@@ -476,6 +476,24 @@ def update_job_status(
 
     job, state, territory = row
     now = datetime.now(UTC)
+    if "applied_tailor_session_id" in payload.model_fields_set:
+        if payload.applied_tailor_session_id is not None:
+            tailor_session = session.scalar(
+                select(TailorSession).where(
+                    TailorSession.id == payload.applied_tailor_session_id,
+                    TailorSession.user_id == user_id,
+                )
+            )
+            if tailor_session is None:
+                raise LookupError(
+                    f"Tailor session '{payload.applied_tailor_session_id}' not found."
+                )
+            if tailor_session.job_id != job_id:
+                raise ValueError(
+                    f"Tailor session '{payload.applied_tailor_session_id}' belongs to a "
+                    f"different job ('{tailor_session.job_id}')."
+                )
+        state.applied_tailor_session_id = payload.applied_tailor_session_id
     if "triage_status" in payload.model_fields_set and payload.triage_status is not None:
         state.triage_status = payload.triage_status
     if "notes" in payload.model_fields_set:

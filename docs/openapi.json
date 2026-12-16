@@ -1001,7 +1001,7 @@
           "jobs"
         ],
         "summary": "Patch Job Status",
-        "description": "Update user triage_status (saved/applied/dismissed) and/or notes for a job.",
+        "description": "Update user triage_status, notes, and/or applied_tailor_session_id for a job.",
         "operationId": "patch_job_status_api_v1_jobs__job_id__status_patch",
         "parameters": [
           {
@@ -1034,6 +1034,265 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/tailor/sessions": {
+      "post": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Create Job Tailor Session",
+        "description": "Compare JD vs. Dossier to extract 0\u20135 gap questions (or auto-compile if 0 gaps).",
+        "operationId": "create_job_tailor_session_api_v1_jobs__job_id__tailor_sessions_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TailorSessionCreateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "List Tailor Sessions For Job",
+        "description": "List user-scoped tailored resume version history for a job ordered newest first.",
+        "operationId": "list_tailor_sessions_for_job_api_v1_jobs__job_id__tailor_sessions_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TailorSessionResponse"
+                  },
+                  "title": "Response List Tailor Sessions For Job Api V1 Jobs  Job Id  Tailor Sessions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tailor/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Get Tailor Session Detail",
+        "description": "Fetch metadata, gap Q&A, tailored content, and interview prep for a session.",
+        "operationId": "get_tailor_session_detail_api_v1_tailor_sessions__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tailor/sessions/{session_id}/confirm": {
+      "post": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Confirm Job Tailor Session",
+        "description": "Confirm gap answers, persist opted-in Dossier updates, and compile 1-page PDF.",
+        "operationId": "confirm_job_tailor_session_api_v1_tailor_sessions__session_id__confirm_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TailorSessionConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailorSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tailor/sessions/{session_id}/pdf": {
+      "get": {
+        "tags": [
+          "tailor"
+        ],
+        "summary": "Download Tailor Session Pdf",
+        "description": "Stream the compiled 1-page Typst PDF with a recruiter-clean filename.",
+        "operationId": "download_tailor_session_pdf_api_v1_tailor_sessions__session_id__pdf_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Download"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compiled 1-page PDF resume",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "Tailor session not found"
+          },
+          "409": {
+            "description": "Tailor session PDF is not completed or failed 1-page gate"
           },
           "422": {
             "description": "Validation Error",
@@ -1115,6 +1374,97 @@
         ],
         "title": "BatchScoreIngestResponse",
         "description": "Summary of ingested manual/agent scores and hard-rule enforcement."
+      },
+      "CandidateHeaderInput": {
+        "properties": {
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "linkedin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linkedin"
+          },
+          "github": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "type": "object",
+        "title": "CandidateHeaderInput",
+        "description": "Local-only candidate header fields injected at PDF render time (never sent to LLM)."
       },
       "CompanyCheckItem": {
         "properties": {
@@ -2011,6 +2361,39 @@
         "title": "ExperienceHighlight",
         "description": "Sanitized candidate experience highlight without personal contact PII."
       },
+      "GapTalkingPoint": {
+        "properties": {
+          "skill": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Skill"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "adjacent",
+              "none",
+              "gap"
+            ],
+            "title": "Disposition"
+          },
+          "talking_point": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Talking Point"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill",
+          "disposition",
+          "talking_point"
+        ],
+        "title": "GapTalkingPoint",
+        "description": "Truthful interview framing for an adjacent or unaddressed JD gap."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2047,6 +2430,27 @@
         ],
         "title": "HealthResponse",
         "description": "Service and database health status."
+      },
+      "InterviewPrepNotes": {
+        "properties": {
+          "matched_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matched Keywords"
+          },
+          "gap_talking_points": {
+            "items": {
+              "$ref": "#/components/schemas/GapTalkingPoint"
+            },
+            "type": "array",
+            "title": "Gap Talking Points"
+          }
+        },
+        "type": "object",
+        "title": "InterviewPrepNotes",
+        "description": "Interview preparation keywords and gap talking points."
       },
       "JobDetailResponse": {
         "properties": {
@@ -2296,6 +2700,22 @@
               }
             ],
             "title": "Status Updated At"
+          },
+          "tailored_resume_count": {
+            "type": "integer",
+            "title": "Tailored Resume Count",
+            "default": 0
+          },
+          "applied_tailor_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Tailor Session Id"
           },
           "updated_at": {
             "type": "string",
@@ -2550,11 +2970,24 @@
               }
             ],
             "title": "Notes"
+          },
+          "applied_tailor_session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Tailor Session Id"
           }
         },
         "type": "object",
         "title": "JobStatusUpdateRequest",
-        "description": "User triage status and/or notes update payload."
+        "description": "User triage status, notes, and/or applied tailored resume link update payload."
       },
       "JobSummaryResponse": {
         "properties": {
@@ -2804,6 +3237,22 @@
               }
             ],
             "title": "Status Updated At"
+          },
+          "tailored_resume_count": {
+            "type": "integer",
+            "title": "Tailored Resume Count",
+            "default": 0
+          },
+          "applied_tailor_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Tailor Session Id"
           },
           "updated_at": {
             "type": "string",
@@ -3244,6 +3693,476 @@
         ],
         "title": "SkillCategory",
         "description": "Categorized list of verified skills."
+      },
+      "TailorGapAnswerInput": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Question Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "adjacent",
+              "none"
+            ],
+            "title": "Status"
+          },
+          "user_context": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Context"
+          },
+          "save_to_dossier": {
+            "type": "boolean",
+            "title": "Save To Dossier",
+            "default": false
+          },
+          "remember_non_experience": {
+            "type": "boolean",
+            "title": "Remember Non Experience",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "status"
+        ],
+        "title": "TailorGapAnswerInput",
+        "description": "User disposition for one extracted JD gap question."
+      },
+      "TailorGapAnswerRecord": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Question Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "adjacent",
+              "none"
+            ],
+            "title": "Status"
+          },
+          "user_context": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Context"
+          },
+          "save_to_dossier": {
+            "type": "boolean",
+            "title": "Save To Dossier",
+            "default": false
+          },
+          "remember_non_experience": {
+            "type": "boolean",
+            "title": "Remember Non Experience",
+            "default": false
+          },
+          "skill": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Skill"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "status",
+          "skill"
+        ],
+        "title": "TailorGapAnswerRecord",
+        "description": "Persisted user answer annotated with the gap skill name."
+      },
+      "TailorGapQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "skill": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Skill"
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Importance",
+            "default": "high"
+          },
+          "jd_context": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Jd Context"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "skill",
+          "jd_context",
+          "question"
+        ],
+        "title": "TailorGapQuestion",
+        "description": "Single JD gap question extracted against the candidate's Dossier."
+      },
+      "TailorSessionConfirmRequest": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/TailorGapAnswerInput"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "candidate_header": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateHeaderInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "TailorSessionConfirmRequest",
+        "description": "Gap confirmation answers triggering Dossier learning and 1-page PDF generation."
+      },
+      "TailorSessionCreateRequest": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "openai",
+                  "anthropic",
+                  "ollama",
+                  "manual_batch"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "candidate_header": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateHeaderInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "TailorSessionCreateRequest",
+        "description": "Optional parameters when starting a resume tailoring session for a job."
+      },
+      "TailorSessionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_gap_answers",
+              "generating",
+              "completed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "gap_questions": {
+            "items": {
+              "$ref": "#/components/schemas/TailorGapQuestion"
+            },
+            "type": "array",
+            "title": "Gap Questions"
+          },
+          "gap_answers": {
+            "items": {
+              "$ref": "#/components/schemas/TailorGapAnswerRecord"
+            },
+            "type": "array",
+            "title": "Gap Answers"
+          },
+          "tailored_content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TailoredResumeContent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interview_prep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewPrepNotes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pdf_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Filename"
+          },
+          "pdf_ready": {
+            "type": "boolean",
+            "title": "Pdf Ready",
+            "default": false
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "compile_attempts": {
+            "type": "integer",
+            "title": "Compile Attempts",
+            "default": 0
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "job_id",
+          "status",
+          "provider",
+          "model",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TailorSessionResponse",
+        "description": "Full resume tailoring session state, metadata, and interview prep notes."
+      },
+      "TailoredExperienceSection": {
+        "properties": {
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Role"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "TailoredExperienceSection",
+        "description": "Single role entry rendered on the tailored 1-page resume."
+      },
+      "TailoredResumeContent": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Headline"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "skill_groups": {
+            "items": {
+              "$ref": "#/components/schemas/TailoredSkillGroup"
+            },
+            "type": "array",
+            "title": "Skill Groups"
+          },
+          "experience_sections": {
+            "items": {
+              "$ref": "#/components/schemas/TailoredExperienceSection"
+            },
+            "type": "array",
+            "title": "Experience Sections"
+          },
+          "education_lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Education Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline",
+          "summary"
+        ],
+        "title": "TailoredResumeContent",
+        "description": "Structured truthful resume payload passed to the Typst 1-page compiler."
+      },
+      "TailoredSkillGroup": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "TailoredSkillGroup",
+        "description": "Categorized skills block rendered on the tailored 1-page resume."
       },
       "TerritoryBulkUpdateRequest": {
         "properties": {

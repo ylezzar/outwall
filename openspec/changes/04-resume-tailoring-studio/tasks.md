@@ -19,8 +19,8 @@
 
 ## 4. REST API Endpoints & OpenAPI Contract
 
-- [ ] 4.1 Implement `backend/src/outwall/api/routes_tailor.py` with `POST /api/v1/jobs/{job_id}/tailor/sessions`, `POST /api/v1/tailor/sessions/{session_id}/confirm`, `GET /api/v1/tailor/sessions/{session_id}`, `GET /api/v1/tailor/sessions/{session_id}/pdf` (`inline` or `?download=true` attachment with `<Name>_Resume.pdf`), and `GET /api/v1/jobs/{job_id}/tailor/sessions`, and register the router in `backend/src/outwall/main.py`.
-- [ ] 4.2 Extend `backend/src/outwall/api/routes_jobs.py` and `backend/src/outwall/services/scoring.py` to expose user-scoped `tailored_resume_count` and `applied_tailor_session_id` on job list/detail responses and validate/persist `applied_tailor_session_id` in `PATCH /api/v1/jobs/{job_id}/status`; export updated `docs/openapi.json` via `make openapi`.
+- [x] 4.1 Implement `backend/src/outwall/api/routes_tailor.py` with `POST /api/v1/jobs/{job_id}/tailor/sessions`, `POST /api/v1/tailor/sessions/{session_id}/confirm`, `GET /api/v1/tailor/sessions/{session_id}`, `GET /api/v1/tailor/sessions/{session_id}/pdf` (`inline` or `?download=true` attachment with `<Name>_Resume.pdf`), and `GET /api/v1/jobs/{job_id}/tailor/sessions`, and register the router in `backend/src/outwall/main.py`.
+- [x] 4.2 Extend `backend/src/outwall/api/routes_jobs.py` and `backend/src/outwall/services/scoring.py` to expose user-scoped `tailored_resume_count` and `applied_tailor_session_id` on job list/detail responses and validate/persist `applied_tailor_session_id` in `PATCH /api/v1/jobs/{job_id}/status`; export updated `docs/openapi.json` via `make openapi`.
 
 ## 5. Backend Offline Fixture Tests & CI Typst Setup
 
