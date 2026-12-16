@@ -19,11 +19,27 @@
 
 ## Spec-Driven Development (OpenSpec) Roadmap
 
-1. **`01-core-api-ingestion`** *(Proposed — active)*: FastAPI core, multi-tenant-ready DB schema, 7 public ATS connectors, deterministic territory/title/keyword/salary-floor engine, and REST endpoints.
+1. **`01-core-api-ingestion`** *(Complete)*: FastAPI core, multi-tenant-ready DB schema, 7 public ATS connectors, deterministic territory/title/keyword/salary-floor engine, and REST endpoints.
 2. **`02-flare-scoring-engine`** *(Planned)*: Pluggable LLM scorer (Gemini / OpenAI / Anthropic / local / manual batch) enforcing Dossier guardrails and Green/Amber/Red flare verdicts.
 3. **`03-scout-hq-web-pwa`** *(Planned)*: Keyboard-driven PWA triage dashboard (`j`/`k` navigation, flare filters, JD + gap inspector, application tracker).
 4. **`04-scheduled-expeditions`** *(Planned)*: Recurring background sync, diffing, and daily digest notifications.
 5. **`05-apple-native-swiftui`** *(Planned)*: Shared macOS + iOS SwiftUI app.
+
+## Development & Testing
+
+```bash
+# Set up virtualenv & dev dependencies
+make install
+
+# Run all CI checks locally (ruff, offline pytest, Alembic check, OpenAPI drift)
+make check
+
+# Start local FastAPI server (Swagger UI at http://localhost:8000/docs)
+make dev
+
+# Optional live ATS smoke test against a running local server
+make smoke-live
+```
 
 ## OpenSpec Workflow
 

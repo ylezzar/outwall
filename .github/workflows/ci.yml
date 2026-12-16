@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-checks:
+    name: backend-checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install backend and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./backend[dev]"
+
+      - name: Run Ruff linter
+        run: ruff check backend
+
+      - name: Run offline pytest suite
+        run: pytest -v backend/tests
+
+      - name: Verify Alembic migration on fresh SQLite DB
+        env:
+          DATABASE_URL: sqlite+pysqlite:////tmp/outwall_ci_alembic.db
+        run: alembic -c backend/alembic.ini upgrade head
+
+      - name: Verify OpenAPI 3.1 contract has no drift
+        run: |
+          python -m outwall.export_openapi
+          git diff --exit-code docs/openapi.json
