@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from outwall.connectors import CONNECTOR_REGISTRY, supported_connector_types
 
@@ -257,3 +257,87 @@ class PendingBatchResponse(BaseModel):
 
     count: int
     items: list[PendingBatchJobItem]
+
+
+class WorkAuthorization(BaseModel):
+    """Candidate work authorization, citizenship, and clearance status."""
+
+    us_citizen: bool = False
+    canadian_citizen: bool = False
+    us_work_authorized: bool = False
+    canada_work_authorized: bool = False
+    requires_sponsorship: bool = False
+    has_security_clearance: bool = False
+    security_clearances: list[str] = Field(default_factory=list)
+    itar_eligible: bool = False
+    notes: str | None = None
+
+
+class RoleArchetype(BaseModel):
+    """Target candidate role archetype for fit alignment."""
+
+    name: str = Field(..., min_length=1, max_length=255)
+    description: str | None = None
+    target_titles: list[str] = Field(default_factory=list)
+    key_strengths: list[str] = Field(default_factory=list)
+    priority: int = Field(default=100, ge=0)
+
+
+class NonExperienceGuardrail(BaseModel):
+    """Explicit skill or qualification the candidate does NOT hold."""
+
+    skill: str = Field(..., min_length=1, max_length=255)
+    keywords: list[str] = Field(default_factory=list)
+    reason: str | None = None
+    require_mandatory_context: bool = True
+
+    @model_validator(mode="after")
+    def _default_keywords(self) -> NonExperienceGuardrail:
+        cleaned = [kw.strip() for kw in self.keywords if kw and kw.strip()]
+        self.keywords = cleaned if cleaned else [self.skill.strip()]
+        return self
+
+
+class ExperienceHighlight(BaseModel):
+    """Sanitized candidate experience highlight without personal contact PII."""
+
+    organization: str | None = None
+    role: str = Field(..., min_length=1, max_length=255)
+    period: str | None = None
+    highlights: list[str] = Field(default_factory=list)
+    technologies: list[str] = Field(default_factory=list)
+
+
+class DossierUpsertRequest(BaseModel):
+    """Create or replace the active user's structured Dossier."""
+
+    headline: str | None = Field(default=None, max_length=255)
+    summary: str | None = None
+    work_authorization: WorkAuthorization = Field(default_factory=WorkAuthorization)
+    role_archetypes: list[RoleArchetype] = Field(default_factory=list)
+    verified_skills: list[str] = Field(default_factory=list)
+    experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+
+
+class DossierYamlImportRequest(BaseModel):
+    """Runtime YAML payload (e.g., master_experience.yaml) to import into a Dossier."""
+
+    yaml_content: str = Field(..., min_length=1)
+
+
+class DossierResponse(BaseModel):
+    """Persisted user-scoped candidate Dossier."""
+
+    id: str
+    user_id: str
+    headline: str | None = None
+    summary: str | None = None
+    work_authorization: WorkAuthorization
+    role_archetypes: list[RoleArchetype]
+    verified_skills: list[str]
+    experience_highlights: list[ExperienceHighlight]
+    non_experience_guardrails: list[NonExperienceGuardrail]
+    source_format: str
+    created_at: datetime
+    updated_at: datetime

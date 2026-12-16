@@ -1,0 +1,157 @@
+"""Unit tests for user-scoped Dossier CRUD, YAML import, and PII stripping."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from outwall.models import Dossier, User
+from outwall.schemas import (
+    DossierUpsertRequest,
+    NonExperienceGuardrail,
+    RoleArchetype,
+    WorkAuthorization,
+)
+from outwall.seed import seed_defaults
+from outwall.services.dossier import (
+    dossier_to_response,
+    get_dossier,
+    import_dossier_yaml,
+    parse_experience_yaml,
+    upsert_dossier,
+)
+
+
+def test_dossier_upsert_idempotency_and_user_isolation(db_session: Session) -> None:
+    seed_defaults(db_session)
+    db_session.add(User(id="user-b", handle="user-b", display_name="User B"))
+    db_session.commit()
+
+    assert get_dossier(db_session, "local-default") is None
+
+    first = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Staff Systems & Network Engineer",
+            work_authorization=WorkAuthorization(
+                canadian_citizen=True, canada_work_authorized=True
+            ),
+            role_archetypes=[RoleArchetype(name="Kernel Networking", priority=10)],
+            verified_skills=["C++", "DPDK", "eBPF"],
+            non_experience_guardrails=[NonExperienceGuardrail(skill="CUDA")],
+        ),
+    )
+    assert first.headline == "Staff Systems & Network Engineer"
+    assert first.non_experience_guardrails_json[0]["keywords"] == ["CUDA"]
+
+    second = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Principal Platform Engineer",
+            verified_skills=["C++", "eBPF", "Kubernetes"],
+        ),
+    )
+    assert second.id == first.id
+    assert second.headline == "Principal Platform Engineer"
+    assert (
+        db_session.scalar(
+            select(func.count()).select_from(Dossier).where(Dossier.user_id == "local-default")
+        )
+        == 1
+    )
+
+    # User B remains isolated and sees no dossier from local-default
+    assert get_dossier(db_session, "user-b") is None
+
+
+def test_yaml_import_strips_pii_and_flattens_skills(db_session: Session) -> None:
+    seed_defaults(db_session)
+
+    yaml_text = """
+personal_info:
+  email: candidate@private.example
+  phone: "+1-555-010-9999"
+  address: "123 Secret St, Vancouver, BC"
+  date_of_birth: "1990-01-01"
+contact:
+  phone_number: "555-1234"
+ssn: "999-00-1234"
+headline: "Principal Embedded & Networking Engineer"
+summary: "10+ years in Linux kernel networking, C++20, and distributed telemetry."
+work_authorization:
+  citizenships: ["Canada"]
+  authorized_countries: ["Canada", "United States"]
+  us_citizen: false
+  has_security_clearance: false
+role_archetypes:
+  - name: "Kernel & Data Plane"
+    target_titles: ["Staff Network Engineer", "Kernel Engineer"]
+    key_strengths: ["DPDK", "eBPF", "Linux"]
+    priority: 1
+  - "Distributed Telemetry Platform"
+skills:
+  languages: ["C++", "Python", "C"]
+  networking: ["DPDK", "eBPF", "BGP", "C++"]
+experience:
+  - company: "Acme Silicon"
+    role: "Staff Systems Engineer"
+    period: "2022-2026"
+    highlights:
+      - "Led 100Gbps DPDK packet pipeline optimization"
+      - email: "leak@private.example"
+    technologies: ["C++", "DPDK", "Linux"]
+non_experience_guardrails:
+  - "CUDA kernel development"
+  - skill: "Frontend React"
+    keywords: ["React", "TypeScript"]
+    reason: "No production frontend experience"
+    require_mandatory_context: true
+"""
+
+    dossier = import_dossier_yaml(db_session, "local-default", yaml_text)
+    resp = dossier_to_response(dossier)
+    serialized = json.dumps(resp.model_dump(mode="json"))
+
+    assert resp.source_format == "yaml"
+    assert resp.headline == "Principal Embedded & Networking Engineer"
+    assert resp.work_authorization.canadian_citizen is True
+    assert resp.work_authorization.us_citizen is False
+    assert resp.work_authorization.us_work_authorized is True
+    assert len(resp.role_archetypes) == 2
+    assert resp.role_archetypes[1].name == "Distributed Telemetry Platform"
+    assert resp.verified_skills == ["C++", "Python", "C", "DPDK", "eBPF", "BGP"]
+    assert len(resp.experience_highlights) == 1
+    assert len(resp.non_experience_guardrails) == 2
+    assert resp.non_experience_guardrails[0].keywords == ["CUDA kernel development"]
+    assert resp.non_experience_guardrails[1].keywords == ["React", "TypeScript"]
+
+    # Ensure personal contact PII is completely stripped
+    for pii_value in (
+        "candidate@private.example",
+        "leak@private.example",
+        "555-010-9999",
+        "123 Secret St",
+        "999-00-1234",
+        "1990-01-01",
+    ):
+        assert pii_value not in serialized
+
+
+@pytest.mark.parametrize(
+    "bad_yaml",
+    [
+        "not: [valid: yaml",
+        "- item1\n- item2\n",
+        "just a scalar string",
+        "",
+        "email: only_pii@example.com\nphone: '555'\n",
+    ],
+)
+def test_yaml_import_rejects_malformed_or_empty_yaml(bad_yaml: str) -> None:
+    with pytest.raises(ValueError):
+        parse_experience_yaml(bad_yaml)

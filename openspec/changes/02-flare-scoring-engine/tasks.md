@@ -8,9 +8,9 @@
 
 ## 2. Dossier Service & YAML Importer
 
-- [ ] 2.1 Add Pydantic v2 Dossier schemas (`WorkAuthorization`, `RoleArchetype`, `NonExperienceGuardrail`, `DossierUpsertRequest`, `DossierYamlImportRequest`, `DossierResponse`) in `backend/src/outwall/schemas.py`; verify schema validation rejects malformed inputs.
-- [ ] 2.2 Implement `backend/src/outwall/services/dossier.py` providing user-scoped get/upsert and safe `yaml.safe_load` parsing of runtime experience YAML (`master_experience.yaml` structures) with skill flattening/deduplication, alias normalization, and recursive contact-PII stripping.
-- [ ] 2.3 Write unit tests (`backend/tests/test_dossier.py`) covering user-scoped CRUD, categorized skill flattening, guardrail parsing, contact-PII stripping, and malformed YAML rejection, and verify `pytest tests/test_dossier.py` passes.
+- [x] 2.1 Add Pydantic v2 Dossier schemas (`WorkAuthorization`, `RoleArchetype`, `NonExperienceGuardrail`, `DossierUpsertRequest`, `DossierYamlImportRequest`, `DossierResponse`) in `backend/src/outwall/schemas.py`; verify schema validation rejects malformed inputs.
+- [x] 2.2 Implement `backend/src/outwall/services/dossier.py` providing user-scoped get/upsert and safe `yaml.safe_load` parsing of runtime experience YAML (`master_experience.yaml` structures) with skill flattening/deduplication, alias normalization, and recursive contact-PII stripping.
+- [x] 2.3 Write unit tests (`backend/tests/test_dossier.py`) covering user-scoped CRUD, categorized skill flattening, guardrail parsing, contact-PII stripping, and malformed YAML rejection, and verify `pytest tests/test_dossier.py` passes.
 
 ## 3. Pluggable Flare Scorer & Deterministic Hard-Rule Engine
 
