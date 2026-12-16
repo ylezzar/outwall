@@ -134,10 +134,16 @@ class Dossier(Base):
     role_archetypes_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )
+    skills_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     verified_skills_json: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list
     )
     experience_highlights_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    verified_facts_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )
     non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(

@@ -8,9 +8,9 @@
 
 ## 2. Dossier Service & YAML Importer
 
-- [x] 2.1 Add Pydantic v2 Dossier schemas (`WorkAuthorization`, `RoleArchetype`, `NonExperienceGuardrail`, `DossierUpsertRequest`, `DossierYamlImportRequest`, `DossierResponse`) in `backend/src/outwall/schemas.py`; verify schema validation rejects malformed inputs.
-- [x] 2.2 Implement `backend/src/outwall/services/dossier.py` providing user-scoped get/upsert and safe `yaml.safe_load` parsing of runtime experience YAML (`master_experience.yaml` structures) with skill flattening/deduplication, alias normalization, and recursive contact-PII stripping.
-- [x] 2.3 Write unit tests (`backend/tests/test_dossier.py`) covering user-scoped CRUD, categorized skill flattening, guardrail parsing, contact-PII stripping, and malformed YAML rejection, and verify `pytest tests/test_dossier.py` passes.
+- [x] 2.1 Add Pydantic v2 Dossier schemas (`WorkAuthorization`, `RoleArchetype`, `SkillCategory`, `VerifiedFact`, `NonExperienceGuardrail`, `DossierUpsertRequest`, `DossierAppendRequest`, `DossierYamlImportRequest`, `DossierResponse`) in `backend/src/outwall/schemas.py`; verify schema validation rejects malformed inputs.
+- [x] 2.2 Implement `backend/src/outwall/services/dossier.py` providing user-scoped get/upsert/append (`append_to_dossier`) and safe `yaml.safe_load` parsing of runtime experience YAML (`master_experience.yaml` structures) with categorized skill preservation, flat skill sync, alias normalization, and recursive contact-PII stripping.
+- [x] 2.3 Write unit tests (`backend/tests/test_dossier.py`) covering user-scoped CRUD, categorized skill preservation, append merging, verified facts, `do_not_claim`/`do_not_ask_again` guardrails, contact-PII stripping, and malformed YAML rejection, and verify `pytest tests/test_dossier.py` passes.
 
 ## 3. Pluggable Flare Scorer & Deterministic Hard-Rule Engine
 
@@ -22,7 +22,7 @@
 
 ## 4. REST API Endpoints, OpenAPI Export & Integration Tests
 
-- [x] 4.1 Implement `backend/src/outwall/api/routes_dossier.py` (`GET /api/v1/dossier`, `PUT /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`) and register the router in `backend/src/outwall/main.py`.
+- [x] 4.1 Implement `backend/src/outwall/api/routes_dossier.py` (`GET /api/v1/dossier`, `PUT /api/v1/dossier`, `PATCH /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`) and register the router in `backend/src/outwall/main.py`.
 - [x] 4.2 Add `POST /api/v1/expeditions/{id}/score` to `backend/src/outwall/api/routes_expeditions.py`, and add `POST /api/v1/jobs/scores`, `PATCH /api/v1/jobs/{id}/status`, Stage-3 response fields, and `landing_odds` filtering to `backend/src/outwall/api/routes_jobs.py` and `schemas.py`.
 - [x] 4.3 Write FastAPI `TestClient` offline integration tests (`backend/tests/test_scoring_api.py`) verifying end-to-end dossier YAML import, expedition creation, chunked mocked-LLM scoring, hard-rule Red Flare override, `manual_batch` + `POST /api/v1/jobs/scores` ingest, `PATCH /api/v1/jobs/{id}/status` + notes, and status preservation across re-expedition and re-scoring.
 - [x] 4.4 Run full offline verification: `pytest` passes 100% offline across all existing and new tests, `ruff check` passes cleanly, Alembic upgrade/downgrade succeeds, and `python -m outwall.export_openapi` updates `docs/openapi.json` cleanly.

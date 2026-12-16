@@ -10,6 +10,8 @@ from outwall.schemas import (
     FlareScoreOutput,
     NonExperienceGuardrail,
     RoleArchetype,
+    SkillCategory,
+    VerifiedFact,
     WorkAuthorization,
 )
 
@@ -58,8 +60,10 @@ class ScoringDossierInput:
     summary: str | None = None
     work_authorization: WorkAuthorization = field(default_factory=WorkAuthorization)
     role_archetypes: list[RoleArchetype] = field(default_factory=list)
+    skills: list[SkillCategory] = field(default_factory=list)
     verified_skills: list[str] = field(default_factory=list)
     experience_highlights: list[ExperienceHighlight] = field(default_factory=list)
+    verified_facts: list[VerifiedFact] = field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = field(default_factory=list)
 
 

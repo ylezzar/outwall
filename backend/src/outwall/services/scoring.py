@@ -23,6 +23,8 @@ from outwall.schemas import (
     RoleArchetype,
     ScoredJobResultItem,
     ScorerProviderName,
+    SkillCategory,
+    VerifiedFact,
     WorkAuthorization,
 )
 from outwall.scoring.base import (
@@ -60,10 +62,17 @@ def _dossier_to_scoring_input(
             RoleArchetype.model_validate(item)
             for item in (dossier.role_archetypes_json or [])
         ],
+        skills=[
+            SkillCategory.model_validate(item) for item in (dossier.skills_json or [])
+        ],
         verified_skills=list(dossier.verified_skills_json or []),
         experience_highlights=[
             ExperienceHighlight.model_validate(item)
             for item in (dossier.experience_highlights_json or [])
+        ],
+        verified_facts=[
+            VerifiedFact.model_validate(item)
+            for item in (dossier.verified_facts_json or [])
         ],
         non_experience_guardrails=guardrails,
     )

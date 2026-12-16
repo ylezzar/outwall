@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
 from outwall.schemas import (
+    DossierAppendRequest,
     DossierResponse,
     DossierUpsertRequest,
     DossierYamlImportRequest,
 )
 from outwall.services.dossier import (
+    append_to_dossier,
     dossier_to_response,
     get_dossier,
     import_dossier_yaml,
@@ -47,6 +49,17 @@ def put_dossier(
     return dossier_to_response(dossier)
 
 
+@router.patch("", response_model=DossierResponse)
+def patch_dossier(
+    payload: DossierAppendRequest,
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+) -> DossierResponse:
+    """Incrementally append skills, guardrails, verified facts, or experience bullets."""
+    dossier = append_to_dossier(db, user_id, payload)
+    return dossier_to_response(dossier)
+
+
 @router.post("/import-yaml", response_model=DossierResponse)
 def post_import_dossier_yaml(
     payload: DossierYamlImportRequest,
@@ -58,7 +71,7 @@ def post_import_dossier_yaml(
         dossier = import_dossier_yaml(db, user_id, payload.yaml_content)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
     return dossier_to_response(dossier)

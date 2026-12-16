@@ -47,6 +47,14 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "status_updated_at",
         "last_expedition_id",
     }.issubset(ujs_cols)
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {
+        "skills_json",
+        "verified_skills_json",
+        "verified_facts_json",
+        "experience_highlights_json",
+        "non_experience_guardrails_json",
+    }.issubset(dossier_cols)
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0001_initial_schema")

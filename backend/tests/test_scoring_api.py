@@ -167,8 +167,61 @@ non_experience_guardrails:
         assert imported.status_code == 200
         imported_json = imported.json()
         assert imported_json["source_format"] == "yaml"
+        assert imported_json["skills"] == [
+            {"category": "systems", "items": ["C++", "DPDK", "eBPF"]}
+        ]
         assert imported_json["verified_skills"] == ["C++", "DPDK", "eBPF"]
         assert "private@example.com" not in json.dumps(imported_json)
+
+        # Empty PATCH -> 422
+        assert client.patch("/api/v1/dossier", json={}).status_code == 422
+
+        # Incremental PATCH appends skills, guardrails, verified_facts, and experience
+        patched = client.patch(
+            "/api/v1/dossier",
+            json={
+                "skills": [
+                    {"category": "systems", "items": ["eBPF", "Linux"]},
+                    {"category": "protocols", "items": ["BGP", "RDMA"]},
+                ],
+                "non_experience_guardrails": [
+                    {
+                        "skill": "COBOL",
+                        "reason": "Mainframe legacy",
+                        "do_not_claim": True,
+                        "do_not_ask_again": True,
+                    }
+                ],
+                "verified_facts": [
+                    {
+                        "category": "impact",
+                        "statement": "Scaled eBPF packet drop telemetry to 40Gbps NICs.",
+                        "tags": ["ebpf"],
+                    }
+                ],
+                "experience_highlights": [
+                    {
+                        "organization": "NetScale",
+                        "role": "Staff Kernel Engineer",
+                        "highlights": ["Reduced tail latency by 35%"],
+                        "technologies": ["C++", "eBPF"],
+                    }
+                ],
+            },
+        )
+        assert patched.status_code == 200
+        patched_json = patched.json()
+        assert patched_json["skills"] == [
+            {"category": "systems", "items": ["C++", "DPDK", "eBPF", "Linux"]},
+            {"category": "protocols", "items": ["BGP", "RDMA"]},
+        ]
+        assert patched_json["verified_skills"] == ["C++", "DPDK", "eBPF", "Linux", "BGP", "RDMA"]
+        assert [g["skill"] for g in patched_json["non_experience_guardrails"]] == [
+            "CUDA",
+            "COBOL",
+        ]
+        assert len(patched_json["verified_facts"]) == 1
+        assert len(patched_json["experience_highlights"]) == 1
 
         updated = client.put(
             "/api/v1/dossier",
@@ -176,7 +229,7 @@ non_experience_guardrails:
                 "headline": "Principal Systems Engineer",
                 "work_authorization": {"canadian_citizen": True, "us_citizen": False},
                 "role_archetypes": [{"name": "Kernel & Data Plane", "priority": 1}],
-                "verified_skills": ["C++", "DPDK", "eBPF", "Linux"],
+                "skills": [{"category": "systems", "items": ["C++", "DPDK", "eBPF", "Linux"]}],
                 "non_experience_guardrails": [
                     {"skill": "CUDA", "reason": "No GPU kernel experience"}
                 ],

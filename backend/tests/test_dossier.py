@@ -10,13 +10,18 @@ from sqlalchemy.orm import Session
 
 from outwall.models import Dossier, User
 from outwall.schemas import (
+    DossierAppendRequest,
     DossierUpsertRequest,
+    ExperienceHighlight,
     NonExperienceGuardrail,
     RoleArchetype,
+    SkillCategory,
+    VerifiedFact,
     WorkAuthorization,
 )
 from outwall.seed import seed_defaults
 from outwall.services.dossier import (
+    append_to_dossier,
     dossier_to_response,
     get_dossier,
     import_dossier_yaml,
@@ -124,10 +129,16 @@ non_experience_guardrails:
     assert resp.work_authorization.us_work_authorized is True
     assert len(resp.role_archetypes) == 2
     assert resp.role_archetypes[1].name == "Distributed Telemetry Platform"
+    assert [(cat.category, cat.items) for cat in resp.skills] == [
+        ("languages", ["C++", "Python", "C"]),
+        ("networking", ["DPDK", "eBPF", "BGP", "C++"]),
+    ]
     assert resp.verified_skills == ["C++", "Python", "C", "DPDK", "eBPF", "BGP"]
     assert len(resp.experience_highlights) == 1
     assert len(resp.non_experience_guardrails) == 2
     assert resp.non_experience_guardrails[0].keywords == ["CUDA kernel development"]
+    assert resp.non_experience_guardrails[0].do_not_claim is True
+    assert resp.non_experience_guardrails[0].do_not_ask_again is True
     assert resp.non_experience_guardrails[1].keywords == ["React", "TypeScript"]
 
     # Ensure personal contact PII is completely stripped
@@ -177,4 +188,97 @@ non_experience_skills:
     assert parsed.work_authorization.us_citizen is False
     assert parsed.work_authorization.us_work_authorized is True
     assert parsed.verified_skills == ["C++", "DPDK"]
+    assert parsed.skills[0].category == "general"
     assert parsed.non_experience_guardrails[0].skill == "CUDA"
+
+
+def test_append_to_dossier_merges_skills_guardrails_facts_and_experience(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Staff Systems Engineer",
+            skills=[SkillCategory(category="languages", items=["C++", "Python"])],
+            non_experience_guardrails=[
+                NonExperienceGuardrail(skill="CUDA", reason="No GPU kernel work")
+            ],
+            verified_facts=[
+                VerifiedFact(
+                    category="scale",
+                    statement="Built 100Gbps DPDK packet forwarder in production.",
+                    tags=["dpdk"],
+                )
+            ],
+            experience_highlights=[
+                ExperienceHighlight(
+                    organization="Acme Silicon",
+                    role="Staff Engineer",
+                    highlights=["Designed zero-copy ring buffers"],
+                    technologies=["C++", "DPDK"],
+                )
+            ],
+        ),
+    )
+
+    updated = append_to_dossier(
+        db_session,
+        "local-default",
+        DossierAppendRequest(
+            skills=[
+                SkillCategory(category="languages", items=["Python", "C"]),
+                SkillCategory(category="networking", items=["eBPF", "XDP"]),
+            ],
+            non_experience_guardrails=[
+                NonExperienceGuardrail(
+                    skill="CUDA",
+                    keywords=["cuBLAS"],
+                    do_not_claim=True,
+                    do_not_ask_again=True,
+                ),
+                NonExperienceGuardrail(
+                    skill="SAP ABAP",
+                    reason="Enterprise ERP",
+                    do_not_claim=True,
+                    do_not_ask_again=True,
+                ),
+            ],
+            verified_facts=[
+                VerifiedFact(
+                    category="scale",
+                    statement="Built 100Gbps DPDK packet forwarder in production.",
+                ),
+                VerifiedFact(
+                    category="telemetry",
+                    statement="Led eBPF latency profiler rollout across 4,000 Linux hosts.",
+                    tags=["ebpf", "linux"],
+                ),
+            ],
+            experience_highlights=[
+                ExperienceHighlight(
+                    organization="Acme Silicon",
+                    role="Staff Engineer",
+                    highlights=["Cut p99 packet jitter by 42%"],
+                    technologies=["eBPF"],
+                )
+            ],
+        ),
+    )
+
+    resp = dossier_to_response(updated)
+    assert [(c.category, c.items) for c in resp.skills] == [
+        ("languages", ["C++", "Python", "C"]),
+        ("networking", ["eBPF", "XDP"]),
+    ]
+    assert resp.verified_skills == ["C++", "Python", "C", "eBPF", "XDP"]
+    assert len(resp.non_experience_guardrails) == 2
+    assert resp.non_experience_guardrails[0].keywords == ["CUDA", "cuBLAS"]
+    assert resp.non_experience_guardrails[1].do_not_ask_again is True
+    assert len(resp.verified_facts) == 2
+    assert resp.experience_highlights[0].highlights == [
+        "Designed zero-copy ring buffers",
+        "Cut p99 packet jitter by 42%",
+    ]
+    assert resp.experience_highlights[0].technologies == ["C++", "DPDK", "eBPF"]

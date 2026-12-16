@@ -74,12 +74,16 @@ def build_scoring_user_prompt(
     dossier_payload = {
         "headline": dossier.headline,
         "summary": dossier.summary,
-        "work_authorization": dossier.work_authorization.model_dump(),
-        "role_archetypes": [a.model_dump() for a in dossier.role_archetypes],
+        "work_authorization": dossier.work_authorization.model_dump(mode="json"),
+        "role_archetypes": [a.model_dump(mode="json") for a in dossier.role_archetypes],
+        "skills": [s.model_dump(mode="json") for s in dossier.skills],
         "verified_skills": dossier.verified_skills,
-        "experience_highlights": [e.model_dump() for e in dossier.experience_highlights],
+        "experience_highlights": [
+            e.model_dump(mode="json") for e in dossier.experience_highlights
+        ],
+        "verified_facts": [f.model_dump(mode="json") for f in dossier.verified_facts],
         "non_experience_guardrails": [
-            g.model_dump() for g in dossier.non_experience_guardrails
+            g.model_dump(mode="json") for g in dossier.non_experience_guardrails
         ],
     }
 

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -290,13 +291,23 @@ class RoleArchetype(BaseModel):
     priority: int = Field(default=100, ge=0)
 
 
+class SkillCategory(BaseModel):
+    """Categorized list of verified skills."""
+
+    category: str = Field(..., min_length=1, max_length=128)
+    items: list[str] = Field(default_factory=list)
+
+
 class NonExperienceGuardrail(BaseModel):
-    """Explicit skill or qualification the candidate does NOT hold."""
+    """Explicit skill or qualification the candidate does NOT hold (do not claim / ask again)."""
 
     skill: str = Field(..., min_length=1, max_length=255)
     keywords: list[str] = Field(default_factory=list)
     reason: str | None = None
     require_mandatory_context: bool = True
+    do_not_claim: bool = True
+    do_not_ask_again: bool = True
+    added_at: datetime | None = None
 
     @model_validator(mode="after")
     def _default_keywords(self) -> NonExperienceGuardrail:
@@ -315,6 +326,17 @@ class ExperienceHighlight(BaseModel):
     technologies: list[str] = Field(default_factory=list)
 
 
+class VerifiedFact(BaseModel):
+    """Appendable user-verified experience bullet, metric, or factual detail."""
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    category: str = Field(default="general", min_length=1, max_length=128)
+    statement: str = Field(..., min_length=1, max_length=2000)
+    tags: list[str] = Field(default_factory=list)
+    source: str = Field(default="manual", min_length=1, max_length=64)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class DossierUpsertRequest(BaseModel):
     """Create or replace the active user's structured Dossier."""
 
@@ -322,9 +344,34 @@ class DossierUpsertRequest(BaseModel):
     summary: str | None = None
     work_authorization: WorkAuthorization = Field(default_factory=WorkAuthorization)
     role_archetypes: list[RoleArchetype] = Field(default_factory=list)
+    skills: list[SkillCategory] = Field(default_factory=list)
     verified_skills: list[str] = Field(default_factory=list)
     experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+
+
+class DossierAppendRequest(BaseModel):
+    """Incrementally append skills, guardrails, verified facts, or experience bullets."""
+
+    skills: list[SkillCategory] = Field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _require_non_empty_append(self) -> DossierAppendRequest:
+        if (
+            not self.skills
+            and not self.non_experience_guardrails
+            and not self.verified_facts
+            and not self.experience_highlights
+        ):
+            raise ValueError(
+                "Provide at least one item in skills, non_experience_guardrails, "
+                "verified_facts, or experience_highlights."
+            )
+        return self
 
 
 class DossierYamlImportRequest(BaseModel):
@@ -342,8 +389,10 @@ class DossierResponse(BaseModel):
     summary: str | None = None
     work_authorization: WorkAuthorization
     role_archetypes: list[RoleArchetype]
+    skills: list[SkillCategory] = Field(default_factory=list)
     verified_skills: list[str]
     experience_highlights: list[ExperienceHighlight]
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail]
     source_format: str
     created_at: datetime

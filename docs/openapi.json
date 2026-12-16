@@ -354,6 +354,46 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Patch Dossier",
+        "description": "Incrementally append skills, guardrails, verified facts, or experience bullets.",
+        "operationId": "patch_dossier_api_v1_dossier_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DossierAppendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/dossier/import-yaml": {
@@ -1274,6 +1314,41 @@
         "title": "CompanyUpdate",
         "description": "Request payload to update an existing tracked company."
       },
+      "DossierAppendRequest": {
+        "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "non_experience_guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/NonExperienceGuardrail"
+            },
+            "type": "array",
+            "title": "Non Experience Guardrails"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
+          },
+          "experience_highlights": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceHighlight"
+            },
+            "type": "array",
+            "title": "Experience Highlights"
+          }
+        },
+        "type": "object",
+        "title": "DossierAppendRequest",
+        "description": "Incrementally append skills, guardrails, verified facts, or experience bullets."
+      },
       "DossierResponse": {
         "properties": {
           "id": {
@@ -1316,6 +1391,13 @@
             "type": "array",
             "title": "Role Archetypes"
           },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
           "verified_skills": {
             "items": {
               "type": "string"
@@ -1329,6 +1411,13 @@
             },
             "type": "array",
             "title": "Experience Highlights"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
           },
           "non_experience_guardrails": {
             "items": {
@@ -1403,6 +1492,13 @@
             "type": "array",
             "title": "Role Archetypes"
           },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
           "verified_skills": {
             "items": {
               "type": "string"
@@ -1416,6 +1512,13 @@
             },
             "type": "array",
             "title": "Experience Highlights"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
           },
           "non_experience_guardrails": {
             "items": {
@@ -2699,6 +2802,28 @@
             "type": "boolean",
             "title": "Require Mandatory Context",
             "default": true
+          },
+          "do_not_claim": {
+            "type": "boolean",
+            "title": "Do Not Claim",
+            "default": true
+          },
+          "do_not_ask_again": {
+            "type": "boolean",
+            "title": "Do Not Ask Again",
+            "default": true
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At"
           }
         },
         "type": "object",
@@ -2706,7 +2831,7 @@
           "skill"
         ],
         "title": "NonExperienceGuardrail",
-        "description": "Explicit skill or qualification the candidate does NOT hold."
+        "description": "Explicit skill or qualification the candidate does NOT hold (do not claim / ask again)."
       },
       "PendingBatchJobItem": {
         "properties": {
@@ -3041,6 +3166,29 @@
         "title": "ScoredJobResultItem",
         "description": "Per-job outcome summary returned from expedition scoring."
       },
+      "SkillCategory": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "SkillCategory",
+        "description": "Categorized list of verified skills."
+      },
       "TerritoryBulkUpdateRequest": {
         "properties": {
           "territories": {
@@ -3259,6 +3407,52 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerifiedFact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Category",
+            "default": "general"
+          },
+          "statement": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Statement"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "default": "manual"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement"
+        ],
+        "title": "VerifiedFact",
+        "description": "Appendable user-verified experience bullet, metric, or factual detail."
       },
       "WorkAuthorization": {
         "properties": {
