@@ -33,7 +33,11 @@ class PoliteHttpClient:
         self._client = httpx.Client(
             timeout=timeout_seconds,
             headers={
-                "User-Agent": "Outwall/0.1 (public-ats-client)",
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
                 "Accept": "application/json",
             },
             transport=transport,

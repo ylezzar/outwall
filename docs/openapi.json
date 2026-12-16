@@ -294,6 +294,150 @@
         }
       }
     },
+    "/api/v1/dossier": {
+      "get": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Read Dossier",
+        "description": "Return the active user's configured Dossier.",
+        "operationId": "read_dossier_api_v1_dossier_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Put Dossier",
+        "description": "Create or replace the active user's Dossier.",
+        "operationId": "put_dossier_api_v1_dossier_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DossierUpsertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Patch Dossier",
+        "description": "Incrementally append skills, guardrails, verified facts, or experience bullets.",
+        "operationId": "patch_dossier_api_v1_dossier_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DossierAppendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dossier/import-yaml": {
+      "post": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Post Import Dossier Yaml",
+        "description": "Import a runtime experience YAML document into the active user's Dossier.",
+        "operationId": "post_import_dossier_yaml_api_v1_dossier_import_yaml_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DossierYamlImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/expeditions": {
       "post": {
         "tags": [
@@ -434,6 +578,66 @@
         }
       }
     },
+    "/api/v1/expeditions/{expedition_id}/score": {
+      "post": {
+        "tags": [
+          "expeditions"
+        ],
+        "summary": "Score Expedition Route",
+        "description": "Score pending_flare jobs for an expedition in chunks or prepare manual_batch.",
+        "operationId": "score_expedition_route_api_v1_expeditions__expedition_id__score_post",
+        "parameters": [
+          {
+            "name": "expedition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Expedition Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExpeditionScoreRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpeditionScoreResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/pending-batch": {
       "get": {
         "tags": [
@@ -463,6 +667,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PendingBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/scores": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Post Batch Scores",
+        "description": "Ingest manual or external-agent batch scores with hard-rule enforcement.",
+        "operationId": "post_batch_scores_api_v1_jobs_scores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchScoreIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchScoreIngestResponse"
                 }
               }
             }
@@ -519,6 +765,22 @@
                 }
               ],
               "title": "Flare"
+            }
+          },
+          {
+            "name": "landing_odds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Landing Odds"
             }
           },
           {
@@ -676,10 +938,128 @@
           }
         }
       }
+    },
+    "/api/v1/jobs/{job_id}/status": {
+      "patch": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Patch Job Status",
+        "description": "Update user triage_status (saved/applied/dismissed) and/or notes for a job.",
+        "operationId": "patch_job_status_api_v1_jobs__job_id__status_patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobStatusUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "BatchScoreIngestRequest": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Provider",
+            "default": "manual_batch"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Model",
+            "default": "manual"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/JobScoreItem"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Scores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scores"
+        ],
+        "title": "BatchScoreIngestRequest",
+        "description": "Batch score ingestion payload for manual or agent scoring workflows."
+      },
+      "BatchScoreIngestResponse": {
+        "properties": {
+          "ingested": {
+            "type": "integer",
+            "title": "Ingested"
+          },
+          "hard_rule_overrides": {
+            "type": "integer",
+            "title": "Hard Rule Overrides"
+          },
+          "not_found_job_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Found Job Ids"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredJobResultItem"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingested",
+          "hard_rule_overrides"
+        ],
+        "title": "BatchScoreIngestResponse",
+        "description": "Summary of ingested manual/agent scores and hard-rule enforcement."
+      },
       "CompanyCheckItem": {
         "properties": {
           "company_id": {
@@ -934,6 +1314,239 @@
         "title": "CompanyUpdate",
         "description": "Request payload to update an existing tracked company."
       },
+      "DossierAppendRequest": {
+        "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "non_experience_guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/NonExperienceGuardrail"
+            },
+            "type": "array",
+            "title": "Non Experience Guardrails"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
+          },
+          "experience_highlights": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceHighlight"
+            },
+            "type": "array",
+            "title": "Experience Highlights"
+          }
+        },
+        "type": "object",
+        "title": "DossierAppendRequest",
+        "description": "Incrementally append skills, guardrails, verified facts, or experience bullets."
+      },
+      "DossierResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "work_authorization": {
+            "$ref": "#/components/schemas/WorkAuthorization"
+          },
+          "role_archetypes": {
+            "items": {
+              "$ref": "#/components/schemas/RoleArchetype"
+            },
+            "type": "array",
+            "title": "Role Archetypes"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "verified_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Verified Skills"
+          },
+          "experience_highlights": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceHighlight"
+            },
+            "type": "array",
+            "title": "Experience Highlights"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
+          },
+          "non_experience_guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/NonExperienceGuardrail"
+            },
+            "type": "array",
+            "title": "Non Experience Guardrails"
+          },
+          "source_format": {
+            "type": "string",
+            "title": "Source Format"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "work_authorization",
+          "role_archetypes",
+          "verified_skills",
+          "experience_highlights",
+          "non_experience_guardrails",
+          "source_format",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DossierResponse",
+        "description": "Persisted user-scoped candidate Dossier."
+      },
+      "DossierUpsertRequest": {
+        "properties": {
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "work_authorization": {
+            "$ref": "#/components/schemas/WorkAuthorization"
+          },
+          "role_archetypes": {
+            "items": {
+              "$ref": "#/components/schemas/RoleArchetype"
+            },
+            "type": "array",
+            "title": "Role Archetypes"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCategory"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "verified_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Verified Skills"
+          },
+          "experience_highlights": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceHighlight"
+            },
+            "type": "array",
+            "title": "Experience Highlights"
+          },
+          "verified_facts": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedFact"
+            },
+            "type": "array",
+            "title": "Verified Facts"
+          },
+          "non_experience_guardrails": {
+            "items": {
+              "$ref": "#/components/schemas/NonExperienceGuardrail"
+            },
+            "type": "array",
+            "title": "Non Experience Guardrails"
+          }
+        },
+        "type": "object",
+        "title": "DossierUpsertRequest",
+        "description": "Create or replace the active user's structured Dossier."
+      },
+      "DossierYamlImportRequest": {
+        "properties": {
+          "yaml_content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Yaml Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "yaml_content"
+        ],
+        "title": "DossierYamlImportRequest",
+        "description": "Runtime YAML payload (e.g., master_experience.yaml) to import into a Dossier."
+      },
       "ExpeditionCreateRequest": {
         "properties": {
           "company_ids": {
@@ -1040,6 +1653,18 @@
             },
             "type": "object",
             "title": "Errors"
+          },
+          "scoring": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring"
           }
         },
         "type": "object",
@@ -1059,6 +1684,180 @@
         ],
         "title": "ExpeditionResponse",
         "description": "Persisted expedition record with funnel telemetry."
+      },
+      "ExpeditionScoreRequest": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "openai",
+                  "anthropic",
+                  "ollama",
+                  "manual_batch"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "chunk_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 25.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunk Size"
+          },
+          "max_jobs": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max Jobs",
+            "default": 25
+          },
+          "job_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Ids"
+          }
+        },
+        "type": "object",
+        "title": "ExpeditionScoreRequest",
+        "description": "Parameters to trigger Stage-3 Flare scoring for an expedition."
+      },
+      "ExpeditionScoreResponse": {
+        "properties": {
+          "expedition_id": {
+            "type": "string",
+            "title": "Expedition Id"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "openai",
+              "anthropic",
+              "ollama",
+              "manual_batch"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "partial",
+              "awaiting_manual_scores"
+            ],
+            "title": "Status"
+          },
+          "attempted": {
+            "type": "integer",
+            "title": "Attempted",
+            "default": 0
+          },
+          "scored": {
+            "type": "integer",
+            "title": "Scored",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "green": {
+            "type": "integer",
+            "title": "Green",
+            "default": 0
+          },
+          "amber": {
+            "type": "integer",
+            "title": "Amber",
+            "default": 0
+          },
+          "red": {
+            "type": "integer",
+            "title": "Red",
+            "default": 0
+          },
+          "hard_rule_overrides": {
+            "type": "integer",
+            "title": "Hard Rule Overrides",
+            "default": 0
+          },
+          "chunks_processed": {
+            "type": "integer",
+            "title": "Chunks Processed",
+            "default": 0
+          },
+          "pending_job_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pending Job Ids"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Errors"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ScoredJobResultItem"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expedition_id",
+          "provider",
+          "model",
+          "status"
+        ],
+        "title": "ExpeditionScoreResponse",
+        "description": "Summary of a Stage-3 expedition scoring run or manual-batch handoff."
       },
       "ExpeditionStats": {
         "properties": {
@@ -1103,6 +1902,58 @@
         "type": "object",
         "title": "ExpeditionStats",
         "description": "Funnel telemetry counters and per-company errors for an expedition."
+      },
+      "ExperienceHighlight": {
+        "properties": {
+          "organization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Role"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "highlights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlights"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Technologies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "ExperienceHighlight",
+        "description": "Sanitized candidate experience highlight without personal contact PII."
       },
       "HTTPValidationError": {
         "properties": {
@@ -1333,6 +2184,63 @@
             ],
             "title": "Ai Score"
           },
+          "landing_odds": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landing Odds"
+          },
+          "scoring_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Provider"
+          },
+          "scoring_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Model"
+          },
+          "scored_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored At"
+          },
+          "status_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Updated At"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -1421,6 +2329,17 @@
               }
             ],
             "title": "Resume Angle"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           }
         },
         "type": "object",
@@ -1471,6 +2390,115 @@
         ],
         "title": "JobListResponse",
         "description": "Paginated job listing response."
+      },
+      "JobScoreItem": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "flare": {
+            "type": "string",
+            "enum": [
+              "green",
+              "amber",
+              "red"
+            ],
+            "title": "Flare"
+          },
+          "landing_odds": {
+            "type": "string",
+            "enum": [
+              "High",
+              "Stretch",
+              "Skip"
+            ],
+            "title": "Landing Odds"
+          },
+          "best_archetype": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Best Archetype"
+          },
+          "dealbreakers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dealbreakers"
+          },
+          "why_fit": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Why Fit"
+          },
+          "main_gap": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Main Gap"
+          },
+          "resume_angle": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Resume Angle"
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "flare",
+          "landing_odds",
+          "best_archetype",
+          "why_fit",
+          "main_gap",
+          "resume_angle",
+          "job_id"
+        ],
+        "title": "JobScoreItem",
+        "description": "Single job evaluation submitted via manual or external-agent batch ingest."
+      },
+      "JobStatusUpdateRequest": {
+        "properties": {
+          "triage_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "saved",
+                  "applied",
+                  "dismissed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triage Status"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "JobStatusUpdateRequest",
+        "description": "User triage status and/or notes update payload."
       },
       "JobSummaryResponse": {
         "properties": {
@@ -1664,6 +2692,63 @@
             ],
             "title": "Ai Score"
           },
+          "landing_odds": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landing Odds"
+          },
+          "scoring_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Provider"
+          },
+          "scoring_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Model"
+          },
+          "scored_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored At"
+          },
+          "status_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Updated At"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -1686,6 +2771,67 @@
         ],
         "title": "JobSummaryResponse",
         "description": "Summary job view with user triage state."
+      },
+      "NonExperienceGuardrail": {
+        "properties": {
+          "skill": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Skill"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "require_mandatory_context": {
+            "type": "boolean",
+            "title": "Require Mandatory Context",
+            "default": true
+          },
+          "do_not_claim": {
+            "type": "boolean",
+            "title": "Do Not Claim",
+            "default": true
+          },
+          "do_not_ask_again": {
+            "type": "boolean",
+            "title": "Do Not Ask Again",
+            "default": true
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill"
+        ],
+        "title": "NonExperienceGuardrail",
+        "description": "Explicit skill or qualification the candidate does NOT hold (do not claim / ask again)."
       },
       "PendingBatchJobItem": {
         "properties": {
@@ -1882,6 +3028,166 @@
         ],
         "title": "PendingBatchResponse",
         "description": "Batch of pending_flare jobs ordered by pre_score descending."
+      },
+      "RoleArchetype": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "target_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Titles"
+          },
+          "key_strengths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Key Strengths"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Priority",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RoleArchetype",
+        "description": "Target candidate role archetype for fit alignment."
+      },
+      "ScoredJobResultItem": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "flare": {
+            "type": "string",
+            "enum": [
+              "green",
+              "amber",
+              "red"
+            ],
+            "title": "Flare"
+          },
+          "landing_odds": {
+            "type": "string",
+            "enum": [
+              "High",
+              "Stretch",
+              "Skip"
+            ],
+            "title": "Landing Odds"
+          },
+          "best_archetype": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Best Archetype"
+          },
+          "dealbreakers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dealbreakers"
+          },
+          "why_fit": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Why Fit"
+          },
+          "main_gap": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Main Gap"
+          },
+          "resume_angle": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Resume Angle"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "hard_rule_triggered": {
+            "type": "boolean",
+            "title": "Hard Rule Triggered",
+            "default": false
+          },
+          "hard_rule_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hard Rule Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "flare",
+          "landing_odds",
+          "best_archetype",
+          "why_fit",
+          "main_gap",
+          "resume_angle",
+          "job_id",
+          "title"
+        ],
+        "title": "ScoredJobResultItem",
+        "description": "Per-job outcome summary returned from expedition scoring."
+      },
+      "SkillCategory": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "SkillCategory",
+        "description": "Categorized list of verified skills."
       },
       "TerritoryBulkUpdateRequest": {
         "properties": {
@@ -2101,6 +3407,112 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerifiedFact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Category",
+            "default": "general"
+          },
+          "statement": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Statement"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Source",
+            "default": "manual"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement"
+        ],
+        "title": "VerifiedFact",
+        "description": "Appendable user-verified experience bullet, metric, or factual detail."
+      },
+      "WorkAuthorization": {
+        "properties": {
+          "us_citizen": {
+            "type": "boolean",
+            "title": "Us Citizen",
+            "default": false
+          },
+          "canadian_citizen": {
+            "type": "boolean",
+            "title": "Canadian Citizen",
+            "default": false
+          },
+          "us_work_authorized": {
+            "type": "boolean",
+            "title": "Us Work Authorized",
+            "default": false
+          },
+          "canada_work_authorized": {
+            "type": "boolean",
+            "title": "Canada Work Authorized",
+            "default": false
+          },
+          "requires_sponsorship": {
+            "type": "boolean",
+            "title": "Requires Sponsorship",
+            "default": false
+          },
+          "has_security_clearance": {
+            "type": "boolean",
+            "title": "Has Security Clearance",
+            "default": false
+          },
+          "security_clearances": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Security Clearances"
+          },
+          "itar_eligible": {
+            "type": "boolean",
+            "title": "Itar Eligible",
+            "default": false
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "title": "WorkAuthorization",
+        "description": "Candidate work authorization, citizenship, and clearance status."
       }
     }
   }

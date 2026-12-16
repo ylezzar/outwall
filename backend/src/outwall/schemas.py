@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, Literal
+from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from outwall.connectors import CONNECTOR_REGISTRY, supported_connector_types
 
@@ -172,6 +173,7 @@ class ExpeditionResponse(BaseModel):
     salary_rejected: int
     ready_for_flare: int
     errors: dict[str, str]
+    scoring: dict[str, Any] | None = None
 
 
 class JobSummaryResponse(BaseModel):
@@ -202,6 +204,11 @@ class JobSummaryResponse(BaseModel):
     filter_reason: str | None = None
     flare: str | None = None
     ai_score: int | None = None
+    landing_odds: str | None = None
+    scoring_provider: str | None = None
+    scoring_model: str | None = None
+    scored_at: datetime | None = None
+    status_updated_at: datetime | None = None
     updated_at: datetime
 
 
@@ -216,6 +223,7 @@ class JobDetailResponse(JobSummaryResponse):
     why_fit: str | None = None
     main_gap: str | None = None
     resume_angle: str | None = None
+    notes: str | None = None
 
 
 class JobListResponse(BaseModel):
@@ -257,3 +265,251 @@ class PendingBatchResponse(BaseModel):
 
     count: int
     items: list[PendingBatchJobItem]
+
+
+class WorkAuthorization(BaseModel):
+    """Candidate work authorization, citizenship, and clearance status."""
+
+    us_citizen: bool = False
+    canadian_citizen: bool = False
+    us_work_authorized: bool = False
+    canada_work_authorized: bool = False
+    requires_sponsorship: bool = False
+    has_security_clearance: bool = False
+    security_clearances: list[str] = Field(default_factory=list)
+    itar_eligible: bool = False
+    notes: str | None = None
+
+
+class RoleArchetype(BaseModel):
+    """Target candidate role archetype for fit alignment."""
+
+    name: str = Field(..., min_length=1, max_length=255)
+    description: str | None = None
+    target_titles: list[str] = Field(default_factory=list)
+    key_strengths: list[str] = Field(default_factory=list)
+    priority: int = Field(default=100, ge=0)
+
+
+class SkillCategory(BaseModel):
+    """Categorized list of verified skills."""
+
+    category: str = Field(..., min_length=1, max_length=128)
+    items: list[str] = Field(default_factory=list)
+
+
+class NonExperienceGuardrail(BaseModel):
+    """Explicit skill or qualification the candidate does NOT hold (do not claim / ask again)."""
+
+    skill: str = Field(..., min_length=1, max_length=255)
+    keywords: list[str] = Field(default_factory=list)
+    reason: str | None = None
+    require_mandatory_context: bool = True
+    do_not_claim: bool = True
+    do_not_ask_again: bool = True
+    added_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _default_keywords(self) -> NonExperienceGuardrail:
+        cleaned = [kw.strip() for kw in self.keywords if kw and kw.strip()]
+        self.keywords = cleaned if cleaned else [self.skill.strip()]
+        return self
+
+
+class ExperienceHighlight(BaseModel):
+    """Sanitized candidate experience highlight without personal contact PII."""
+
+    organization: str | None = None
+    role: str = Field(..., min_length=1, max_length=255)
+    period: str | None = None
+    highlights: list[str] = Field(default_factory=list)
+    technologies: list[str] = Field(default_factory=list)
+
+
+class VerifiedFact(BaseModel):
+    """Appendable user-verified experience bullet, metric, or factual detail."""
+
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    category: str = Field(default="general", min_length=1, max_length=128)
+    statement: str = Field(..., min_length=1, max_length=2000)
+    tags: list[str] = Field(default_factory=list)
+    source: str = Field(default="manual", min_length=1, max_length=64)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class DossierUpsertRequest(BaseModel):
+    """Create or replace the active user's structured Dossier."""
+
+    headline: str | None = Field(default=None, max_length=255)
+    summary: str | None = None
+    work_authorization: WorkAuthorization = Field(default_factory=WorkAuthorization)
+    role_archetypes: list[RoleArchetype] = Field(default_factory=list)
+    skills: list[SkillCategory] = Field(default_factory=list)
+    verified_skills: list[str] = Field(default_factory=list)
+    experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+
+
+class DossierAppendRequest(BaseModel):
+    """Incrementally append skills, guardrails, verified facts, or experience bullets."""
+
+    skills: list[SkillCategory] = Field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _require_non_empty_append(self) -> DossierAppendRequest:
+        if (
+            not self.skills
+            and not self.non_experience_guardrails
+            and not self.verified_facts
+            and not self.experience_highlights
+        ):
+            raise ValueError(
+                "Provide at least one item in skills, non_experience_guardrails, "
+                "verified_facts, or experience_highlights."
+            )
+        return self
+
+
+class DossierYamlImportRequest(BaseModel):
+    """Runtime YAML payload (e.g., master_experience.yaml) to import into a Dossier."""
+
+    yaml_content: str = Field(..., min_length=1)
+
+
+class DossierResponse(BaseModel):
+    """Persisted user-scoped candidate Dossier."""
+
+    id: str
+    user_id: str
+    headline: str | None = None
+    summary: str | None = None
+    work_authorization: WorkAuthorization
+    role_archetypes: list[RoleArchetype]
+    skills: list[SkillCategory] = Field(default_factory=list)
+    verified_skills: list[str]
+    experience_highlights: list[ExperienceHighlight]
+    verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail]
+    source_format: str
+    created_at: datetime
+    updated_at: datetime
+
+
+FlareVerdict = Literal["green", "amber", "red"]
+LandingOdds = Literal["High", "Stretch", "Skip"]
+ScorerProviderName = Literal["gemini", "openai", "anthropic", "ollama", "manual_batch"]
+ManualTriageStatus = Literal["saved", "applied", "dismissed"]
+
+
+class FlareScoreOutput(BaseModel):
+    """Strict Pydantic structured output enforced on every job evaluation."""
+
+    score: int = Field(..., ge=0, le=100)
+    flare: FlareVerdict
+    landing_odds: LandingOdds
+    best_archetype: str = Field(..., min_length=1, max_length=255)
+    dealbreakers: list[str] = Field(default_factory=list)
+    why_fit: str = Field(..., min_length=1)
+    main_gap: str = Field(..., min_length=1)
+    resume_angle: str = Field(..., min_length=1)
+
+    @field_validator("best_archetype", "why_fit", "main_gap", "resume_angle")
+    @classmethod
+    def _strip_non_empty(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Field must not be blank.")
+        return stripped
+
+
+class ChunkScoreItem(FlareScoreOutput):
+    """Single job score item returned inside an LLM chunk response."""
+
+    job_id: str = Field(..., min_length=1)
+
+
+class ChunkScorePayload(BaseModel):
+    """Structured batch response returned by LLM scorer providers."""
+
+    results: list[ChunkScoreItem]
+
+
+class ExpeditionScoreRequest(BaseModel):
+    """Parameters to trigger Stage-3 Flare scoring for an expedition."""
+
+    provider: ScorerProviderName | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=128)
+    chunk_size: int | None = Field(default=None, ge=1, le=25)
+    max_jobs: int = Field(default=25, ge=1, le=100)
+    job_ids: list[str] | None = None
+
+
+class ScoredJobResultItem(FlareScoreOutput):
+    """Per-job outcome summary returned from expedition scoring."""
+
+    job_id: str
+    title: str
+    hard_rule_triggered: bool = False
+    hard_rule_reasons: list[str] = Field(default_factory=list)
+
+
+class ExpeditionScoreResponse(BaseModel):
+    """Summary of a Stage-3 expedition scoring run or manual-batch handoff."""
+
+    expedition_id: str
+    provider: ScorerProviderName
+    model: str
+    status: Literal["completed", "partial", "awaiting_manual_scores"]
+    attempted: int = 0
+    scored: int = 0
+    failed: int = 0
+    green: int = 0
+    amber: int = 0
+    red: int = 0
+    hard_rule_overrides: int = 0
+    chunks_processed: int = 0
+    pending_job_ids: list[str] = Field(default_factory=list)
+    errors: dict[str, str] = Field(default_factory=dict)
+    results: list[ScoredJobResultItem] = Field(default_factory=list)
+
+
+class JobScoreItem(FlareScoreOutput):
+    """Single job evaluation submitted via manual or external-agent batch ingest."""
+
+    job_id: str = Field(..., min_length=1)
+
+
+class BatchScoreIngestRequest(BaseModel):
+    """Batch score ingestion payload for manual or agent scoring workflows."""
+
+    provider: str = Field(default="manual_batch", min_length=1, max_length=32)
+    model: str = Field(default="manual", min_length=1, max_length=128)
+    scores: list[JobScoreItem] = Field(..., min_length=1)
+
+
+class BatchScoreIngestResponse(BaseModel):
+    """Summary of ingested manual/agent scores and hard-rule enforcement."""
+
+    ingested: int
+    hard_rule_overrides: int
+    not_found_job_ids: list[str] = Field(default_factory=list)
+    results: list[ScoredJobResultItem] = Field(default_factory=list)
+
+
+class JobStatusUpdateRequest(BaseModel):
+    """User triage status and/or notes update payload."""
+
+    triage_status: ManualTriageStatus | None = None
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @model_validator(mode="after")
+    def _require_at_least_one_field(self) -> JobStatusUpdateRequest:
+        if "triage_status" not in self.model_fields_set and "notes" not in self.model_fields_set:
+            raise ValueError("Provide at least one of 'triage_status' or 'notes'.")
+        if "triage_status" in self.model_fields_set and self.triage_status is None:
+            raise ValueError("'triage_status' cannot be null when provided.")
+        return self

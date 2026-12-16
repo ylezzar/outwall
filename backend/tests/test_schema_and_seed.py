@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from outwall.database import create_db_engine, create_session_factory
-from outwall.models import Company, Job, Territory, User, UserJobState
+from outwall.models import Company, Dossier, Job, Territory, User, UserJobState
 from outwall.seed import seed_defaults
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -26,7 +26,8 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
 
     command.upgrade(alembic_cfg, "head")
     engine = create_db_engine(db_url)
-    tables = set(inspect(engine).get_table_names())
+    insp = inspect(engine)
+    tables = set(insp.get_table_names())
     assert {
         "companies",
         "jobs",
@@ -34,7 +35,35 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "users",
         "territories",
         "user_job_states",
+        "dossiers",
     }.issubset(tables)
+    ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert {
+        "landing_odds",
+        "notes",
+        "scoring_provider",
+        "scoring_model",
+        "scored_at",
+        "status_updated_at",
+        "last_expedition_id",
+    }.issubset(ujs_cols)
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {
+        "skills_json",
+        "verified_skills_json",
+        "verified_facts_json",
+        "experience_highlights_json",
+        "non_experience_guardrails_json",
+    }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0001_initial_schema")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "dossiers" not in set(insp.get_table_names())
+    ujs_cols_after_partial = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "landing_odds" not in ujs_cols_after_partial
+    assert "last_expedition_id" not in ujs_cols_after_partial
     engine.dispose()
 
     command.downgrade(alembic_cfg, "base")
@@ -76,7 +105,8 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     }
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 8
+    assert len(companies) == 9
+    assert "ciena" in {c.id for c in companies}
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",
@@ -144,6 +174,16 @@ def test_unique_constraints_enforced(db_session: Session) -> None:
         triage_status="saved",
     )
     db_session.add(dup_state)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    dossier1 = Dossier(user_id="local-default", headline="Systems Engineer")
+    db_session.add(dossier1)
+    db_session.commit()
+
+    dup_dossier = Dossier(user_id="local-default", headline="Duplicate Dossier")
+    db_session.add(dup_dossier)
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()

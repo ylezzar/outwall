@@ -1,0 +1,74 @@
+# flare-scoring-engine Specification
+
+## Purpose
+
+Evaluate Stage-2 job survivors (`pending_flare`) against a user's Dossier using a pluggable LLM scoring registry (`gemini`, `openai`, `anthropic`, `ollama`, `manual_batch`), strict structured output validation, deterministic hard-rule Red Flare guardrails, chunked retry/backoff execution, and offline mocked-LLM verification.
+
+## Requirements
+
+### Requirement: Pluggable LLM Scorer Registry and Environment-Only Secrets
+The system SHALL provide a pluggable scorer interface and registry supporting `gemini`, `openai`, `anthropic`, `ollama`, and `manual_batch`, reading cloud provider API keys exclusively from `.env` / environment configuration (never from API request payloads, database columns, or response logs). Local `ollama` SHALL use a configurable base URL without an API key, and `manual_batch` SHALL perform zero outbound network requests.
+
+#### Scenario: Unsupported scoring provider is rejected
+- **WHEN** a client requests scoring with an unrecognized provider name (e.g., `"unknown-llm"`)
+- **THEN** the API MUST return `422 Unprocessable Entity` listing the supported providers
+
+#### Scenario: Missing cloud provider API key fails cleanly without leaking secrets
+- **WHEN** a client requests scoring with `gemini`, `openai`, or `anthropic` while the corresponding environment API key is unset
+- **THEN** the service MUST abort before making external requests and return `400 Bad Request` identifying the missing environment variable name without exposing any secret values
+
+#### Scenario: Local Ollama and manual batch providers operate without cloud API keys
+- **WHEN** no cloud API keys are configured and a client selects `ollama` (against a mocked or local endpoint) or `manual_batch`
+- **THEN** both providers MUST run without requiring cloud API credentials
+
+### Requirement: Strict Pydantic Structured Flare Output
+Every job score produced by an LLM provider or submitted via batch ingest MUST validate strictly against the structured Flare output schema containing:
+- `score`: integer from `0` to `100`
+- `flare`: `"green" | "amber" | "red"`
+- `landing_odds`: `"High" | "Stretch" | "Skip"`
+- `best_archetype`: non-empty string
+- `dealbreakers`: list of strings
+- `why_fit`: non-empty string
+- `main_gap`: non-empty string
+- `resume_angle`: non-empty string
+
+#### Scenario: Structured outputs from all automated providers parse cleanly
+- **WHEN** mocked responses from `gemini`, `openai`, `anthropic`, and `ollama` return valid structured JSON matching the schema
+- **THEN** each response MUST validate into the structured Flare output and persist to `user_job_states`
+
+#### Scenario: Out-of-range or invalid enum fields fail strict validation
+- **WHEN** a provider response or batch submission contains `score: 105`, `flare: "blue"`, `landing_odds: "Maybe"`, or missing required explanation fields
+- **THEN** strict schema validation MUST reject the payload and never persist partial or unvalidated scoring fields
+
+### Requirement: Deterministic Hard-Rule Red Flare Enforcement
+Before persisting any score, the system SHALL enforce deterministic hard rules against the job posting and Dossier: unfulfilled US Citizenship/Clearance/ITAR requirements, matched `non_experience_guardrails`, and `salary_status == "below_floor"` (never `unlisted` or `straddles_floor`). Any triggered rule MUST force `flare = "red"`, `landing_odds = "Skip"`, `score <= 35`, and append reasons to `dealbreakers`.
+
+#### Scenario: Citizenship, clearance, or ITAR requirement overrides optimistic LLM verdict
+- **WHEN** an LLM or agent submits `score: 88`, `flare: "green"`, `landing_odds: "High"` for a role whose description requires `"Active TS/SCI security clearance"` or `"Must be a U.S. citizen"` or `"ITAR compliance (U.S. Person required)"` and the user's Dossier lacks those authorizations
+- **THEN** hard-rule enforcement MUST override the result to `flare = "red"`, `landing_odds = "Skip"`, `score <= 35`, and record the authorization dealbreaker in `dealbreakers`
+
+#### Scenario: Non-experience guardrail triggers on mandatory requirements but not preferred-only mentions
+- **WHEN** the user's Dossier defines a non-experience guardrail `"CUDA kernel development"` with mandatory-context matching enabled, and an LLM returns Green Flare for two jobs: Job A lists `"5+ years CUDA kernel development"` under Minimum Qualifications, while Job B mentions `"CUDA familiarity is a nice-to-have"` only under Preferred Qualifications
+- **THEN** Job A MUST be overridden to `flare = "red"`, `landing_odds = "Skip"`, `score <= 35`, while Job B MUST preserve the LLM verdict
+
+#### Scenario: Below-floor salary forces Red Flare while unlisted salary is preserved
+- **WHEN** an LLM returns `score: 85`, `flare: "green"`, `landing_odds: "High"` for a job with `salary_status == "below_floor"` and for a job with `salary_status == "unlisted"`
+- **THEN** the `below_floor` job MUST be overridden to `flare = "red"`, `landing_odds = "Skip"`, `score <= 35`, while the `unlisted` job MUST retain `flare = "green"` and `landing_odds = "High"`
+
+### Requirement: Chunked Execution with Exponential Retry and Backoff
+Automated scoring runs SHALL process `pending_flare` jobs in configurable chunks (default 5, max 25), retry transient provider failures (HTTP `429`, HTTP `5xx`, request timeouts, and malformed JSON outputs) with exponential backoff up to the configured retry limit, commit results after each completed chunk, and isolate permanent chunk failures so prior and subsequent chunks still persist.
+
+#### Scenario: Transient HTTP 429 succeeds on retry with backoff
+- **WHEN** a mocked LLM transport returns HTTP `429` on the first request for a chunk and HTTP `200` with valid structured scores on the second request
+- **THEN** the scorer MUST retry with exponential backoff, succeed on the retry, and persist all scores in the chunk
+
+#### Scenario: Persistent chunk failure does not abort remaining chunks
+- **WHEN** a 10-job batch is scored with `chunk_size = 5` and chunk 1 fails permanently across all retries while chunk 2 succeeds
+- **THEN** chunk 1 jobs MUST remain in `pending_flare` with the chunk error recorded in telemetry, and chunk 2 jobs MUST persist as `scored`
+
+### Requirement: Offline Mocked LLM Test Suite
+All automated unit and integration tests for Dossier management, Flare scoring providers, hard-rule enforcement, retry/backoff, and REST endpoints MUST run completely offline using mocked LLM HTTP transports and test fixtures with zero live LLM API calls or real credentials.
+
+#### Scenario: Complete scoring test suite passes with outbound network mocked
+- **WHEN** `pytest` executes across the scoring unit and integration test suites offline
+- **THEN** all 5 provider modes (`gemini`, `openai`, `anthropic`, `ollama`, `manual_batch`), hard-rule overrides, retry/backoff paths, and API endpoints MUST pass without making any real network calls

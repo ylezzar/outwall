@@ -7,14 +7,19 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
+from outwall.config import get_settings
 from outwall.models import Job, Territory, UserJobState
 from outwall.schemas import (
+    BatchScoreIngestRequest,
+    BatchScoreIngestResponse,
     JobDetailResponse,
     JobListResponse,
+    JobStatusUpdateRequest,
     JobSummaryResponse,
     PendingBatchJobItem,
     PendingBatchResponse,
 )
+from outwall.services.scoring import ingest_batch_scores, update_job_status
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
@@ -48,6 +53,11 @@ def _to_summary(
         filter_reason=state.filter_reason,
         flare=state.flare,
         ai_score=state.ai_score,
+        landing_odds=state.landing_odds,
+        scoring_provider=state.scoring_provider,
+        scoring_model=state.scoring_model,
+        scored_at=state.scored_at,
+        status_updated_at=state.status_updated_at,
         updated_at=state.updated_at,
     )
 
@@ -66,6 +76,7 @@ def _to_detail(
         why_fit=state.why_fit,
         main_gap=state.main_gap,
         resume_angle=state.resume_angle,
+        notes=state.notes,
     )
 
 
@@ -116,10 +127,27 @@ def get_pending_batch(
     return PendingBatchResponse(count=len(items), items=items)
 
 
+@router.post("/scores", response_model=BatchScoreIngestResponse)
+def post_batch_scores(
+    payload: BatchScoreIngestRequest,
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+) -> BatchScoreIngestResponse:
+    """Ingest manual or external-agent batch scores with hard-rule enforcement."""
+    settings = get_settings()
+    return ingest_batch_scores(
+        db,
+        user_id=user_id,
+        payload=payload,
+        usd_to_cad=settings.usd_to_cad,
+    )
+
+
 @router.get("", response_model=JobListResponse)
 def list_jobs(
     triage_status: str | None = Query(default=None),
     flare: str | None = Query(default=None),
+    landing_odds: str | None = Query(default=None),
     company_id: str | None = Query(default=None),
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
@@ -141,6 +169,8 @@ def list_jobs(
         base_stmt = base_stmt.where(UserJobState.triage_status == triage_status)
     if flare is not None:
         base_stmt = base_stmt.where(UserJobState.flare == flare)
+    if landing_odds is not None:
+        base_stmt = base_stmt.where(UserJobState.landing_odds == landing_odds)
     if company_id is not None:
         base_stmt = base_stmt.where(Job.company_id == company_id)
     if territory_id is not None:
@@ -196,4 +226,27 @@ def get_job(
             detail=f"Job '{job_id}' not found.",
         )
     job, state, territory = row
+    return _to_detail(job, state, territory)
+
+
+@router.patch("/{job_id}/status", response_model=JobDetailResponse)
+def patch_job_status(
+    job_id: str,
+    payload: JobStatusUpdateRequest,
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+) -> JobDetailResponse:
+    """Update user triage_status (saved/applied/dismissed) and/or notes for a job."""
+    try:
+        job, state, territory = update_job_status(
+            db,
+            user_id=user_id,
+            job_id=job_id,
+            payload=payload,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
     return _to_detail(job, state, territory)

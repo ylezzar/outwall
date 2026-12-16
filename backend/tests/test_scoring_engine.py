@@ -1,0 +1,285 @@
+"""Offline unit tests for pluggable LLM Flare scorers, retry/backoff, and chunking."""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from outwall.config import Settings
+from outwall.models import Company, Dossier, Expedition, Job, Territory, UserJobState
+from outwall.scoring import (
+    ScorerConfigError,
+    ScorerValidationError,
+    ScoringDossierInput,
+    ScoringJobInput,
+    get_scorer,
+)
+from outwall.seed import seed_defaults
+from outwall.services.scoring import score_expedition
+
+
+def _sample_score_item(job_id: str, *, score: int = 86, flare: str = "green") -> dict[str, object]:
+    odds = {"green": "High", "amber": "Stretch", "red": "Skip"}[flare]
+    return {
+        "job_id": job_id,
+        "score": score,
+        "flare": flare,
+        "landing_odds": odds,
+        "best_archetype": "Kernel & Data Plane",
+        "dealbreakers": [],
+        "why_fit": "Strong C++, DPDK, and Linux kernel fit.",
+        "main_gap": "Limited production Rust.",
+        "resume_angle": "Highlight 100Gbps packet processing.",
+    }
+
+
+def test_all_automated_providers_parse_mocked_structured_responses() -> None:
+    jobs = [
+        ScoringJobInput(
+            job_id="job-1",
+            company_id="apple",
+            title="Kernel Network Engineer",
+            location_raw="Cupertino, CA",
+            description_text="C++ and DPDK systems role.",
+        )
+    ]
+    dossier = ScoringDossierInput(
+        headline="Staff Systems Engineer",
+        verified_skills=["C++", "DPDK"],
+    )
+    payload_str = json.dumps({"results": [_sample_score_item("job-1")]})
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        openai_api_key="test-openai-key",
+        anthropic_api_key="test-anthropic-key",
+        ollama_base_url="http://ollama.local:11434",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if host == "generativelanguage.googleapis.com":
+            assert request.headers["x-goog-api-key"] == "test-gemini-key"
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": payload_str}]}}]},
+            )
+        if host == "api.openai.com":
+            assert request.headers["authorization"] == "Bearer test-openai-key"
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": payload_str}}]},
+            )
+        if host == "api.anthropic.com":
+            assert request.headers["x-api-key"] == "test-anthropic-key"
+            return httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_1",
+                            "name": "submit_flare_scores",
+                            "input": {"results": [_sample_score_item("job-1")]},
+                        }
+                    ]
+                },
+            )
+        if host == "ollama.local":
+            return httpx.Response(200, json={"message": {"content": payload_str}})
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        for provider_name in ("gemini", "openai", "anthropic", "ollama"):
+            scorer = get_scorer(provider_name, settings, http_client=client)
+            out = scorer.score_chunk(jobs, dossier)
+            assert out["job-1"].score == 86
+            assert out["job-1"].flare == "green"
+            assert out["job-1"].landing_odds == "High"
+
+
+def test_missing_api_key_and_unsupported_provider_errors() -> None:
+    settings = Settings(gemini_api_key=None, openai_api_key=None, anthropic_api_key=None)
+
+    with pytest.raises(ValueError, match="Unsupported scoring provider"):
+        get_scorer("not_a_provider", settings)
+
+    with pytest.raises(ScorerConfigError, match="GEMINI_API_KEY"):
+        get_scorer("gemini", settings)
+
+    with pytest.raises(ScorerConfigError, match="OPENAI_API_KEY"):
+        get_scorer("openai", settings)
+
+    with pytest.raises(ScorerConfigError, match="ANTHROPIC_API_KEY"):
+        get_scorer("anthropic", settings)
+
+    manual = get_scorer("manual_batch", settings)
+    with pytest.raises(ScorerConfigError, match="POST /api/v1/jobs/scores"):
+        manual.score_chunk([], ScoringDossierInput())
+
+
+def test_invalid_llm_output_raises_validation_error() -> None:
+    jobs = [
+        ScoringJobInput(
+            job_id="job-1",
+            company_id="apple",
+            title="Kernel Engineer",
+            location_raw="Cupertino, CA",
+        )
+    ]
+    bad_payload = json.dumps(
+        {
+            "results": [
+                {
+                    "job_id": "job-1",
+                    "score": 150,  # out of range 0..100
+                    "flare": "green",
+                    "landing_odds": "High",
+                    "best_archetype": "Kernel",
+                    "dealbreakers": [],
+                    "why_fit": "Fit",
+                    "main_gap": "Gap",
+                    "resume_angle": "Angle",
+                }
+            ]
+        }
+    )
+    transport = httpx.MockTransport(
+        lambda _req: httpx.Response(200, json={"message": {"content": bad_payload}})
+    )
+    settings = Settings(ollama_base_url="http://ollama.local:11434")
+    with httpx.Client(transport=transport) as client:
+        scorer = get_scorer("ollama", settings, http_client=client)
+        with pytest.raises(ScorerValidationError):
+            scorer.score_chunk(jobs, ScoringDossierInput())
+
+
+def _seed_pending_jobs(db_session: Session, count: int) -> tuple[Expedition, list[Job]]:
+    seed_defaults(db_session)
+    db_session.add(
+        Dossier(
+            user_id="local-default",
+            headline="Staff Systems Engineer",
+            verified_skills_json=["C++", "DPDK"],
+            work_authorization_json={"canadian_citizen": True, "us_citizen": False},
+        )
+    )
+    territory = db_session.scalar(
+        select(Territory).where(
+            Territory.user_id == "local-default", Territory.slug == "bay_area"
+        )
+    )
+    assert territory is not None
+    company = db_session.get(Company, "apple")
+    assert company is not None
+
+    exp = Expedition(
+        id="exp-chunk-test",
+        triggered_by_user_id="local-default",
+        status="completed",
+        company_ids_json=["apple"],
+        stats_json={},
+    )
+    db_session.add(exp)
+    db_session.flush()
+
+    jobs: list[Job] = []
+    for idx in range(count):
+        job = Job(
+            id=f"job-{idx}",
+            company_id="apple",
+            external_id=f"ext-{idx}",
+            title=f"Kernel Engineer {idx}",
+            location_raw="Cupertino, CA",
+            locations_json=["Cupertino, CA"],
+            url=f"https://jobs.apple.com/{idx}",
+            description_text="C++ and DPDK Linux kernel systems.",
+        )
+        db_session.add(job)
+        db_session.flush()
+        db_session.add(
+            UserJobState(
+                user_id="local-default",
+                job_id=job.id,
+                matched_territory_id=territory.id,
+                matched_territories_json=["bay_area"],
+                pre_score=50 - idx,
+                salary_status="unlisted",
+                triage_status="pending_flare",
+                last_expedition_id=exp.id,
+            )
+        )
+        jobs.append(job)
+
+    db_session.commit()
+    return exp, jobs
+
+
+def test_chunked_scoring_retries_429_and_isolates_failed_chunk(db_session: Session) -> None:
+    exp, _jobs = _seed_pending_jobs(db_session, 4)
+    attempts: list[int] = [0]
+    sleep_delays: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts[0] += 1
+        body = json.loads(request.content.decode("utf-8"))
+        user_msg = body["contents"][0]["parts"][0]["text"]
+
+        # Chunk 1 contains job-0 and job-1: fail first attempt with 429, succeed on retry
+        if '"job-0"' in user_msg:
+            if attempts[0] == 1:
+                return httpx.Response(429, json={"error": "rate limited"})
+            chunk1_payload = json.dumps(
+                {
+                    "results": [
+                        _sample_score_item("job-0", score=90, flare="green"),
+                        _sample_score_item("job-1", score=72, flare="amber"),
+                    ]
+                }
+            )
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": chunk1_payload}]}}]},
+            )
+
+        # Chunk 2 contains job-2 and job-3: fail permanently with 503
+        return httpx.Response(503, json={"error": "upstream unavailable"})
+
+    settings = Settings(
+        gemini_api_key="test-key",
+        scoring_chunk_size=2,
+        scoring_max_retries=2,
+        scoring_backoff_base_seconds=0.5,
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        summary = score_expedition(
+            db_session,
+            expedition_id=exp.id,
+            user_id="local-default",
+            settings=settings,
+            provider="gemini",
+            chunk_size=2,
+            http_client=client,
+            sleep_fn=sleep_delays.append,
+        )
+
+    assert summary.status == "partial"
+    assert summary.attempted == 4
+    assert summary.scored == 2
+    assert summary.failed == 2
+    assert summary.green == 1
+    assert summary.amber == 1
+    assert summary.chunks_processed == 1
+    assert "chunk_2" in summary.errors
+    # Chunk 1 slept once (0.5s); Chunk 2 slept twice (0.5s, 1.0s)
+    assert sleep_delays == [0.5, 0.5, 1.0]
+
+    # Verify chunk 1 persisted as scored while chunk 2 stayed pending_flare
+    s0 = db_session.scalar(select(UserJobState).where(UserJobState.job_id == "job-0"))
+    s2 = db_session.scalar(select(UserJobState).where(UserJobState.job_id == "job-2"))
+    assert s0 is not None and s0.triage_status == "scored" and s0.flare == "green"
+    assert s2 is not None and s2.triage_status == "pending_flare" and s2.flare is None
