@@ -427,3 +427,26 @@ def test_jobs_salary_status_filter_and_cors(tmp_path: Path) -> None:
         )
         assert blocked_get.status_code == 200
         assert "access-control-allow-origin" not in blocked_get.headers
+
+
+def test_delete_company_cascades_jobs_and_handles_missing(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["cloudflare"], "max_batch": 25},
+        )
+        assert exp_resp.status_code == 201
+        jobs_before = client.get("/api/v1/jobs", params={"company_id": "cloudflare"}).json()
+        assert jobs_before["total"] >= 1
+
+        del_resp = client.delete("/api/v1/companies/cloudflare")
+        assert del_resp.status_code == 204
+
+        companies = client.get("/api/v1/companies").json()
+        assert all(c["id"] != "cloudflare" for c in companies)
+
+        jobs_after = client.get("/api/v1/jobs", params={"company_id": "cloudflare"}).json()
+        assert jobs_after["total"] == 0
+
+        missing_resp = client.delete("/api/v1/companies/does-not-exist")
+        assert missing_resp.status_code == 404
