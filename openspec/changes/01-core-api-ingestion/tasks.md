@@ -21,7 +21,7 @@
 
 ## 4. REST API Endpoints & Integration Tests
 
-- [ ] 4.1 Implement `/health`, `/api/v1/companies`, `/api/v1/companies/check`, and `/api/v1/territories` routes with Pydantic v2 schemas.
-- [ ] 4.2 Implement `POST /api/v1/expeditions`, `GET /api/v1/expeditions/{id}`, `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}`, and `GET /api/v1/jobs/pending-batch`.
-- [ ] 4.3 Write FastAPI `TestClient` integration tests verifying end-to-end expedition runs using mocked ATS transports and export of `pending-batch` payloads.
-- [ ] 4.4 Verify `pytest` passes 100% offline, `ruff check` passes cleanly, and OpenAPI JSON exports cleanly to `docs/openapi.json`.
+- [x] 4.1 Implement `/health`, `/api/v1/companies`, `/api/v1/companies/check`, and `/api/v1/territories` routes with Pydantic v2 schemas.
+- [x] 4.2 Implement `POST /api/v1/expeditions`, `GET /api/v1/expeditions/{id}`, `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}`, and `GET /api/v1/jobs/pending-batch`.
+- [x] 4.3 Write FastAPI `TestClient` integration tests verifying end-to-end expedition runs using mocked ATS transports and export of `pending-batch` payloads.
+- [x] 4.4 Verify `pytest` passes 100% offline, `ruff check` passes cleanly, and OpenAPI JSON exports cleanly to `docs/openapi.json`.
