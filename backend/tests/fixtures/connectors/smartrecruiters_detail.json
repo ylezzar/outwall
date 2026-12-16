@@ -1,0 +1,31 @@
+{
+  "id": "7440001001",
+  "name": "Principal C++ Routing Protocol Engineer",
+  "postingUrl": "https://jobs.smartrecruiters.com/AristaNetworks/7440001001",
+  "location": {
+    "city": "Vancouver",
+    "region": "BC",
+    "country": "Canada",
+    "fullLocation": "Vancouver, BC, Canada"
+  },
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "Company Description",
+        "text": "<p>Arista builds cloud networking switches and EOS.</p>"
+      },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p>Implement BGP, TCP/IP, and Linux kernel forwarding planes in C++.</p>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<ul><li>Deep C++17 and distributed systems expertise</li></ul>"
+      },
+      "additionalInformation": {
+        "title": "Additional Information",
+        "text": "<p>Expected base salary in Vancouver: CA$170,000 - CA$225,000.</p>"
+      }
+    }
+  }
+}

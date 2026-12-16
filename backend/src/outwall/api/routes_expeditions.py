@@ -1,0 +1,106 @@
+"""Expedition trigger and telemetry endpoints."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from outwall.api.deps import get_current_user_id, get_db, get_http_client
+from outwall.config import get_settings
+from outwall.connectors import PoliteHttpClient
+from outwall.models import Expedition
+from outwall.schemas import (
+    ExpeditionCreateRequest,
+    ExpeditionResponse,
+    ExpeditionStats,
+)
+from outwall.services.expedition import run_expedition
+
+router = APIRouter(prefix="/api/v1/expeditions", tags=["expeditions"])
+
+
+def _to_response(exp: Expedition) -> ExpeditionResponse:
+    raw_stats = exp.stats_json or {}
+    stats = ExpeditionStats(
+        raw_fetched=int(raw_stats.get("raw_fetched", 0)),
+        new_unseen=int(raw_stats.get("new_unseen", 0)),
+        territory_matched=int(raw_stats.get("territory_matched", 0)),
+        passed_pre_filter=int(raw_stats.get("passed_pre_filter", 0)),
+        salary_rejected=int(raw_stats.get("salary_rejected", 0)),
+        ready_for_flare=int(raw_stats.get("ready_for_flare", 0)),
+        errors=dict(raw_stats.get("errors") or {}),
+    )
+    return ExpeditionResponse(
+        id=exp.id,
+        triggered_by_user_id=exp.triggered_by_user_id,
+        started_at=exp.started_at,
+        finished_at=exp.finished_at,
+        status=exp.status,
+        company_ids=list(exp.company_ids_json or []),
+        stats=stats,
+        raw_fetched=stats.raw_fetched,
+        new_unseen=stats.new_unseen,
+        territory_matched=stats.territory_matched,
+        passed_pre_filter=stats.passed_pre_filter,
+        salary_rejected=stats.salary_rejected,
+        ready_for_flare=stats.ready_for_flare,
+        errors=stats.errors,
+    )
+
+
+@router.post("", response_model=ExpeditionResponse, status_code=status.HTTP_201_CREATED)
+def trigger_expedition(
+    payload: ExpeditionCreateRequest | None = None,
+    db: Session = Depends(get_db),
+    http_client: PoliteHttpClient = Depends(get_http_client),
+    user_id: str = Depends(get_current_user_id),
+) -> ExpeditionResponse:
+    """Run an ATS ingestion and Stage-2 filtering expedition synchronously."""
+    req = payload or ExpeditionCreateRequest()
+    settings = get_settings()
+    try:
+        exp = run_expedition(
+            session=db,
+            http_client=http_client,
+            user_id=user_id,
+            company_ids=req.company_ids,
+            max_batch=req.max_batch,
+            usd_to_cad=settings.usd_to_cad,
+            max_workers=settings.detail_fetch_max_workers,
+        )
+    except LookupError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    return _to_response(exp)
+
+
+@router.get("", response_model=list[ExpeditionResponse])
+def list_expeditions(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> list[ExpeditionResponse]:
+    """List recent expedition runs ordered newest first."""
+    rows = list(
+        db.scalars(
+            select(Expedition).order_by(Expedition.started_at.desc()).limit(limit)
+        ).all()
+    )
+    return [_to_response(exp) for exp in rows]
+
+
+@router.get("/{expedition_id}", response_model=ExpeditionResponse)
+def get_expedition(
+    expedition_id: str,
+    db: Session = Depends(get_db),
+) -> ExpeditionResponse:
+    """Fetch a single expedition record and its funnel telemetry."""
+    exp = db.get(Expedition, expedition_id)
+    if exp is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Expedition '{expedition_id}' not found.",
+        )
+    return _to_response(exp)

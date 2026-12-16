@@ -1,0 +1,302 @@
+"""Expedition ingestion and deterministic Stage-2 filtering orchestration."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from outwall.connectors import (
+    NormalizedJob,
+    PoliteHttpClient,
+    get_connector,
+)
+from outwall.filtering import (
+    FilterConfig,
+    evaluate_full_job,
+    evaluate_pre_detail,
+    filter_config_from_defaults,
+)
+from outwall.models import Company, Expedition, Job, Territory, UserJobState
+
+_PRESERVED_TRIAGE_STATUSES = frozenset({"saved", "applied", "dismissed", "scored"})
+
+
+def run_expedition(
+    session: Session,
+    http_client: PoliteHttpClient,
+    *,
+    user_id: str,
+    company_ids: list[str] | None = None,
+    max_batch: int = 50,
+    filter_config: FilterConfig | None = None,
+    usd_to_cad: float = 1.38,
+    max_workers: int = 4,
+) -> Expedition:
+    """Run ingestion and Stage-2 filtering across target companies and persist results."""
+    if company_ids is not None:
+        companies = list(
+            session.scalars(
+                select(Company).where(Company.id.in_(company_ids)).order_by(Company.id)
+            ).all()
+        )
+        found_ids = {c.id for c in companies}
+        missing = [cid for cid in company_ids if cid not in found_ids]
+        if missing:
+            raise LookupError(f"Unknown company_ids: {', '.join(missing)}")
+    else:
+        companies = list(
+            session.scalars(
+                select(Company).where(Company.enabled.is_(True)).order_by(Company.id)
+            ).all()
+        )
+
+    started_at = datetime.now(UTC)
+    target_ids = [c.id for c in companies]
+    expedition = Expedition(
+        triggered_by_user_id=user_id,
+        started_at=started_at,
+        status="running",
+        company_ids_json=target_ids,
+        stats_json={},
+    )
+    session.add(expedition)
+    session.commit()
+    session.refresh(expedition)
+
+    territories = list(
+        session.scalars(
+            select(Territory)
+            .where(Territory.user_id == user_id)
+            .order_by(Territory.priority, Territory.slug)
+        ).all()
+    )
+    cfg = filter_config or filter_config_from_defaults()
+
+    stats: dict[str, object] = {
+        "raw_fetched": 0,
+        "new_unseen": 0,
+        "territory_matched": 0,
+        "passed_pre_filter": 0,
+        "salary_rejected": 0,
+        "ready_for_flare": 0,
+        "errors": {},
+    }
+    errors: dict[str, str] = {}
+    detail_fetches_used = 0
+
+    for company in companies:
+        now = datetime.now(UTC)
+        try:
+            connector = get_connector(
+                connector_type=company.connector_type,
+                company_id=company.id,
+                config=company.connector_config_json or {},
+                http_client=http_client,
+            )
+            raw_jobs = connector.list_jobs()
+            company.last_checked_at = now
+            company.last_error = None
+        except Exception as exc:
+            err_msg = str(exc)
+            errors[company.id] = err_msg
+            company.last_checked_at = now
+            company.last_error = err_msg
+            session.commit()
+            continue
+
+        stats["raw_fetched"] = int(stats["raw_fetched"]) + len(raw_jobs)
+
+        existing_jobs = list(
+            session.scalars(select(Job).where(Job.company_id == company.id)).all()
+        )
+        jobs_by_ext = {j.external_id: j for j in existing_jobs}
+
+        candidates_for_full_eval: list[tuple[Job, NormalizedJob]] = []
+        need_detail: list[tuple[Job, NormalizedJob]] = []
+
+        for norm_job in raw_jobs:
+            job = jobs_by_ext.get(norm_job.external_id)
+            if job is None:
+                job = Job(
+                    company_id=company.id,
+                    external_id=norm_job.external_id,
+                    title=norm_job.title,
+                    location_raw=norm_job.location_raw,
+                    locations_json=norm_job.locations,
+                    team=norm_job.team,
+                    url=norm_job.url,
+                    posted_date=norm_job.posted_date,
+                    description_text=norm_job.description_text,
+                    salary_raw=norm_job.salary_raw,
+                    first_seen_at=now,
+                    last_seen_at=now,
+                )
+                session.add(job)
+                session.flush()
+                jobs_by_ext[norm_job.external_id] = job
+                stats["new_unseen"] = int(stats["new_unseen"]) + 1
+            else:
+                job.title = norm_job.title
+                job.location_raw = norm_job.location_raw
+                job.locations_json = norm_job.locations
+                job.team = norm_job.team
+                job.url = norm_job.url
+                job.posted_date = norm_job.posted_date
+                if norm_job.description_text:
+                    job.description_text = norm_job.description_text
+                if norm_job.salary_raw:
+                    job.salary_raw = norm_job.salary_raw
+                job.last_seen_at = now
+
+            user_state = session.scalar(
+                select(UserJobState).where(
+                    UserJobState.user_id == user_id,
+                    UserJobState.job_id == job.id,
+                )
+            )
+            if user_state is not None and user_state.triage_status in _PRESERVED_TRIAGE_STATUSES:
+                user_state.updated_at = now
+                continue
+
+            pre = evaluate_pre_detail(
+                title=norm_job.title,
+                team=norm_job.team,
+                locations=norm_job.locations,
+                location_raw=norm_job.location_raw,
+                territories=territories,
+                filter_config=cfg,
+            )
+
+            if not pre.passed:
+                if user_state is None:
+                    user_state = UserJobState(
+                        user_id=user_id,
+                        job_id=job.id,
+                        triage_status=pre.triage_status or "filtered_location",
+                        filter_reason=pre.filter_reason,
+                        salary_status="unlisted",
+                        updated_at=now,
+                    )
+                    session.add(user_state)
+                else:
+                    user_state.triage_status = pre.triage_status or "filtered_location"
+                    user_state.filter_reason = pre.filter_reason
+                    user_state.matched_territory_id = None
+                    user_state.matched_territories_json = []
+                    user_state.pre_score = 0
+                    user_state.matched_keywords_json = []
+                    user_state.salary_status = "unlisted"
+                    user_state.updated_at = now
+                continue
+
+            requires_detail = (
+                pre.deferred_placeholder
+                or not norm_job.detail_fetched
+                or not norm_job.description_text
+            )
+            if requires_detail:
+                if detail_fetches_used < max_batch:
+                    detail_fetches_used += 1
+                    need_detail.append((job, norm_job))
+                else:
+                    candidates_for_full_eval.append((job, norm_job))
+            else:
+                candidates_for_full_eval.append((job, norm_job))
+
+        if need_detail:
+            worker_count = max(1, min(max_workers, len(need_detail)))
+            with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                future_map = {
+                    pool.submit(connector.fetch_detail, norm_job): (job, norm_job)
+                    for job, norm_job in need_detail
+                }
+                for future in as_completed(future_map):
+                    job, norm_job = future_map[future]
+                    try:
+                        detailed = future.result()
+                        job.locations_json = detailed.locations
+                        job.location_raw = detailed.location_raw
+                        job.url = detailed.url
+                        if detailed.description_text:
+                            job.description_text = detailed.description_text
+                        if detailed.salary_raw:
+                            job.salary_raw = detailed.salary_raw
+                        candidates_for_full_eval.append((job, detailed))
+                    except Exception as exc:
+                        errors[f"{company.id}:{norm_job.external_id}"] = str(exc)
+
+        for job, norm_job in candidates_for_full_eval:
+            result = evaluate_full_job(
+                title=job.title,
+                team=job.team,
+                locations=norm_job.locations,
+                location_raw=norm_job.location_raw,
+                description_text=job.description_text,
+                salary_raw_hint=norm_job.salary_raw,
+                broad_portal=company.broad_portal,
+                territories=territories,
+                filter_config=cfg,
+                usd_to_cad=usd_to_cad,
+            )
+
+            if result.matched_territory is not None:
+                stats["territory_matched"] = int(stats["territory_matched"]) + 1
+            if result.triage_status in {"filtered_salary", "pending_flare"}:
+                stats["passed_pre_filter"] = int(stats["passed_pre_filter"]) + 1
+            if result.triage_status == "filtered_salary":
+                stats["salary_rejected"] = int(stats["salary_rejected"]) + 1
+            elif result.triage_status == "pending_flare":
+                stats["ready_for_flare"] = int(stats["ready_for_flare"]) + 1
+
+            if result.salary.salary_min is not None or result.salary.salary_max is not None:
+                job.salary_min = result.salary.salary_min
+                job.salary_max = result.salary.salary_max
+                job.salary_currency = result.salary.salary_currency
+                job.salary_raw = result.salary.salary_raw
+
+            user_state = session.scalar(
+                select(UserJobState).where(
+                    UserJobState.user_id == user_id,
+                    UserJobState.job_id == job.id,
+                )
+            )
+            matched_territory_id = (
+                result.matched_territory.id if result.matched_territory else None
+            )
+            if user_state is None:
+                session.add(
+                    UserJobState(
+                        user_id=user_id,
+                        job_id=job.id,
+                        matched_territory_id=matched_territory_id,
+                        matched_territories_json=result.matched_territory_slugs,
+                        pre_score=result.pre_score,
+                        matched_keywords_json=result.matched_keywords,
+                        salary_status=result.salary_status,
+                        triage_status=result.triage_status,
+                        filter_reason=result.filter_reason,
+                        updated_at=now,
+                    )
+                )
+            elif user_state.triage_status not in _PRESERVED_TRIAGE_STATUSES:
+                user_state.matched_territory_id = matched_territory_id
+                user_state.matched_territories_json = result.matched_territory_slugs
+                user_state.pre_score = result.pre_score
+                user_state.matched_keywords_json = result.matched_keywords
+                user_state.salary_status = result.salary_status
+                user_state.triage_status = result.triage_status
+                user_state.filter_reason = result.filter_reason
+                user_state.updated_at = now
+
+        session.commit()
+
+    stats["errors"] = errors
+    expedition.finished_at = datetime.now(UTC)
+    expedition.status = "completed"
+    expedition.stats_json = stats
+    session.commit()
+    session.refresh(expedition)
+    return expedition

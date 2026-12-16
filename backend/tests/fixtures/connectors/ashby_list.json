@@ -1,0 +1,19 @@
+{
+  "jobs": [
+    {
+      "id": "ashby-4401",
+      "title": "AI Inference Systems Engineer",
+      "jobUrl": "https://jobs.ashbyhq.com/anthropic/ashby-4401",
+      "publishedAt": "2026-12-09T10:00:00Z",
+      "department": "Compute Systems",
+      "location": "San Francisco, CA",
+      "secondaryLocations": [
+        { "location": "Seattle, WA" }
+      ],
+      "descriptionPlain": "Optimize CUDA kernels, RDMA interconnects, and C++ inference runtimes.",
+      "compensation": {
+        "compensationTierSummary": "$240,000 - $340,000"
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "res": {
+    "totalRecords": 3,
+    "searchResults": [
+      {
+        "positionId": "200581001",
+        "postingTitle": "5G Cellular Systems Engineer",
+        "transformedPostingTitle": "5g-cellular-systems-engineer",
+        "postingDate": "2026-12-10",
+        "team": { "teamName": "Wireless Technologies" },
+        "locations": [
+          {
+            "name": "San Diego",
+            "city": "San Diego",
+            "stateProvince": "CA",
+            "countryName": "United States"
+          }
+        ]
+      },
+      {
+        "positionId": "200581001",
+        "postingTitle": "5G Cellular Systems Engineer",
+        "transformedPostingTitle": "5g-cellular-systems-engineer",
+        "postingDate": "2026-12-10",
+        "team": { "teamName": "Wireless Technologies" },
+        "locations": [
+          {
+            "name": "Sunnyvale",
+            "city": "Sunnyvale",
+            "stateProvince": "CA",
+            "countryName": "United States"
+          }
+        ]
+      },
+      {
+        "positionId": "200581002",
+        "postingTitle": "Senior Network Management Engineer",
+        "transformedPostingTitle": "senior-network-management-engineer",
+        "postingDate": "2026-12-11",
+        "team": { "teamName": "Cloud Infrastructure" },
+        "locations": [
+          {
+            "name": "Seattle",
+            "city": "Seattle",
+            "stateProvince": "WA",
+            "countryName": "United States"
+          }
+        ]
+      },
+      {
+        "positionId": "200581003",
+        "postingTitle": "Engineering Manager, Retail Ops",
+        "transformedPostingTitle": "engineering-manager-retail-ops",
+        "postingDate": "2026-12-12",
+        "team": { "teamName": "Apple Store Retail" },
+        "locations": [
+          {
+            "name": "Cupertino",
+            "city": "Cupertino",
+            "stateProvince": "CA",
+            "countryName": "United States"
+          }
+        ]
+      }
+    ]
+  }
+}

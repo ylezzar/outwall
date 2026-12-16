@@ -1,0 +1,72 @@
+"""Registry of supported public ATS connectors."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from outwall.connectors.amazon import AmazonConnector
+from outwall.connectors.apple import AppleConnector
+from outwall.connectors.ashby import AshbyConnector
+from outwall.connectors.base import (
+    BaseConnector,
+    ConnectorError,
+    HealthCheckResult,
+    NormalizedJob,
+    UnsupportedConnectorError,
+)
+from outwall.connectors.greenhouse import GreenhouseConnector
+from outwall.connectors.http_client import PoliteHttpClient
+from outwall.connectors.lever import LeverConnector
+from outwall.connectors.smartrecruiters import SmartRecruitersConnector
+from outwall.connectors.workday import WorkdayConnector
+
+CONNECTOR_REGISTRY: dict[str, type[BaseConnector]] = {
+    "apple": AppleConnector,
+    "amazon": AmazonConnector,
+    "workday": WorkdayConnector,
+    "greenhouse": GreenhouseConnector,
+    "lever": LeverConnector,
+    "ashby": AshbyConnector,
+    "smartrecruiters": SmartRecruitersConnector,
+}
+
+
+def supported_connector_types() -> list[str]:
+    """Return sorted list of supported connector type identifiers."""
+    return sorted(CONNECTOR_REGISTRY.keys())
+
+
+def get_connector(
+    connector_type: str,
+    company_id: str,
+    config: dict[str, Any],
+    http_client: PoliteHttpClient,
+) -> BaseConnector:
+    """Instantiate a registered ATS connector or raise UnsupportedConnectorError."""
+    cls = CONNECTOR_REGISTRY.get(connector_type)
+    if cls is None:
+        supported = ", ".join(supported_connector_types())
+        raise UnsupportedConnectorError(
+            f"Unsupported connector_type '{connector_type}'. Supported types: {supported}"
+        )
+    return cls(company_id=company_id, config=config, http_client=http_client)
+
+
+__all__ = [
+    "AmazonConnector",
+    "AppleConnector",
+    "AshbyConnector",
+    "BaseConnector",
+    "CONNECTOR_REGISTRY",
+    "ConnectorError",
+    "GreenhouseConnector",
+    "HealthCheckResult",
+    "LeverConnector",
+    "NormalizedJob",
+    "PoliteHttpClient",
+    "SmartRecruitersConnector",
+    "UnsupportedConnectorError",
+    "WorkdayConnector",
+    "get_connector",
+    "supported_connector_types",
+]

@@ -1,0 +1,26 @@
+{
+  "jobs": [
+    {
+      "id": 6012345,
+      "title": "Systems Engineer, Packet Processing (eBPF / XDP)",
+      "absolute_url": "https://boards.greenhouse.io/cloudflare/jobs/6012345",
+      "updated_at": "2026-12-10T18:00:00Z",
+      "location": { "name": "San Francisco, CA; Austin, TX" },
+      "offices": [
+        { "name": "San Francisco HQ", "location": "San Francisco, CA, United States" }
+      ],
+      "departments": [{ "name": "Core Networking" }],
+      "content": "&lt;p&gt;Build high-performance Rust and eBPF packet pipelines.&lt;/p&gt;&lt;p&gt;Compensation: $180,000 - $245,000 USD.&lt;/p&gt;"
+    },
+    {
+      "id": 6012346,
+      "title": "Kernel Security Engineer",
+      "absolute_url": "https://boards.greenhouse.io/cloudflare/jobs/6012346",
+      "updated_at": "2026-12-11T12:00:00Z",
+      "location": { "name": "Toronto, ON, Canada" },
+      "offices": [],
+      "departments": [{ "name": "Security Engineering" }],
+      "content": ""
+    }
+  ]
+}

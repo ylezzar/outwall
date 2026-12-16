@@ -1,0 +1,371 @@
+"""End-to-end FastAPI TestClient integration tests with mocked ATS transports."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Generator
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from outwall.connectors import PoliteHttpClient
+from outwall.main import create_app
+from outwall.models import Company, Job, UserJobState
+
+_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "connectors"
+
+
+def _load_json(filename: str) -> Any:
+    return json.loads((_FIXTURES / filename).read_text(encoding="utf-8"))
+
+
+def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTransport:
+    apple_search = _load_json("apple_search.json")
+    apple_detail = _load_json("apple_detail.json")
+    workday_list = _load_json("workday_list.json")
+    workday_detail = _load_json("workday_detail.json")
+    greenhouse_list = _load_json("greenhouse_list.json")
+    greenhouse_detail = _load_json("greenhouse_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        path = request.url.path
+
+        if host == "jobs.apple.com":
+            if apple_forbidden:
+                return httpx.Response(403, text="Forbidden")
+            if path == "/api/v1/search":
+                body = json.loads(request.content.decode("utf-8"))
+                if body.get("page") == 1 and body.get("query") == "systems":
+                    return httpx.Response(200, json=apple_search)
+                return httpx.Response(200, json={"res": {"searchResults": []}})
+            if path == "/api/v1/jobDetails/200581001":
+                return httpx.Response(200, json=apple_detail)
+            if path == "/api/v1/jobDetails/200581002":
+                return httpx.Response(
+                    200,
+                    json={
+                        "res": {
+                            "positionId": "200581002",
+                            "postingTitle": "Senior Network Management Engineer",
+                            "locations": [
+                                {
+                                    "name": "Seattle",
+                                    "stateProvince": "WA",
+                                    "countryName": "United States",
+                                }
+                            ],
+                            "jobSummary": (
+                                "<p>Build Linux kernel networking and eBPF telemetry.</p>"
+                            ),
+                            "keyQualifications": "<p>C++, DPDK, eBPF, RDMA, 5G, and BGP.</p>",
+                            "payAndBenefits": "<p>Base pay is between $190,000 and $265,000.</p>",
+                        }
+                    },
+                )
+
+        if host.endswith("myworkdayjobs.com"):
+            if path.endswith("/jobs"):
+                return httpx.Response(200, json=workday_list)
+            if "JR1988101" in path:
+                return httpx.Response(200, json=workday_detail)
+            if "JR1988102" in path:
+                return httpx.Response(
+                    200,
+                    json={
+                        "jobPostingInfo": {
+                            "id": "JR1988102",
+                            "title": "Principal DPDK Kernel Engineer",
+                            "location": "US, TX, Austin",
+                            "additionalLocations": ["US, NC, Durham"],
+                            "jobDescription": "<p>DPDK kernel packet processing.</p>",
+                        }
+                    },
+                )
+            if "JR1988103" in path:
+                return httpx.Response(
+                    200,
+                    json={
+                        "jobPostingInfo": {
+                            "id": "JR1988103",
+                            "title": "Low-Salary Junior Systems Analyst",
+                            "location": "Redmond, WA, USA",
+                            "additionalLocations": [],
+                            "jobDescription": (
+                                "<p>Support C++ DPDK eBPF networking systems. "
+                                "Base salary range: $110,000 - $130,000.</p>"
+                            ),
+                        }
+                    },
+                )
+
+        if host == "boards-api.greenhouse.io":
+            if path == "/v1/boards/cloudflare/jobs":
+                return httpx.Response(200, json=greenhouse_list)
+            if path == "/v1/boards/cloudflare/jobs/6012346":
+                return httpx.Response(200, json=greenhouse_detail)
+
+        return httpx.Response(404, json={"error": f"Unhandled mock route: {host}{path}"})
+
+    return httpx.MockTransport(handler)
+
+
+def _create_test_client(
+    tmp_path: Path, *, apple_forbidden: bool = False
+) -> Generator[TestClient, None, None]:
+    db_path = tmp_path / "integration.db"
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=_build_ats_mock_transport(apple_forbidden=apple_forbidden),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{db_path}",
+        http_client=http_client,
+    )
+    with TestClient(app) as client:
+        yield client
+    http_client.close()
+
+
+def test_health_and_seeded_defaults(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        resp = client.get("/health")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body == {
+            "status": "ok",
+            "database": "connected",
+            "default_user_id": "local-default",
+        }
+
+        territories = client.get("/api/v1/territories").json()
+        assert len(territories) == 6
+        assert territories[0]["slug"] == "bay_area"
+
+        companies = client.get("/api/v1/companies").json()
+        assert len(companies) == 8
+
+
+def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path, apple_forbidden=True):
+        invalid = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "eightfold_co",
+                "name": "Eightfold Co",
+                "connector_type": "eightfold",
+                "connector_config_json": {},
+            },
+        )
+        assert invalid.status_code == 422
+
+        created = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "custom_gh",
+                "name": "Custom GH",
+                "connector_type": "greenhouse",
+                "connector_config_json": {"board_token": "cloudflare"},
+                "broad_portal": False,
+                "enabled": True,
+            },
+        )
+        assert created.status_code == 201
+        assert created.json()["id"] == "custom_gh"
+
+        dup = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "custom_gh",
+                "name": "Custom GH",
+                "connector_type": "greenhouse",
+            },
+        )
+        assert dup.status_code == 409
+
+        patched = client.patch("/api/v1/companies/custom_gh", json={"enabled": False})
+        assert patched.status_code == 200
+        assert patched.json()["enabled"] is False
+
+        check_resp = client.post(
+            "/api/v1/companies/check",
+            json={"company_ids": ["apple", "cloudflare"]},
+        )
+        assert check_resp.status_code == 200
+        results = {item["company_id"]: item for item in check_resp.json()["results"]}
+        assert results["apple"]["ok"] is False
+        assert "403" in (results["apple"]["error"] or "")
+        assert results["cloudflare"]["ok"] is True
+        assert results["cloudflare"]["sample_count"] == 2
+
+
+def test_territories_put_persists_changes(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        current = client.get("/api/v1/territories").json()
+        updated_payload = [
+            {
+                "slug": item["slug"],
+                "label": item["label"],
+                "country": item["country"],
+                "currency": item["currency"],
+                "min_base_salary": (
+                    195000 if item["slug"] == "bay_area" else item["min_base_salary"]
+                ),
+                "priority": item["priority"],
+                "patterns_json": item["patterns_json"],
+                "exclude_patterns_json": item["exclude_patterns_json"],
+                "ambiguous_city_json": item["ambiguous_city_json"],
+                "state_abbrev": item["state_abbrev"],
+            }
+            for item in current
+        ]
+        put_resp = client.put("/api/v1/territories", json={"territories": updated_payload})
+        assert put_resp.status_code == 200
+        bay = next(t for t in put_resp.json() if t["slug"] == "bay_area")
+        assert bay["min_base_salary"] == 195000
+
+
+def test_expedition_apple_workday_and_pending_batch(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        # 1. Run Apple expedition
+        apple_exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["apple"], "max_batch": 25},
+        )
+        assert apple_exp_resp.status_code == 201
+        apple_exp = apple_exp_resp.json()
+        assert apple_exp["status"] == "completed"
+        assert apple_exp["raw_fetched"] == 3
+        assert apple_exp["new_unseen"] == 3
+        assert apple_exp["territory_matched"] == 2
+        assert apple_exp["passed_pre_filter"] == 2
+        assert apple_exp["salary_rejected"] == 0
+        assert apple_exp["ready_for_flare"] == 2
+        assert apple_exp["errors"] == {}
+
+        # Verify GET /api/v1/expeditions/{id}
+        fetched_exp = client.get(f"/api/v1/expeditions/{apple_exp['id']}")
+        assert fetched_exp.status_code == 200
+        assert fetched_exp.json()["id"] == apple_exp["id"]
+
+        # 2. Run Workday (NVIDIA) expedition verifying placeholder resolution & salary reject
+        nv_exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["nvidia"], "max_batch": 25},
+        )
+        assert nv_exp_resp.status_code == 201
+        nv_exp = nv_exp_resp.json()
+        assert nv_exp["raw_fetched"] == 3
+        assert nv_exp["territory_matched"] == 2  # JR1988101 & JR1988103; JR1988102 resolved TX/NC
+        assert nv_exp["salary_rejected"] == 1  # JR1988103 below $165k WA floor
+        assert nv_exp["ready_for_flare"] == 1  # JR1988101 straddles $185k CA floor
+
+        # 3. Pending batch ordered by pre_score desc with required context fields
+        batch_resp = client.get("/api/v1/jobs/pending-batch?limit=25")
+        assert batch_resp.status_code == 200
+        batch = batch_resp.json()
+        assert batch["count"] == 3
+        scores = [item["pre_score"] for item in batch["items"]]
+        assert scores == sorted(scores, reverse=True)
+        for item in batch["items"]:
+            assert item["description_text"]
+            assert item["matched_territory"] in {"bay_area", "san_diego", "washington_us"}
+            assert isinstance(item["min_base_floor"], int)
+            assert item["salary_status"] in {"meets_floor", "straddles_floor", "unlisted"}
+
+        # 4. Query /api/v1/jobs filters & single job detail
+        filtered_jobs = client.get(
+            "/api/v1/jobs",
+            params={"company_id": "nvidia", "triage_status": "filtered_salary"},
+        ).json()
+        assert filtered_jobs["total"] == 1
+        assert filtered_jobs["items"][0]["external_id"] == "JR1988103"
+
+        loc_rejected = client.get(
+            "/api/v1/jobs",
+            params={"company_id": "nvidia", "triage_status": "filtered_location"},
+        ).json()
+        assert loc_rejected["total"] == 1
+        assert loc_rejected["items"][0]["external_id"] == "JR1988102"
+
+        search_res = client.get("/api/v1/jobs", params={"search": "Cellular"}).json()
+        assert search_res["total"] == 1
+        job_id = search_res["items"][0]["id"]
+
+        detail = client.get(f"/api/v1/jobs/{job_id}")
+        assert detail.status_code == 200
+        detail_json = detail.json()
+        assert detail_json["id"] == job_id
+        assert "between $150,400 and $277,600" in detail_json["description_text"]
+
+
+def test_fault_isolation_and_user_state_preservation(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path, apple_forbidden=True):
+        # Insert an unsupported connector directly in DB to verify expedition fault isolation
+        with client.app.state.session_factory() as session:
+            session.add(
+                Company(
+                    id="broken_portal",
+                    name="Broken Portal",
+                    connector_type="unsupported_ats",
+                    connector_config_json={},
+                    enabled=True,
+                )
+            )
+            session.commit()
+
+        exp_resp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["apple", "broken_portal", "cloudflare"], "max_batch": 25},
+        )
+        assert exp_resp.status_code == 201
+        exp = exp_resp.json()
+        assert "apple" in exp["errors"]
+        assert "403" in exp["errors"]["apple"]
+        assert "broken_portal" in exp["errors"]
+        assert exp["ready_for_flare"] == 2  # Cloudflare's 2 jobs succeeded despite failures
+
+        with client.app.state.session_factory() as session:
+            apple_row = session.get(Company, "apple")
+            assert apple_row is not None and apple_row.last_error is not None
+
+            cf_job = session.scalar(
+                select(Job).where(Job.company_id == "cloudflare", Job.external_id == "6012345")
+            )
+            assert cf_job is not None
+            first_seen_before = cf_job.first_seen_at
+            last_seen_before = cf_job.last_seen_at
+
+            state = session.scalar(
+                select(UserJobState).where(UserJobState.job_id == cf_job.id)
+            )
+            assert state is not None
+            state.triage_status = "saved"
+            session.commit()
+
+        # Re-run Cloudflare expedition: saved state MUST be preserved
+        rerun = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["cloudflare"], "max_batch": 25},
+        )
+        assert rerun.status_code == 201
+        assert rerun.json()["new_unseen"] == 0
+
+        with client.app.state.session_factory() as session:
+            cf_job_after = session.scalar(
+                select(Job).where(Job.company_id == "cloudflare", Job.external_id == "6012345")
+            )
+            assert cf_job_after is not None
+            assert cf_job_after.first_seen_at == first_seen_before
+            assert cf_job_after.last_seen_at >= last_seen_before
+            state_after = session.scalar(
+                select(UserJobState).where(UserJobState.job_id == cf_job_after.id)
+            )
+            assert state_after is not None
+            assert state_after.triage_status == "saved"

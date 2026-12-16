@@ -1,0 +1,326 @@
+"""Offline fixture tests for all 7 public ATS connectors and PoliteHttpClient."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from outwall.connectors import (
+    CONNECTOR_REGISTRY,
+    ConnectorError,
+    PoliteHttpClient,
+    UnsupportedConnectorError,
+    get_connector,
+    supported_connector_types,
+)
+
+_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "connectors"
+
+
+def _load_json(filename: str) -> Any:
+    return json.loads((_FIXTURES / filename).read_text(encoding="utf-8"))
+
+
+def _make_mock_client(handler: Any, *, max_retries: int = 2) -> PoliteHttpClient:
+    return PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=max_retries,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_registry_lists_all_seven_connectors() -> None:
+    assert supported_connector_types() == [
+        "amazon",
+        "apple",
+        "ashby",
+        "greenhouse",
+        "lever",
+        "smartrecruiters",
+        "workday",
+    ]
+    assert set(CONNECTOR_REGISTRY.keys()) == set(supported_connector_types())
+
+    client = _make_mock_client(lambda req: httpx.Response(200, json={}))
+    try:
+        with pytest.raises(UnsupportedConnectorError):
+            get_connector("eightfold", "broken", {}, client)
+    finally:
+        client.close()
+
+
+def test_apple_connector_merges_duplicate_positions_and_extracts_pay_footer() -> None:
+    search_payload = _load_json("apple_search.json")
+    detail_payload = _load_json("apple_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/search":
+            body = json.loads(request.content.decode("utf-8"))
+            if body.get("page") == 1:
+                return httpx.Response(200, json=search_payload)
+            return httpx.Response(200, json={"res": {"searchResults": []}})
+        if request.url.path == "/api/v1/jobDetails/200581001":
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={"error": "not found"})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "apple",
+            "apple",
+            {"locale": "en-us", "queries": ["systems"], "max_pages": 2},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 4
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3  # 200581001 merged from 2 rows into 1
+
+        merged_job = next(j for j in jobs if j.external_id == "200581001")
+        assert merged_job.locations == [
+            "San Diego, CA, United States",
+            "Sunnyvale, CA, United States",
+        ]
+        assert merged_job.team == "Wireless Technologies"
+
+        detailed = connector.fetch_detail(merged_job)
+        assert detailed.detail_fetched is True
+        assert detailed.description_text is not None
+        assert "Pay & Benefits" in detailed.description_text
+        assert "between $150,400 and $277,600" in detailed.description_text
+    finally:
+        client.close()
+
+
+def test_amazon_connector_parses_mixed_locations_and_detail() -> None:
+    search_payload = _load_json("amazon_search.json")
+    detail_payload = _load_json("amazon_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/en/search.json":
+            return httpx.Response(200, json=search_payload)
+        if request.url.path == "/en/jobs/2841902.json":
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector("amazon", "amazon", {"max_pages": 1}, client)
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 2
+
+        ebpf_job = jobs[0]
+        assert ebpf_job.locations == ["Seattle, WA, United States", "US, WA, Bellevue"]
+        assert ebpf_job.detail_fetched is True
+        assert "$184,700 - $324,800" in (ebpf_job.description_text or "")
+
+        embedded_job = jobs[1]
+        assert embedded_job.detail_fetched is False
+        detailed = connector.fetch_detail(embedded_job)
+        assert detailed.detail_fetched is True
+        assert "CA$155,000–$195,000" in (detailed.description_text or "")
+    finally:
+        client.close()
+
+
+def test_workday_connector_resolves_placeholder_locations_on_detail() -> None:
+    list_payload = _load_json("workday_list.json")
+    detail_payload = _load_json("workday_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        if "JR1988101" in request.url.path:
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "nvidia",
+            {
+                "tenant": "nvidia",
+                "wd_instance": "wd5",
+                "site": "NVIDIAExternalCareerSite",
+                "limit": 20,
+                "max_pages": 1,
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 3
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3
+        placeholder_job = jobs[0]
+        assert placeholder_job.external_id == "JR1988101"
+        assert placeholder_job.location_raw == "3 Locations"
+
+        detailed = connector.fetch_detail(placeholder_job)
+        assert detailed.locations == ["US, CA, Santa Clara", "US, WA, Redmond", "US, TX, Austin"]
+        assert "157,500 USD – 299,000 USD" in (detailed.description_text or "")
+    finally:
+        client.close()
+
+
+def test_greenhouse_connector_decodes_double_escaped_html_and_detail() -> None:
+    list_payload = _load_json("greenhouse_list.json")
+    detail_payload = _load_json("greenhouse_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/boards/cloudflare/jobs":
+            return httpx.Response(200, json=list_payload)
+        if request.url.path == "/v1/boards/cloudflare/jobs/6012346":
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "greenhouse", "cloudflare", {"board_token": "cloudflare"}, client
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 2
+        assert "San Francisco, CA" in jobs[0].locations
+        assert "Austin, TX" in jobs[0].locations
+        assert "<p>" not in (jobs[0].description_text or "")
+        assert "$180,000 - $245,000 USD" in (jobs[0].description_text or "")
+
+        detail_job = connector.fetch_detail(jobs[1])
+        assert detail_job.detail_fetched is True
+        assert "CA$165,000 - CA$215,000" in (detail_job.description_text or "")
+    finally:
+        client.close()
+
+
+def test_lever_connector_parses_locations_and_salary_range() -> None:
+    list_payload = _load_json("lever_list.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v0/postings/palantir":
+            return httpx.Response(200, json=list_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector("lever", "palantir", {"site": "palantir"}, client)
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 1
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 1
+        assert jobs[0].locations == ["New York, NY", "Washington, DC"]
+        assert jobs[0].salary_raw == "$185,000 - $240,000 USD"
+        assert "$185,000 - $240,000 USD" in (jobs[0].description_text or "")
+    finally:
+        client.close()
+
+
+def test_ashby_connector_parses_secondary_locations_and_compensation() -> None:
+    list_payload = _load_json("ashby_list.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/posting-api/job-board/anthropic":
+            return httpx.Response(200, json=list_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector("ashby", "anthropic", {"job_board_name": "anthropic"}, client)
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 1
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 1
+        assert jobs[0].locations == ["San Francisco, CA", "Seattle, WA"]
+        assert "$240,000 - $340,000" in (jobs[0].description_text or "")
+        assert connector.fetch_detail(jobs[0]).detail_fetched is True
+    finally:
+        client.close()
+
+
+def test_smartrecruiters_connector_lists_and_fetches_sections() -> None:
+    list_payload = _load_json("smartrecruiters_list.json")
+    detail_payload = _load_json("smartrecruiters_detail.json")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/companies/AristaNetworks/postings":
+            return httpx.Response(200, json=list_payload)
+        if request.url.path == "/v1/companies/AristaNetworks/postings/7440001001":
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "smartrecruiters", "arista", {"company_identifier": "AristaNetworks"}, client
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 1
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 1
+        assert jobs[0].locations == ["Vancouver, BC, Canada"]
+
+        detailed = connector.fetch_detail(jobs[0])
+        assert detailed.detail_fetched is True
+        assert detailed.url == "https://jobs.smartrecruiters.com/AristaNetworks/7440001001"
+        assert "CA$170,000 - CA$225,000" in (detailed.description_text or "")
+        assert "C++17" in (detailed.description_text or "")
+    finally:
+        client.close()
+
+
+def test_http_client_fails_fast_on_403_and_retries_503() -> None:
+    calls_403 = 0
+
+    def handler_403(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls_403
+        calls_403 += 1
+        return httpx.Response(403, text="Forbidden")
+
+    client_403 = _make_mock_client(handler_403, max_retries=3)
+    try:
+        with pytest.raises(ConnectorError, match="HTTP 403"):
+            client_403.get_json("https://example.test/blocked")
+        assert calls_403 == 1
+    finally:
+        client_403.close()
+
+    calls_503 = 0
+
+    def handler_503(_req: httpx.Request) -> httpx.Response:
+        nonlocal calls_503
+        calls_503 += 1
+        if calls_503 < 3:
+            return httpx.Response(503, text="Service Unavailable")
+        return httpx.Response(200, json={"ok": True})
+
+    client_503 = _make_mock_client(handler_503, max_retries=3)
+    try:
+        result = client_503.get_json("https://example.test/flaky")
+        assert result == {"ok": True}
+        assert calls_503 == 3
+    finally:
+        client_503.close()

@@ -1,0 +1,75 @@
+"""Idempotent default seed loader for local startup."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from outwall.config import get_settings
+from outwall.models import Company, Territory, User
+
+
+def load_defaults_config(seed_path: Path | None = None) -> dict[str, Any]:
+    """Load and parse the JSON defaults configuration."""
+    path = seed_path or get_settings().seed_file
+    with path.open("r", encoding="utf-8") as fh:
+        data: dict[str, Any] = json.load(fh)
+    return data
+
+
+def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
+    """Seed the default local user, territories, and companies when missing."""
+    data = load_defaults_config(seed_path)
+    user_cfg = data["default_user"]
+    user_id = user_cfg["id"]
+
+    user = session.get(User, user_id)
+    if user is None:
+        user = User(
+            id=user_id,
+            handle=user_cfg["handle"],
+            display_name=user_cfg["display_name"],
+        )
+        session.add(user)
+        session.flush()
+
+    territory_count = session.scalar(
+        select(func.count()).select_from(Territory).where(Territory.user_id == user_id)
+    )
+    if not territory_count:
+        for item in data["territories"]:
+            slug = item["slug"]
+            session.add(
+                Territory(
+                    id=slug if user_id == "local-default" else f"{user_id}:{slug}",
+                    user_id=user_id,
+                    slug=slug,
+                    label=item["label"],
+                    country=item["country"],
+                    currency=item["currency"],
+                    min_base_salary=item["min_base_salary"],
+                    priority=item.get("priority", 100),
+                    patterns_json=item.get("patterns", []),
+                    exclude_patterns_json=item.get("exclude_patterns", []),
+                    ambiguous_city_json=item.get("ambiguous_city", {}),
+                    state_abbrev=item.get("state_abbrev"),
+                )
+            )
+
+    company_count = session.scalar(select(func.count()).select_from(Company))
+    if not company_count:
+        for comp in data["companies"]:
+            session.add(
+                Company(
+                    id=comp["id"],
+                    name=comp["name"],
+                    connector_type=comp["connector_type"],
+                    connector_config_json=comp.get("connector_config_json", {}),
+                    broad_portal=comp.get("broad_portal", False),
+                    enabled=comp.get("enabled", True),
+                )
+            )
+
+    session.commit()

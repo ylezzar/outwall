@@ -1,0 +1,162 @@
+"""Workday CXS public career portal connector."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from outwall.connectors.base import (
+    BaseConnector,
+    ConnectorError,
+    HealthCheckResult,
+    NormalizedJob,
+    dedupe_preserve_order,
+    html_to_text,
+)
+
+
+class WorkdayConnector(BaseConnector):
+    """Connector for Workday CXS JSON career portals."""
+
+    connector_type = "workday"
+
+    def _base_host(self) -> str:
+        tenant = str(self.config.get("tenant", "")).strip()
+        wd_instance = str(self.config.get("wd_instance", "wd5")).strip()
+        if not tenant:
+            raise ConnectorError(f"Workday tenant missing in config for {self.company_id}")
+        return f"https://{tenant}.{wd_instance}.myworkdayjobs.com"
+
+    def _site(self) -> str:
+        site = str(self.config.get("site", "")).strip()
+        if not site:
+            raise ConnectorError(f"Workday site missing in config for {self.company_id}")
+        return site
+
+    def _jobs_url(self) -> str:
+        tenant = str(self.config["tenant"]).strip()
+        return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}/jobs"
+
+    def _detail_url(self, external_path: str) -> str:
+        tenant = str(self.config["tenant"]).strip()
+        path = external_path if external_path.startswith("/") else f"/{external_path}"
+        return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}{path}"
+
+    def _list_page(self, offset: int, limit: int) -> dict[str, Any]:
+        payload = {
+            "appliedFacets": self.config.get("applied_facets", {}),
+            "limit": limit,
+            "offset": offset,
+            "searchText": str(self.config.get("search_text", "")),
+        }
+        data = self.http_client.post_json(self._jobs_url(), json_body=payload)
+        if not isinstance(data, dict):
+            raise ConnectorError("Unexpected Workday list payload type")
+        return data
+
+    def check(self) -> HealthCheckResult:
+        try:
+            data = self._list_page(offset=0, limit=5)
+            postings = data.get("jobPostings") or []
+            total = data.get("total", len(postings))
+            return HealthCheckResult(
+                company_id=self.company_id,
+                ok=True,
+                sample_count=len(postings),
+                note=f"Workday returned {len(postings)} sample rows (total {total})",
+            )
+        except Exception as exc:
+            return HealthCheckResult(
+                company_id=self.company_id,
+                ok=False,
+                error=str(exc),
+            )
+
+    def list_jobs(self) -> list[NormalizedJob]:
+        limit = int(self.config.get("limit", 20))
+        max_pages = int(self.config.get("max_pages", 2))
+        results: list[NormalizedJob] = []
+        seen_ids: set[str] = set()
+        site = self._site()
+        base_host = self._base_host()
+
+        for page_idx in range(max_pages):
+            offset = page_idx * limit
+            data = self._list_page(offset=offset, limit=limit)
+            postings = data.get("jobPostings") or []
+            if not postings:
+                break
+
+            for row in postings:
+                external_path = str(row.get("externalPath") or "").strip()
+                bullets = row.get("bulletFields") or []
+                ext_id = ""
+                if isinstance(bullets, list) and bullets:
+                    ext_id = str(bullets[0]).strip()
+                if not ext_id and external_path:
+                    ext_id = external_path.rstrip("/").split("/")[-1]
+                if not ext_id or ext_id in seen_ids:
+                    continue
+                seen_ids.add(ext_id)
+
+                loc_text = str(row.get("locationsText") or "").strip()
+                locs = [loc_text] if loc_text else []
+                url = (
+                    f"{base_host}/en-US/{site}{external_path}"
+                    if external_path.startswith("/")
+                    else f"{base_host}/en-US/{site}/{external_path}"
+                )
+                posted = row.get("postedOn")
+                results.append(
+                    NormalizedJob(
+                        external_id=ext_id,
+                        title=str(row.get("title") or "").strip(),
+                        location_raw=loc_text,
+                        locations=locs,
+                        url=url,
+                        posted_date=str(posted) if posted else None,
+                        raw_metadata={"external_path": external_path},
+                    )
+                )
+
+            if len(postings) < limit:
+                break
+
+        return results
+
+    def fetch_detail(self, job: NormalizedJob) -> NormalizedJob:
+        external_path = str(job.raw_metadata.get("external_path") or "").strip()
+        if not external_path:
+            raise ConnectorError(f"Workday externalPath missing for {job.external_id}")
+
+        data = self.http_client.get_json(self._detail_url(external_path))
+        if not isinstance(data, dict):
+            raise ConnectorError(f"Unexpected Workday detail payload for {job.external_id}")
+
+        info = data.get("jobPostingInfo")
+        if not isinstance(info, dict):
+            raise ConnectorError(f"Workday jobPostingInfo missing for {job.external_id}")
+
+        resolved_locs: list[str] = []
+        primary_loc = info.get("location")
+        if isinstance(primary_loc, str) and primary_loc.strip():
+            resolved_locs.append(primary_loc.strip())
+        for add_loc in info.get("additionalLocations") or []:
+            if isinstance(add_loc, str) and add_loc.strip():
+                resolved_locs.append(add_loc.strip())
+
+        resolved_locs = dedupe_preserve_order(resolved_locs)
+        if resolved_locs:
+            job.locations = resolved_locs
+            job.location_raw = " | ".join(resolved_locs)
+
+        desc = html_to_text(info.get("jobDescription"))
+        if desc:
+            job.description_text = desc
+
+        if info.get("externalUrl"):
+            job.url = str(info["externalUrl"]).strip()
+        if info.get("postedOn") and not job.posted_date:
+            job.posted_date = str(info["postedOn"])
+
+        job.detail_fetched = True
+        return job
