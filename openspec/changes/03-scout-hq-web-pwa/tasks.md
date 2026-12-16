@@ -2,8 +2,8 @@
 
 ## 1. Backend API Delta & OpenAPI Refresh
 
-- [ ] 1.1 Add optional `salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"] | None` query filtering to `GET /api/v1/jobs` in `backend/src/outwall/api/routes_jobs.py` and add configurable `cors_origins` (`OUTWALL_CORS_ORIGINS`, defaulting to local Vite dev/preview origins) + FastAPI `CORSMiddleware` in `backend/src/outwall/config.py` and `backend/src/outwall/main.py`; verify `ruff check backend` passes cleanly.
-- [ ] 1.2 Add offline `pytest` coverage in `backend/tests/` verifying `GET /api/v1/jobs?salary_status=...` (valid values + `422` on invalid values) and CORS preflight/response headers, regenerate `docs/openapi.json` via `python -m outwall.export_openapi`, and verify `make check` passes.
+- [x] 1.1 Add optional `salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"] | None` query filtering to `GET /api/v1/jobs` in `backend/src/outwall/api/routes_jobs.py` and add configurable `cors_origins` (`OUTWALL_CORS_ORIGINS`, defaulting to local Vite dev/preview origins) + FastAPI `CORSMiddleware` in `backend/src/outwall/config.py` and `backend/src/outwall/main.py`; verify `ruff check backend` passes cleanly.
+- [x] 1.2 Add offline `pytest` coverage in `backend/tests/` verifying `GET /api/v1/jobs?salary_status=...` (valid values + `422` on invalid values) and CORS preflight/response headers, regenerate `docs/openapi.json` via `python -m outwall.export_openapi`, and verify `make check` passes.
 
 ## 2. Web Workspace Scaffold, OpenAPI Typegen & Typed API Client
 

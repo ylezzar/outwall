@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from outwall import models  # noqa: F401
 from outwall.api.routes_companies import router as companies_router
@@ -27,6 +28,7 @@ def create_app(
     http_client: PoliteHttpClient | None = None,
     llm_http_client: httpx.Client | None = None,
     sleep_fn: Callable[[float], None] | None = None,
+    cors_origins: list[str] | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI application instance."""
     settings = get_settings()
@@ -66,6 +68,17 @@ def create_app(
             "and expedition telemetry API."
         ),
         lifespan=lifespan,
+    )
+
+    allowed_origins = (
+        cors_origins if cors_origins is not None else settings.cors_origins_list
+    )
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
     )
 
     application.include_router(health_router)

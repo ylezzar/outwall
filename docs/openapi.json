@@ -784,6 +784,28 @@
             }
           },
           {
+            "name": "salary_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "meets_floor",
+                    "straddles_floor",
+                    "unlisted",
+                    "below_floor"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Salary Status"
+            }
+          },
+          {
             "name": "company_id",
             "in": "query",
             "required": false,
