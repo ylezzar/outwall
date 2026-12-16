@@ -1,0 +1,41 @@
+"""Shared pytest fixtures and offline network guard."""
+
+from collections.abc import Generator
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy.orm import Session
+
+from outwall.database import Base, create_db_engine, create_session_factory
+
+
+@pytest.fixture(autouse=True)
+def block_live_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent any real outbound HTTP requests during tests (MockTransport still works)."""
+
+    def _blocked_sync(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        raise RuntimeError(f"Live network access blocked in tests: {request.method} {request.url}")
+
+    async def _blocked_async(
+        self: httpx.AsyncHTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
+        raise RuntimeError(f"Live network access blocked in tests: {request.method} {request.url}")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", _blocked_sync)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _blocked_async)
+
+
+@pytest.fixture()
+def db_session(tmp_path: Path) -> Generator[Session, None, None]:
+    """Provide an isolated SQLite database session per test."""
+    db_path = tmp_path / "test_outwall.db"
+    engine = create_db_engine(f"sqlite+pysqlite:///{db_path}")
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    session = session_factory()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()

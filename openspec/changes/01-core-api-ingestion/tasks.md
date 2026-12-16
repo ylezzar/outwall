@@ -2,9 +2,9 @@
 
 ## 1. Backend Skeleton & Database Schema
 
-- [ ] 1.1 Initialize `backend/` Python 3.12+ project (`pyproject.toml`, `ruff`, `pytest`, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, httpx).
-- [ ] 1.2 Implement SQLAlchemy models and initial Alembic migration for shared tables (`companies`, `jobs`, `expeditions`) and user-scoped tables (`users`, `territories`, `user_job_states`).
-- [ ] 1.3 Add default seed loader (`seed/defaults.json`) populating `local-default` user, the 6 parity-calibrated territories, filter keywords, and curated company list (no personal PII).
+- [x] 1.1 Initialize `backend/` Python 3.12+ project (`pyproject.toml`, `ruff`, `pytest`, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, httpx).
+- [x] 1.2 Implement SQLAlchemy models and initial Alembic migration for shared tables (`companies`, `jobs`, `expeditions`) and user-scoped tables (`users`, `territories`, `user_job_states`).
+- [x] 1.3 Add default seed loader (`seed/defaults.json`) populating `local-default` user, the 6 parity-calibrated territories, filter keywords, and curated company list (no personal PII).
 
 ## 2. ATS Connectors & Offline Fixtures
 

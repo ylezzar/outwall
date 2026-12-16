@@ -1,0 +1,149 @@
+"""Tests for SQLAlchemy models, Alembic migrations, and default seeding."""
+
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import inspect, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from alembic import command
+from outwall.database import create_db_engine, create_session_factory
+from outwall.models import Company, Job, Territory, User, UserJobState
+from outwall.seed import seed_defaults
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
+    db_path = tmp_path / "alembic_cycle.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    assert {
+        "companies",
+        "jobs",
+        "expeditions",
+        "users",
+        "territories",
+        "user_job_states",
+    }.issubset(tables)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "base")
+    engine = create_db_engine(db_url)
+    tables_after_downgrade = set(inspect(engine).get_table_names())
+    assert "companies" not in tables_after_downgrade
+    assert "jobs" not in tables_after_downgrade
+    assert "user_job_states" not in tables_after_downgrade
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    session_factory = create_session_factory(engine)
+    with session_factory() as session:
+        seed_defaults(session)
+        assert session.get(User, "local-default") is not None
+    engine.dispose()
+
+
+def test_seed_defaults_is_idempotent(db_session: Session) -> None:
+    seed_defaults(db_session)
+    seed_defaults(db_session)
+
+    users = db_session.scalars(select(User)).all()
+    assert len(users) == 1
+    assert users[0].id == "local-default"
+
+    territories = db_session.scalars(
+        select(Territory).where(Territory.user_id == "local-default")
+    ).all()
+    assert len(territories) == 6
+    assert {t.slug for t in territories} == {
+        "bay_area",
+        "washington_us",
+        "san_diego",
+        "new_york",
+        "vancouver_bc",
+        "toronto_on",
+    }
+
+    companies = db_session.scalars(select(Company)).all()
+    assert len(companies) == 8
+    assert {c.connector_type for c in companies} == {
+        "apple",
+        "amazon",
+        "workday",
+        "greenhouse",
+        "smartrecruiters",
+        "lever",
+        "ashby",
+    }
+
+
+def test_unique_constraints_enforced(db_session: Session) -> None:
+    seed_defaults(db_session)
+
+    job1 = Job(
+        company_id="apple",
+        external_id="200555001",
+        title="Kernel Engineer",
+        location_raw="Cupertino, CA",
+        locations_json=["Cupertino, CA"],
+        url="https://jobs.apple.com/en-us/details/200555001",
+    )
+    db_session.add(job1)
+    db_session.commit()
+
+    dup_job = Job(
+        company_id="apple",
+        external_id="200555001",
+        title="Duplicate",
+        location_raw="Cupertino, CA",
+        locations_json=["Cupertino, CA"],
+        url="https://jobs.apple.com/en-us/details/200555001",
+    )
+    db_session.add(dup_job)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    dup_territory = Territory(
+        id="dup-id",
+        user_id="local-default",
+        slug="bay_area",
+        label="Duplicate Bay Area",
+        country="US",
+        currency="USD",
+        min_base_salary=185000,
+        priority=99,
+    )
+    db_session.add(dup_territory)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+    state1 = UserJobState(
+        user_id="local-default",
+        job_id=job1.id,
+        triage_status="pending_flare",
+    )
+    db_session.add(state1)
+    db_session.commit()
+
+    dup_state = UserJobState(
+        user_id="local-default",
+        job_id=job1.id,
+        triage_status="saved",
+    )
+    db_session.add(dup_state)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()

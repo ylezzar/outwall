@@ -1,0 +1,376 @@
+{
+  "default_user": {
+    "id": "local-default",
+    "handle": "local-default",
+    "display_name": "Local Scout"
+  },
+  "currency_parity": {
+    "usd_to_cad": 1.38
+  },
+  "territories": [
+    {
+      "slug": "bay_area",
+      "label": "SF Bay Area, CA",
+      "country": "US",
+      "currency": "USD",
+      "min_base_salary": 185000,
+      "priority": 1,
+      "state_abbrev": "CA",
+      "patterns": [
+        "san francisco",
+        "bay area",
+        "sunnyvale",
+        "santa clara",
+        "cupertino",
+        "mountain view",
+        "palo alto",
+        "menlo park",
+        "san jose",
+        "milpitas",
+        "fremont",
+        "redwood city",
+        "san mateo",
+        "south san francisco",
+        "berkeley",
+        "oakland",
+        "emeryville",
+        "foster city",
+        "los gatos",
+        "campbell",
+        "pleasanton"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
+    },
+    {
+      "slug": "washington_us",
+      "label": "Washington State (Seattle / Vancouver WA)",
+      "country": "US",
+      "currency": "USD",
+      "min_base_salary": 165000,
+      "priority": 2,
+      "state_abbrev": "WA",
+      "patterns": [
+        "seattle",
+        "bellevue",
+        "redmond",
+        "kirkland",
+        "tacoma",
+        "bothell",
+        "renton",
+        "tukwila",
+        "everett",
+        "issaquah",
+        "sammamish",
+        "vancouver",
+        "washington state"
+      ],
+      "exclude_patterns": [
+        "washington, dc",
+        "washington, d.c.",
+        "washington dc",
+        "washington d.c.",
+        "district of columbia"
+      ],
+      "ambiguous_city": {
+        "city": "vancouver",
+        "require_any": ["wa", "washington", "usa", "united states"],
+        "exclude_any": ["bc", "british columbia", "canada", "can"]
+      }
+    },
+    {
+      "slug": "san_diego",
+      "label": "San Diego, CA",
+      "country": "US",
+      "currency": "USD",
+      "min_base_salary": 165000,
+      "priority": 3,
+      "state_abbrev": "CA",
+      "patterns": [
+        "san diego",
+        "la jolla",
+        "carlsbad",
+        "sorrento valley",
+        "del mar",
+        "encinitas"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
+    },
+    {
+      "slug": "new_york",
+      "label": "New York Metro, NY/NJ",
+      "country": "US",
+      "currency": "USD",
+      "min_base_salary": 180000,
+      "priority": 4,
+      "state_abbrev": "NY",
+      "patterns": [
+        "new york",
+        "nyc",
+        "manhattan",
+        "brooklyn",
+        "jersey city",
+        "hoboken",
+        "long island city",
+        "queens"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
+    },
+    {
+      "slug": "vancouver_bc",
+      "label": "Vancouver, BC, Canada",
+      "country": "CA",
+      "currency": "CAD",
+      "min_base_salary": 155000,
+      "priority": 5,
+      "state_abbrev": "BC",
+      "patterns": [
+        "vancouver",
+        "burnaby",
+        "richmond, bc",
+        "surrey, bc",
+        "north vancouver",
+        "new westminster",
+        "coquitlam",
+        "british columbia"
+      ],
+      "exclude_patterns": [
+        "vancouver, wa",
+        "vancouver, washington"
+      ],
+      "ambiguous_city": {
+        "city": "vancouver",
+        "require_any": ["bc", "british columbia", "canada", "can"],
+        "exclude_any": ["wa", "washington", "usa", "united states"]
+      }
+    },
+    {
+      "slug": "toronto_on",
+      "label": "Toronto / Waterloo / Ottawa, ON",
+      "country": "CA",
+      "currency": "CAD",
+      "min_base_salary": 155000,
+      "priority": 6,
+      "state_abbrev": "ON",
+      "patterns": [
+        "toronto",
+        "waterloo",
+        "kitchener",
+        "markham",
+        "mississauga",
+        "ottawa",
+        "kanata",
+        "ontario"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
+    }
+  ],
+  "filter_config": {
+    "excluded_title_keywords": [
+      "intern",
+      "internship",
+      "co-op",
+      "coop",
+      "new grad",
+      "university grad",
+      "student",
+      "manager",
+      "director",
+      "vp",
+      "vice president",
+      "recruiter",
+      "recruiting",
+      "sales",
+      "account executive",
+      "marketing",
+      "legal",
+      "counsel",
+      "paralegal",
+      "finance",
+      "accountant",
+      "human resources",
+      "hr",
+      "facilities",
+      "technician",
+      "support specialist",
+      "customer success",
+      "help desk",
+      "front end",
+      "frontend",
+      "ios engineer",
+      "android engineer",
+      "mobile engineer",
+      "product designer",
+      "ux designer"
+    ],
+    "excluded_team_keywords": [
+      "retail",
+      "apple store",
+      "recruiting",
+      "human resources",
+      "legal",
+      "sales"
+    ],
+    "positive_keywords": {
+      "c++": 3,
+      "dpdk": 3,
+      "ebpf": 3,
+      "5g": 3,
+      "kernel": 3,
+      "linux kernel": 3,
+      "networking": 3,
+      "packet processing": 3,
+      "rdma": 3,
+      "xdp": 3,
+      "rust": 3,
+      "embedded": 3,
+      "firmware": 3,
+      "rtos": 3,
+      "wireless": 3,
+      "lte": 3,
+      "ran": 3,
+      "cellular": 3,
+      "modem": 3,
+      "tcp/ip": 3,
+      "bgp": 3,
+      "sdn": 3,
+      "fpga": 3,
+      "asic": 3,
+      "nvme": 3,
+      "distributed systems": 3,
+      "systems": 2,
+      "low-level": 2,
+      "low level": 2,
+      "performance": 2,
+      "protocol": 2,
+      "network": 2,
+      "c/c++": 2,
+      "c": 2,
+      "linux": 2,
+      "driver": 2,
+      "device driver": 2,
+      "telemetry": 2,
+      "observability": 2,
+      "grpc": 2,
+      "kubernetes": 2,
+      "golang": 2,
+      "go": 2,
+      "infrastructure": 2,
+      "cloud networking": 2,
+      "vpc": 2,
+      "load balancer": 2,
+      "security": 2,
+      "cryptography": 2,
+      "compiler": 2,
+      "gpu": 2,
+      "cuda": 2,
+      "inference": 2,
+      "ai infrastructure": 2,
+      "python": 1,
+      "backend": 1,
+      "platform": 1,
+      "reliability": 1,
+      "sre": 1,
+      "automation": 1,
+      "ci/cd": 1,
+      "testing": 1,
+      "silicon": 1,
+      "hardware": 1
+    },
+    "broad_portal_min_pre_score": 3
+  },
+  "companies": [
+    {
+      "id": "apple",
+      "name": "Apple",
+      "connector_type": "apple",
+      "connector_config_json": {
+        "locale": "en-us",
+        "queries": ["systems", "networking"],
+        "max_pages": 2
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "amazon",
+      "name": "Amazon",
+      "connector_type": "amazon",
+      "connector_config_json": {
+        "query": "systems software engineer",
+        "max_pages": 2,
+        "result_limit": 100
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "nvidia",
+      "name": "NVIDIA",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "nvidia",
+        "wd_instance": "wd5",
+        "site": "NVIDIAExternalCareerSite",
+        "search_text": "networking systems",
+        "limit": 20,
+        "max_pages": 2
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "cloudflare"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "stripe",
+      "name": "Stripe",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "stripe"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "arista",
+      "name": "Arista Networks",
+      "connector_type": "smartrecruiters",
+      "connector_config_json": {
+        "company_identifier": "AristaNetworks"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "palantir",
+      "name": "Palantir Technologies",
+      "connector_type": "lever",
+      "connector_config_json": {
+        "site": "palantir"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "connector_type": "ashby",
+      "connector_config_json": {
+        "job_board_name": "anthropic"
+      },
+      "broad_portal": false,
+      "enabled": true
+    }
+  ]
+}
