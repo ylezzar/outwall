@@ -14,11 +14,11 @@
 
 ## 3. Pluggable Flare Scorer & Deterministic Hard-Rule Engine
 
-- [ ] 3.1 Define strict `FlareScoreOutput` Pydantic v2 schema, `BaseFlareScorer` ABC, typed transient/config/validation exceptions, prompt builder, and `SCORER_REGISTRY` in `backend/src/outwall/scoring/`.
-- [ ] 3.2 Implement all 5 pluggable scorer adapters (`gemini`, `openai`, `anthropic`, `ollama`, `manual_batch`) using `httpx` structured-output payloads and `.env`-only credentials.
-- [ ] 3.3 Implement deterministic hard-rule enforcer (`backend/src/outwall/scoring/hard_rules.py`) forcing `flare = "red"`, `landing_odds = "Skip"`, and `score <= 35` for US Citizenship/Clearance/ITAR dealbreakers, user-defined non-experience guardrails (title + mandatory vs. preferred section awareness), and `salary_status == "below_floor"` (preserving `unlisted` and `straddles_floor`).
-- [ ] 3.4 Implement chunked scoring orchestration (`backend/src/outwall/services/scoring.py`) with exponential retry/backoff, per-chunk commits, fault isolation, and unified batch score persistence (`pending_flare` -> `scored` while preserving `saved`/`applied`/`dismissed`).
-- [ ] 3.5 Write offline unit tests (`backend/tests/test_hard_rules.py`, `backend/tests/test_scoring_engine.py`) mocking all 5 providers via `httpx.MockTransport` and verifying structured validation, retry/backoff on transient `429`/`5xx`, chunk fault isolation, and all hard-rule edge cases; verify `pytest tests/test_hard_rules.py tests/test_scoring_engine.py` passes 100% offline.
+- [x] 3.1 Define strict `FlareScoreOutput` Pydantic v2 schema, `BaseFlareScorer` ABC, typed transient/config/validation exceptions, prompt builder, and `SCORER_REGISTRY` in `backend/src/outwall/scoring/`.
+- [x] 3.2 Implement all 5 pluggable scorer adapters (`gemini`, `openai`, `anthropic`, `ollama`, `manual_batch`) using `httpx` structured-output payloads and `.env`-only credentials.
+- [x] 3.3 Implement deterministic hard-rule enforcer (`backend/src/outwall/scoring/hard_rules.py`) forcing `flare = "red"`, `landing_odds = "Skip"`, and `score <= 35` for US Citizenship/Clearance/ITAR dealbreakers, user-defined non-experience guardrails (title + mandatory vs. preferred section awareness), and `salary_status == "below_floor"` (preserving `unlisted` and `straddles_floor`).
+- [x] 3.4 Implement chunked scoring orchestration (`backend/src/outwall/services/scoring.py`) with exponential retry/backoff, per-chunk commits, fault isolation, and unified batch score persistence (`pending_flare` -> `scored` while preserving `saved`/`applied`/`dismissed`).
+- [x] 3.5 Write offline unit tests (`backend/tests/test_hard_rules.py`, `backend/tests/test_scoring_engine.py`) mocking all 5 providers via `httpx.MockTransport` and verifying structured validation, retry/backoff on transient `429`/`5xx`, chunk fault isolation, and all hard-rule edge cases; verify `pytest tests/test_hard_rules.py tests/test_scoring_engine.py` passes 100% offline.
 
 ## 4. REST API Endpoints, OpenAPI Export & Integration Tests
 

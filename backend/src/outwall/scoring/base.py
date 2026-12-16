@@ -1,0 +1,78 @@
+"""Base scorer contract, exceptions, and shared dataclasses."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+
+from outwall.schemas import (
+    ExperienceHighlight,
+    FlareScoreOutput,
+    NonExperienceGuardrail,
+    RoleArchetype,
+    WorkAuthorization,
+)
+
+
+class ScorerError(Exception):
+    """Base error raised by Flare scoring providers."""
+
+
+class ScorerConfigError(ScorerError):
+    """Non-retryable configuration or authentication error (e.g., missing API key)."""
+
+
+class ScorerTransientError(ScorerError):
+    """Retryable upstream error (HTTP 429, 5xx, timeout, transport error)."""
+
+
+class ScorerValidationError(ScorerError):
+    """Retryable provider response format or Pydantic schema validation failure."""
+
+
+@dataclass(slots=True)
+class ScoringJobInput:
+    """Normalized job context passed into scorers and hard-rule enforcement."""
+
+    job_id: str
+    company_id: str
+    title: str
+    location_raw: str
+    matched_territory: str | None = None
+    min_base_floor: int | None = None
+    floor_currency: str | None = None
+    salary_min: int | None = None
+    salary_max: int | None = None
+    salary_currency: str | None = None
+    salary_status: str = "unlisted"
+    pre_score: int = 0
+    matched_keywords: list[str] = field(default_factory=list)
+    description_text: str | None = None
+
+
+@dataclass(slots=True)
+class ScoringDossierInput:
+    """Sanitized candidate Dossier context used for prompt assembly and hard rules."""
+
+    headline: str | None = None
+    summary: str | None = None
+    work_authorization: WorkAuthorization = field(default_factory=WorkAuthorization)
+    role_archetypes: list[RoleArchetype] = field(default_factory=list)
+    verified_skills: list[str] = field(default_factory=list)
+    experience_highlights: list[ExperienceHighlight] = field(default_factory=list)
+    non_experience_guardrails: list[NonExperienceGuardrail] = field(default_factory=list)
+
+
+class BaseFlareScorer(ABC):
+    """Abstract base class implemented by all pluggable Flare scoring backends."""
+
+    provider_name: str
+    model_name: str
+
+    @abstractmethod
+    def score_chunk(
+        self,
+        jobs: list[ScoringJobInput],
+        dossier: ScoringDossierInput,
+    ) -> dict[str, FlareScoreOutput]:
+        """Evaluate a chunk of jobs against the candidate Dossier."""
