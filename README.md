@@ -23,7 +23,7 @@
 2. **`02-flare-scoring-engine`** *(Complete)*: Pluggable LLM scorer (Gemini / OpenAI / Anthropic / local / manual batch) enforcing Dossier guardrails and Green/Amber/Red flare verdicts.
 3. **`03-scout-hq-web-pwa`** *(Complete)*: Keyboard-driven PWA triage dashboard (`j`/`k` navigation, flare filters, JD + gap inspector, application tracker).
 4. **`04-resume-tailoring-studio`** *(Complete)*: Dossier-grounded resume tailoring studio for target roles (0–5 gap check, truthful bullet & keyword tailoring honoring `non_experience_guardrails`, 1-page Typst PDF compilation, and interview talking points).
-5. **`05-scheduled-expeditions`** *(In Progress)*: DB-backed async scoring queue (RPM pacing, `Retry-After` cooldowns, fallback chain), recurring cron/IANA expeditions, deduplicated digest alerts, Settings panel, and single-origin Docker deployment.
+5. **`05-scheduled-expeditions`** *(Complete)*: DB-backed async scoring queue (RPM pacing, `Retry-After` cooldowns, fallback chain), recurring cron/IANA expeditions, deduplicated digest alerts, Settings panel, and single-origin Docker deployment.
 6. **`06-apple-native-swiftui`** *(Planned)*: Shared macOS + iOS SwiftUI app.
 
 ## Self-Hosted Quick Start (Docker / macOS)
@@ -108,13 +108,13 @@ make smoke-live
 
 ```bash
 # Inspect status & validate specs
-openspec status --change 04-resume-tailoring-studio
+openspec status --change <change-name>
 openspec validate --all
 
 # In Antigravity / your coding agent:
 # 1. Review & refine proposal/specs/design/tasks
-# 2. /openspec-apply-change 04-resume-tailoring-studio
-# 3. /openspec-archive 04-resume-tailoring-studio
+# 2. /openspec-apply-change <change-name>
+# 3. /openspec-archive-change <change-name>
 ```
 
 *(Never commit personal resumes, PII, `.env` secrets, or local `.db` files to this repository.)*
