@@ -22,9 +22,60 @@
 1. **`01-core-api-ingestion`** *(Complete)*: FastAPI core, multi-tenant-ready DB schema, 7 public ATS connectors, deterministic territory/title/keyword/salary-floor engine, and REST endpoints.
 2. **`02-flare-scoring-engine`** *(Complete)*: Pluggable LLM scorer (Gemini / OpenAI / Anthropic / local / manual batch) enforcing Dossier guardrails and Green/Amber/Red flare verdicts.
 3. **`03-scout-hq-web-pwa`** *(Complete)*: Keyboard-driven PWA triage dashboard (`j`/`k` navigation, flare filters, JD + gap inspector, application tracker).
-4. **`04-resume-tailoring-studio`** *(Planned)*: Dossier-grounded resume tailoring studio for target roles (truthful bullet & keyword tailoring honoring `non_experience_guardrails`, diff/review workflow in Scout HQ Web PWA, and LaTeX/PDF export).
-5. **`05-scheduled-expeditions`** *(Planned)*: Recurring background sync, diffing, and daily digest notifications.
+4. **`04-resume-tailoring-studio`** *(Complete)*: Dossier-grounded resume tailoring studio for target roles (0–5 gap check, truthful bullet & keyword tailoring honoring `non_experience_guardrails`, 1-page Typst PDF compilation, and interview talking points).
+5. **`05-scheduled-expeditions`** *(In Progress)*: DB-backed async scoring queue (RPM pacing, `Retry-After` cooldowns, fallback chain), recurring cron/IANA expeditions, deduplicated digest alerts, Settings panel, and single-origin Docker deployment.
 6. **`06-apple-native-swiftui`** *(Planned)*: Shared macOS + iOS SwiftUI app.
+
+## Self-Hosted Quick Start (Docker / macOS)
+
+Outwall serves both the FastAPI backend and the built Scout HQ Web PWA from a single origin on port `8000`, with an in-process background scoring worker and recurring expedition scheduler.
+
+### 1. Configure `.env`
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` to set at least one LLM provider key (for example `GEMINI_API_KEY`) and, optionally, digest notification settings (`OUTWALL_NOTIFY_NTFY_URL`, `OUTWALL_NOTIFY_WEBHOOK_URL`, or `OUTWALL_NOTIFY_SMTP_*`).
+
+### 2. macOS Container Runtime Setup (Homebrew + Colima)
+
+Homebrew's `docker` formula installs the CLI without a Linux daemon, and `docker-compose` is installed as a standalone binary. Install and start Colima (or use Docker Desktop / OrbStack):
+
+```bash
+brew install docker docker-compose colima
+colima start
+```
+
+*(Optional)* To also enable the `docker compose` (space-separated) CLI plugin subcommand:
+
+```bash
+mkdir -p ~/.docker/cli-plugins
+ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" ~/.docker/cli-plugins/docker-compose
+```
+
+### 3. Build & Run
+
+**SQLite (default — persists to `./data/outwall.db`):**
+
+```bash
+docker-compose up --build -d
+```
+
+**PostgreSQL (optional `postgres` profile):**
+
+```bash
+DATABASE_URL="postgresql+psycopg://outwall:outwall@postgres:5432/outwall" \
+  docker-compose --profile postgres up --build -d
+```
+
+Open **http://localhost:8000** (API docs at `http://localhost:8000/docs`, health check at `http://localhost:8000/health`).
+
+```bash
+# Inspect logs or stop the stack
+docker-compose logs -f outwall
+docker-compose down
+```
 
 ## Development & Testing
 
