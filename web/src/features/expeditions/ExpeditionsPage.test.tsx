@@ -6,6 +6,9 @@ import {
   mockCompanyCheckResponse,
   mockExpeditionScoreResponse,
   mockExpeditions,
+  mockScoringQueueCoolingDown,
+  mockScoringQueueIdle,
+  mockScoringQueueRunning,
 } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { ExpeditionsPage } from "./ExpeditionsPage";
@@ -44,6 +47,9 @@ describe("ExpeditionsPage", () => {
         }
         if (url.pathname === "/api/v1/jobs" && method === "GET") {
           return jsonResp({ total: pendingCount, limit: 1, offset: 0, items: [] });
+        }
+        if (url.pathname === "/api/v1/scoring/queue" && method === "GET") {
+          return jsonResp(mockScoringQueueIdle);
         }
         if (url.pathname === "/api/v1/expeditions" && method === "POST") {
           const created = {
@@ -142,6 +148,9 @@ describe("ExpeditionsPage", () => {
         if (url.pathname === "/api/v1/jobs") {
           return jsonResp({ total: 4, limit: 1, offset: 0, items: [] });
         }
+        if (url.pathname === "/api/v1/scoring/queue") {
+          return jsonResp(mockScoringQueueIdle);
+        }
         if (url.pathname.endsWith("/score") && method === "POST") {
           return jsonResp({
             ...mockExpeditionScoreResponse,
@@ -174,5 +183,67 @@ describe("ExpeditionsPage", () => {
       ),
     ).toBe(true);
     expect(screen.getByText(/4\/4 failed/i)).toBeInTheDocument();
+  });
+
+  it("enqueues Score All Pending, pauses/resumes live queue, and displays cooldown status", async () => {
+    const user = userEvent.setup();
+    let queueState = structuredClone(mockScoringQueueIdle);
+    const calls: Array<{ method: string; url: string }> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.toString(),
+          "http://localhost",
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+        calls.push({ method, url: url.pathname });
+
+        if (url.pathname === "/api/v1/companies") return jsonResp(mockCompanies);
+        if (url.pathname === "/api/v1/expeditions") return jsonResp(mockExpeditions);
+        if (url.pathname === "/api/v1/jobs") {
+          return jsonResp({ total: 27, limit: 1, offset: 0, items: [] });
+        }
+        if (url.pathname === "/api/v1/scoring/queue" && method === "GET") {
+          return jsonResp(queueState);
+        }
+        if (url.pathname === "/api/v1/scoring/score-all" && method === "POST") {
+          queueState = structuredClone(mockScoringQueueRunning);
+          return jsonResp(
+            {
+              status: "accepted",
+              enqueued_count: 27,
+              total_pending_backlog: 27,
+              queue: queueState,
+            },
+            202,
+          );
+        }
+        if (url.pathname === "/api/v1/scoring/queue/pause" && method === "POST") {
+          queueState = { ...structuredClone(mockScoringQueueCoolingDown), paused: true, status: "paused" };
+          return jsonResp(queueState);
+        }
+        if (url.pathname === "/api/v1/scoring/queue/resume" && method === "POST") {
+          queueState = structuredClone(mockScoringQueueRunning);
+          return jsonResp(queueState);
+        }
+        return jsonResp({ detail: "Not found" }, 404);
+      }),
+    );
+
+    renderWithProviders(<ExpeditionsPage />);
+    expect(await screen.findByText("27")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Score All Pending/i }));
+    expect(await screen.findByText(/Queued 27 newly added/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Background Scoring Active/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Pause Queue/i }));
+    expect(await screen.findByText(/Scoring Queue Paused/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Resume Queue/i }));
+    expect(await screen.findByText(/Background Scoring Active/i)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/scoring/score-all")).toBe(true);
   });
 });

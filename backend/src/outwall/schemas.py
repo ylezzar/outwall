@@ -17,6 +17,8 @@ class HealthResponse(BaseModel):
     status: str
     database: str
     default_user_id: str
+    worker_status: str = "idle"
+    scheduler_status: str = "idle"
 
 
 class CompanyCreate(BaseModel):
@@ -142,6 +144,7 @@ class ExpeditionCreateRequest(BaseModel):
 
     company_ids: list[str] | None = None
     max_batch: int = Field(default=50, ge=1, le=500)
+    auto_score: bool = True
 
 
 class ExpeditionStats(BaseModel):
@@ -153,6 +156,7 @@ class ExpeditionStats(BaseModel):
     passed_pre_filter: int = 0
     salary_rejected: int = 0
     ready_for_flare: int = 0
+    queued_for_scoring: int = 0
     errors: dict[str, str] = Field(default_factory=dict)
 
 
@@ -164,6 +168,7 @@ class ExpeditionResponse(BaseModel):
     started_at: datetime
     finished_at: datetime | None = None
     status: str
+    trigger_source: str = "manual"
     company_ids: list[str]
     stats: ExpeditionStats
     raw_fetched: int
@@ -172,6 +177,7 @@ class ExpeditionResponse(BaseModel):
     passed_pre_filter: int
     salary_rejected: int
     ready_for_flare: int
+    queued_for_scoring: int = 0
     errors: dict[str, str]
     scoring: dict[str, Any] | None = None
 
@@ -686,3 +692,125 @@ class TailorSessionResponse(BaseModel):
     error_message: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Slice 5: Background Scoring Queue, Schedule & Digest Notifications
+# ---------------------------------------------------------------------------
+
+
+class FallbackTargetStatus(BaseModel):
+    """Non-secret status for a configured provider/model fallback target."""
+
+    provider: str
+    model: str
+    configured: bool
+    reason: str | None = None
+
+
+class ScoringQueueStatusResponse(BaseModel):
+    """Live background scoring queue and worker telemetry."""
+
+    user_id: str
+    status: str
+    paused: bool
+    queued_count: int
+    in_flight_count: int
+    completed_count: int
+    failed_count: int
+    pending_flare_backlog: int
+    completed_in_run: int
+    failed_in_run: int
+    active_provider: str | None = None
+    active_model: str | None = None
+    fallback_index: int = 0
+    fallback_chain: list[FallbackTargetStatus] = Field(default_factory=list)
+    scoring_rpm: int
+    cooldown_until: datetime | None = None
+    consecutive_failures: int = 0
+    last_error: str | None = None
+    last_activity_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class ScoreAllResponse(BaseModel):
+    """202 Accepted response for non-blocking pending backlog scoring."""
+
+    status: str = "accepted"
+    enqueued_count: int
+    total_pending_backlog: int
+    queue: ScoringQueueStatusResponse
+
+
+class ScoringQueueResumeRequest(BaseModel):
+    """Optional parameters when resuming the background scoring worker."""
+
+    reset_cooldown: bool = False
+
+
+class ScoringQueueRetryResponse(BaseModel):
+    """Result of re-queuing failed scoring items."""
+
+    retried_count: int
+    queue: ScoringQueueStatusResponse
+
+
+class NotificationChannelsStatus(BaseModel):
+    """Non-secret configuration status of .env notification adapters."""
+
+    webhook_configured: bool = False
+    ntfy_configured: bool = False
+    email_configured: bool = False
+
+
+class ScheduleUpdateRequest(BaseModel):
+    """Request payload to update the user's recurring expedition schedule."""
+
+    enabled: bool
+    cron_expression: str = Field(..., min_length=9, max_length=64)
+    timezone: str = Field(..., min_length=1, max_length=64)
+    company_ids: list[str] | None = None
+    max_batch: int = Field(default=50, ge=1, le=500)
+    auto_score: bool = True
+    notify_enabled: bool = True
+    notify_min_flare: Literal["green", "amber"] = "green"
+
+
+class ScheduleResponse(BaseModel):
+    """Persisted recurring expedition schedule and channel status."""
+
+    id: str
+    user_id: str
+    enabled: bool
+    cron_expression: str
+    timezone: str
+    company_ids: list[str] | None = None
+    max_batch: int
+    auto_score: bool
+    notify_enabled: bool
+    notify_min_flare: Literal["green", "amber"]
+    next_run_at: datetime | None = None
+    last_run_at: datetime | None = None
+    last_expedition_id: str | None = None
+    last_status: str | None = None
+    last_error: str | None = None
+    running_lock_active: bool = False
+    notification_channels: NotificationChannelsStatus
+    updated_at: datetime
+
+
+class NotificationChannelResult(BaseModel):
+    """Per-channel delivery attempt result."""
+
+    channel: Literal["webhook", "ntfy", "email"]
+    ok: bool
+    detail: str = ""
+    error: str | None = None
+
+
+class TestNotificationResponse(BaseModel):
+    """Summary of synthetic test notification delivery across configured channels."""
+
+    configured_count: int
+    sent_count: int
+    results: list[NotificationChannelResult] = Field(default_factory=list)

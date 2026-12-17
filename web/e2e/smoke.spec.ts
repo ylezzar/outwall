@@ -8,9 +8,13 @@ import {
   mockHealth,
   mockJobDetails,
   mockMinimalPdfText,
+  mockSchedule,
+  mockScoringQueueIdle,
+  mockScoringQueueRunning,
   mockTailorSessionAwaiting,
   mockTailorSessionCompleted,
   mockTerritories,
+  mockTestNotificationResponse,
   sampleValidYaml,
   toJobSummary,
 } from "../src/test/fixtures";
@@ -21,6 +25,8 @@ async function installMockApi(page: Page) {
   const expeditions = structuredClone(mockExpeditions);
   let territories = structuredClone(mockTerritories);
   let dossier = structuredClone(mockDossier);
+  let scoringQueue = structuredClone(mockScoringQueueIdle);
+  let schedule = structuredClone(mockSchedule);
   const tailorSessionsByJob: Record<string, Array<typeof mockTailorSessionCompleted>> = {};
 
   await page.route("**/*", async (route) => {
@@ -107,7 +113,19 @@ async function installMockApi(page: Page) {
         passed_pre_filter: 10,
         salary_rejected: 2,
         ready_for_flare: 8,
+        queued_for_scoring: 8,
         scoring: null,
+      };
+      details["job-pending-200"] = {
+        ...structuredClone(mockJobDetails["job-green-1"]),
+        id: "job-pending-200",
+        external_id: "APPL-999",
+        title: "Pending Kernel Role",
+        triage_status: "pending_flare",
+        flare: null,
+        ai_score: null,
+        landing_odds: null,
+        scored_at: null,
       };
       expeditions.unshift(created);
       await route.fulfill({ status: 201, json: created });
@@ -266,6 +284,58 @@ async function installMockApi(page: Page) {
       return;
     }
 
+    if (pathname === "/api/v1/scoring/queue" && method === "GET") {
+      await route.fulfill({ json: scoringQueue });
+      return;
+    }
+
+    if (pathname === "/api/v1/scoring/score-all" && method === "POST") {
+      scoringQueue = structuredClone(mockScoringQueueRunning);
+      await route.fulfill({
+        status: 202,
+        json: {
+          status: "accepted",
+          enqueued_count: 12,
+          total_pending_backlog: 12,
+          queue: scoringQueue,
+        },
+      });
+      return;
+    }
+
+    if (pathname === "/api/v1/scoring/queue/pause" && method === "POST") {
+      scoringQueue = { ...scoringQueue, paused: true, status: "paused" };
+      await route.fulfill({ json: scoringQueue });
+      return;
+    }
+
+    if (pathname === "/api/v1/scoring/queue/resume" && method === "POST") {
+      scoringQueue = structuredClone(mockScoringQueueRunning);
+      await route.fulfill({ json: scoringQueue });
+      return;
+    }
+
+    if (pathname === "/api/v1/schedule" && method === "GET") {
+      await route.fulfill({ json: schedule });
+      return;
+    }
+
+    if (pathname === "/api/v1/schedule" && method === "PUT") {
+      const body = route.request().postDataJSON() as typeof mockSchedule;
+      schedule = {
+        ...schedule,
+        ...body,
+        next_run_at: "2026-12-18T13:30:00Z",
+      };
+      await route.fulfill({ json: schedule });
+      return;
+    }
+
+    if (pathname === "/api/v1/notifications/test" && method === "POST") {
+      await route.fulfill({ json: mockTestNotificationResponse });
+      return;
+    }
+
     await route.continue();
   });
 }
@@ -330,11 +400,17 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await page.getByRole("tab", { name: /Applied/i }).click();
   await expect(page.getByText("Applied w/ Tailored")).toBeVisible();
 
-  // 2. Expeditions
+  // 2. Expeditions + Score All Pending + Live Queue Pause/Resume
   await page.getByRole("link", { name: /Expeditions/i }).first().click();
   await expect(page.getByRole("heading", { name: "Expeditions & Sources" })).toBeVisible();
   await page.getByRole("button", { name: /Launch Expedition/i }).click();
   await expect(page.getByText("95", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Score All Pending/i }).click();
+  await expect(page.getByText(/Background Scoring Active/i)).toBeVisible();
+  await page.getByRole("button", { name: /Pause Queue/i }).click();
+  await expect(page.getByText(/Scoring Queue Paused/i)).toBeVisible();
+  await page.getByRole("button", { name: /Resume Queue/i }).click();
+  await expect(page.getByText(/Background Scoring Active/i)).toBeVisible();
   await page.getByRole("button", { name: /Check Sources/i }).click();
   await expect(page.getByText(/OK \(20 samples\)/i)).toBeVisible();
 
@@ -354,6 +430,15 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await page.getByLabel("YAML content").fill(sampleValidYaml);
   await page.getByRole("button", { name: /Import YAML/i }).click();
   await expect(page.locator("#dossier-headline")).toHaveValue("Principal Platform Architect");
+
+  // 4b. Settings, Schedule Save & Test Notification
+  await page.getByRole("link", { name: /Settings/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Automation & Settings" })).toBeVisible();
+  await page.getByRole("button", { name: /Weekdays 8:30 AM/i }).click();
+  await page.getByRole("button", { name: /Save Schedule/i }).click();
+  await expect(page.getByText(/Schedule saved\./i)).toBeVisible();
+  await page.getByRole("button", { name: /Send Test Notification/i }).click();
+  await expect(page.getByText(/Sent 2\/2 configured channel/i)).toBeVisible();
 
   // 5. PWA Manifest, Icons, Apple Meta Tags, and Offline Banner
   const manifestRes = await page.request.get("/manifest.webmanifest");

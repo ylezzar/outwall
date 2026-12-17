@@ -7,14 +7,19 @@ import type {
   HealthResponse,
   JobDetailResponse,
   JobSummaryResponse,
+  ScheduleResponse,
+  ScoringQueueStatusResponse,
   TailorSessionResponse,
   TerritoryResponse,
+  TestNotificationResponse,
 } from "../api/types";
 
 export const mockHealth: HealthResponse = {
   status: "ok",
   database: "ok",
   default_user_id: "local-default",
+  worker_status: "idle",
+  scheduler_status: "idle",
 };
 
 export const mockCompanies: CompanyResponse[] = [
@@ -418,6 +423,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
     started_at: "2026-12-15T18:00:00Z",
     finished_at: "2026-12-15T18:00:12Z",
     status: "completed",
+    trigger_source: "manual",
     company_ids: ["apple", "cloudflare"],
     stats: {
       raw_fetched: 120,
@@ -426,6 +432,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
       passed_pre_filter: 11,
       salary_rejected: 2,
       ready_for_flare: 9,
+      queued_for_scoring: 0,
       errors: {},
     },
     raw_fetched: 120,
@@ -434,6 +441,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
     passed_pre_filter: 11,
     salary_rejected: 2,
     ready_for_flare: 9,
+    queued_for_scoring: 0,
     errors: {},
     scoring: {
       provider: "gemini",
@@ -453,6 +461,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
     started_at: "2026-12-14T14:00:00Z",
     finished_at: "2026-12-14T14:00:09Z",
     status: "completed_with_errors",
+    trigger_source: "manual",
     company_ids: ["apple", "ciena"],
     stats: {
       raw_fetched: 64,
@@ -461,6 +470,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
       passed_pre_filter: 5,
       salary_rejected: 1,
       ready_for_flare: 4,
+      queued_for_scoring: 0,
       errors: { ciena: "HTTP 429 rate limited by Workday host" },
     },
     raw_fetched: 64,
@@ -469,6 +479,7 @@ export const mockExpeditions: ExpeditionResponse[] = [
     passed_pre_filter: 5,
     salary_rejected: 1,
     ready_for_flare: 4,
+    queued_for_scoring: 0,
     errors: { ciena: "HTTP 429 rate limited by Workday host" },
     scoring: null,
   },
@@ -729,4 +740,104 @@ export const mockTailorSessionZeroGapCompleted: TailorSessionResponse = {
   gap_questions: [],
   gap_answers: [],
   pdf_filename: "Jane_Doe_Resume.pdf",
+};
+
+export const mockScoringQueueIdle: ScoringQueueStatusResponse = {
+  user_id: "local-default",
+  status: "idle",
+  paused: false,
+  queued_count: 0,
+  in_flight_count: 0,
+  completed_count: 10,
+  failed_count: 0,
+  pending_flare_backlog: 27,
+  completed_in_run: 0,
+  failed_in_run: 0,
+  active_provider: "gemini",
+  active_model: "gemini-2.5-flash",
+  fallback_index: 0,
+  fallback_chain: [
+    {
+      provider: "gemini",
+      model: "gemini-2.5-flash",
+      configured: true,
+      reason: null,
+    },
+    {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      configured: false,
+      reason: "Missing OPENAI_API_KEY",
+    },
+  ],
+  scoring_rpm: 12,
+  cooldown_until: null,
+  consecutive_failures: 0,
+  last_error: null,
+  last_activity_at: null,
+  updated_at: "2026-12-16T15:00:00Z",
+};
+
+export const mockScoringQueueRunning: ScoringQueueStatusResponse = {
+  ...mockScoringQueueIdle,
+  status: "running",
+  queued_count: 22,
+  in_flight_count: 5,
+  completed_in_run: 5,
+  last_activity_at: "2026-12-16T15:01:00Z",
+};
+
+export const mockScoringQueueCoolingDown: ScoringQueueStatusResponse = {
+  ...mockScoringQueueIdle,
+  status: "cooling_down",
+  queued_count: 17,
+  in_flight_count: 0,
+  completed_in_run: 10,
+  consecutive_failures: 1,
+  cooldown_until: "2026-12-16T15:02:00Z",
+  last_error: "gemini transient HTTP 429 error",
+};
+
+export const mockSchedule: ScheduleResponse = {
+  id: "sched-1",
+  user_id: "local-default",
+  enabled: true,
+  cron_expression: "0 8 * * *",
+  timezone: "America/Toronto",
+  company_ids: null,
+  max_batch: 50,
+  auto_score: true,
+  notify_enabled: true,
+  notify_min_flare: "green",
+  next_run_at: "2026-12-17T13:00:00Z",
+  last_run_at: null,
+  last_expedition_id: null,
+  last_status: null,
+  last_error: null,
+  running_lock_active: false,
+  notification_channels: {
+    webhook_configured: true,
+    ntfy_configured: false,
+    email_configured: true,
+  },
+  updated_at: "2026-12-16T15:00:00Z",
+};
+
+export const mockTestNotificationResponse: TestNotificationResponse = {
+  configured_count: 2,
+  sent_count: 2,
+  results: [
+    {
+      channel: "webhook",
+      ok: true,
+      detail: "Delivered via webhook (HTTP 200)",
+      error: null,
+    },
+    {
+      channel: "email",
+      ok: true,
+      detail: "Delivered via SMTP to 1 recipient(s)",
+      error: null,
+    },
+  ],
 };

@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Health Check
-         * @description Check service liveness and database connectivity.
+         * @description Check service liveness, database connectivity, and worker/scheduler status.
          */
         get: operations["health_check_health_get"];
         put?: never;
@@ -179,7 +179,7 @@ export interface paths {
         put?: never;
         /**
          * Trigger Expedition
-         * @description Run an ATS ingestion and Stage-2 filtering expedition synchronously.
+         * @description Run ATS ingestion + Stage-2 filtering and auto-enqueue newly unseen ready jobs.
          */
         post: operations["trigger_expedition_api_v1_expeditions_post"];
         delete?: never;
@@ -406,6 +406,150 @@ export interface paths {
         get: operations["download_tailor_session_pdf_api_v1_tailor_sessions__session_id__pdf_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scoring/score-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Score All Pending
+         * @description Non-blocking endpoint that enqueues all pending_flare jobs for background scoring.
+         */
+        post: operations["score_all_pending_api_v1_scoring_score_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scoring/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Scoring Queue
+         * @description Return live background scoring queue counts, cooldown, and fallback chain status.
+         */
+        get: operations["read_scoring_queue_api_v1_scoring_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scoring/queue/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Scoring Queue
+         * @description Pause the user's background scoring worker without dropping queued jobs.
+         */
+        post: operations["pause_scoring_queue_api_v1_scoring_queue_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scoring/queue/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Scoring Queue
+         * @description Resume the user's background scoring worker and optionally clear cooldown.
+         */
+        post: operations["resume_scoring_queue_api_v1_scoring_queue_resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scoring/queue/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Failed Scoring Queue
+         * @description Re-queue failed scoring items whose jobs are still pending_flare.
+         */
+        post: operations["retry_failed_scoring_queue_api_v1_scoring_queue_retry_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Schedule
+         * @description Return the user's recurring expedition schedule and non-secret channel flags.
+         */
+        get: operations["read_schedule_api_v1_schedule_get"];
+        /**
+         * Put Schedule
+         * @description Validate and update the user's recurring cron + IANA timezone schedule.
+         */
+        put: operations["put_schedule_api_v1_schedule_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trigger Test Notification
+         * @description Send a synthetic test alert to all configured .env notification channels.
+         */
+        post: operations["trigger_test_notification_api_v1_notifications_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -694,6 +838,11 @@ export interface components {
              * @default 50
              */
             max_batch: number;
+            /**
+             * Auto Score
+             * @default true
+             */
+            auto_score: boolean;
         };
         /**
          * ExpeditionResponse
@@ -713,6 +862,11 @@ export interface components {
             finished_at?: string | null;
             /** Status */
             status: string;
+            /**
+             * Trigger Source
+             * @default manual
+             */
+            trigger_source: string;
             /** Company Ids */
             company_ids: string[];
             stats: components["schemas"]["ExpeditionStats"];
@@ -728,6 +882,11 @@ export interface components {
             salary_rejected: number;
             /** Ready For Flare */
             ready_for_flare: number;
+            /**
+             * Queued For Scoring
+             * @default 0
+             */
+            queued_for_scoring: number;
             /** Errors */
             errors: {
                 [key: string]: string;
@@ -859,6 +1018,11 @@ export interface components {
              * @default 0
              */
             ready_for_flare: number;
+            /**
+             * Queued For Scoring
+             * @default 0
+             */
+            queued_for_scoring: number;
             /** Errors */
             errors?: {
                 [key: string]: string;
@@ -885,6 +1049,20 @@ export interface components {
             highlights?: string[];
             /** Technologies */
             technologies?: string[];
+        };
+        /**
+         * FallbackTargetStatus
+         * @description Non-secret status for a configured provider/model fallback target.
+         */
+        FallbackTargetStatus: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Configured */
+            configured: boolean;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * GapTalkingPoint
@@ -917,6 +1095,16 @@ export interface components {
             database: string;
             /** Default User Id */
             default_user_id: string;
+            /**
+             * Worker Status
+             * @default idle
+             */
+            worker_status: string;
+            /**
+             * Scheduler Status
+             * @default idle
+             */
+            scheduler_status: string;
         };
         /**
          * InterviewPrepNotes
@@ -1212,6 +1400,47 @@ export interface components {
             added_at?: string | null;
         };
         /**
+         * NotificationChannelResult
+         * @description Per-channel delivery attempt result.
+         */
+        NotificationChannelResult: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "webhook" | "ntfy" | "email";
+            /** Ok */
+            ok: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * NotificationChannelsStatus
+         * @description Non-secret configuration status of .env notification adapters.
+         */
+        NotificationChannelsStatus: {
+            /**
+             * Webhook Configured
+             * @default false
+             */
+            webhook_configured: boolean;
+            /**
+             * Ntfy Configured
+             * @default false
+             */
+            ntfy_configured: boolean;
+            /**
+             * Email Configured
+             * @default false
+             */
+            email_configured: boolean;
+        };
+        /**
          * PendingBatchJobItem
          * @description Pending-flare job payload exported for Stage-3 AI scoring.
          */
@@ -1287,6 +1516,107 @@ export interface components {
             priority: number;
         };
         /**
+         * ScheduleResponse
+         * @description Persisted recurring expedition schedule and channel status.
+         */
+        ScheduleResponse: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Cron Expression */
+            cron_expression: string;
+            /** Timezone */
+            timezone: string;
+            /** Company Ids */
+            company_ids?: string[] | null;
+            /** Max Batch */
+            max_batch: number;
+            /** Auto Score */
+            auto_score: boolean;
+            /** Notify Enabled */
+            notify_enabled: boolean;
+            /**
+             * Notify Min Flare
+             * @enum {string}
+             */
+            notify_min_flare: "green" | "amber";
+            /** Next Run At */
+            next_run_at?: string | null;
+            /** Last Run At */
+            last_run_at?: string | null;
+            /** Last Expedition Id */
+            last_expedition_id?: string | null;
+            /** Last Status */
+            last_status?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /**
+             * Running Lock Active
+             * @default false
+             */
+            running_lock_active: boolean;
+            notification_channels: components["schemas"]["NotificationChannelsStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ScheduleUpdateRequest
+         * @description Request payload to update the user's recurring expedition schedule.
+         */
+        ScheduleUpdateRequest: {
+            /** Enabled */
+            enabled: boolean;
+            /** Cron Expression */
+            cron_expression: string;
+            /** Timezone */
+            timezone: string;
+            /** Company Ids */
+            company_ids?: string[] | null;
+            /**
+             * Max Batch
+             * @default 50
+             */
+            max_batch: number;
+            /**
+             * Auto Score
+             * @default true
+             */
+            auto_score: boolean;
+            /**
+             * Notify Enabled
+             * @default true
+             */
+            notify_enabled: boolean;
+            /**
+             * Notify Min Flare
+             * @default green
+             * @enum {string}
+             */
+            notify_min_flare: "green" | "amber";
+        };
+        /**
+         * ScoreAllResponse
+         * @description 202 Accepted response for non-blocking pending backlog scoring.
+         */
+        ScoreAllResponse: {
+            /**
+             * Status
+             * @default accepted
+             */
+            status: string;
+            /** Enqueued Count */
+            enqueued_count: number;
+            /** Total Pending Backlog */
+            total_pending_backlog: number;
+            queue: components["schemas"]["ScoringQueueStatusResponse"];
+        };
+        /**
          * ScoredJobResultItem
          * @description Per-job outcome summary returned from expedition scoring.
          */
@@ -1324,6 +1654,78 @@ export interface components {
             hard_rule_triggered: boolean;
             /** Hard Rule Reasons */
             hard_rule_reasons?: string[];
+        };
+        /**
+         * ScoringQueueResumeRequest
+         * @description Optional parameters when resuming the background scoring worker.
+         */
+        ScoringQueueResumeRequest: {
+            /**
+             * Reset Cooldown
+             * @default false
+             */
+            reset_cooldown: boolean;
+        };
+        /**
+         * ScoringQueueRetryResponse
+         * @description Result of re-queuing failed scoring items.
+         */
+        ScoringQueueRetryResponse: {
+            /** Retried Count */
+            retried_count: number;
+            queue: components["schemas"]["ScoringQueueStatusResponse"];
+        };
+        /**
+         * ScoringQueueStatusResponse
+         * @description Live background scoring queue and worker telemetry.
+         */
+        ScoringQueueStatusResponse: {
+            /** User Id */
+            user_id: string;
+            /** Status */
+            status: string;
+            /** Paused */
+            paused: boolean;
+            /** Queued Count */
+            queued_count: number;
+            /** In Flight Count */
+            in_flight_count: number;
+            /** Completed Count */
+            completed_count: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Pending Flare Backlog */
+            pending_flare_backlog: number;
+            /** Completed In Run */
+            completed_in_run: number;
+            /** Failed In Run */
+            failed_in_run: number;
+            /** Active Provider */
+            active_provider?: string | null;
+            /** Active Model */
+            active_model?: string | null;
+            /**
+             * Fallback Index
+             * @default 0
+             */
+            fallback_index: number;
+            /** Fallback Chain */
+            fallback_chain?: components["schemas"]["FallbackTargetStatus"][];
+            /** Scoring Rpm */
+            scoring_rpm: number;
+            /** Cooldown Until */
+            cooldown_until?: string | null;
+            /**
+             * Consecutive Failures
+             * @default 0
+             */
+            consecutive_failures: number;
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Activity At */
+            last_activity_at?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /**
          * SkillCategory
@@ -1596,6 +1998,18 @@ export interface components {
             };
             /** State Abbrev */
             state_abbrev?: string | null;
+        };
+        /**
+         * TestNotificationResponse
+         * @description Summary of synthetic test notification delivery across configured channels.
+         */
+        TestNotificationResponse: {
+            /** Configured Count */
+            configured_count: number;
+            /** Sent Count */
+            sent_count: number;
+            /** Results */
+            results?: components["schemas"]["NotificationChannelResult"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -2520,6 +2934,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    score_all_pending_api_v1_scoring_score_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreAllResponse"];
+                };
+            };
+        };
+    };
+    read_scoring_queue_api_v1_scoring_queue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringQueueStatusResponse"];
+                };
+            };
+        };
+    };
+    pause_scoring_queue_api_v1_scoring_queue_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringQueueStatusResponse"];
+                };
+            };
+        };
+    };
+    resume_scoring_queue_api_v1_scoring_queue_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ScoringQueueResumeRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringQueueStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_failed_scoring_queue_api_v1_scoring_queue_retry_failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringQueueRetryResponse"];
+                };
+            };
+        };
+    };
+    read_schedule_api_v1_schedule_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+        };
+    };
+    put_schedule_api_v1_schedule_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_test_notification_api_v1_notifications_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestNotificationResponse"];
                 };
             };
         };

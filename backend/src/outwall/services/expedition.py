@@ -34,6 +34,8 @@ def run_expedition(
     filter_config: FilterConfig | None = None,
     usd_to_cad: float = 1.38,
     max_workers: int = 4,
+    trigger_source: str = "manual",
+    out_newly_unseen_ready_ids: list[str] | None = None,
 ) -> Expedition:
     """Run ingestion and Stage-2 filtering across target companies and persist results."""
     if company_ids is not None:
@@ -59,6 +61,7 @@ def run_expedition(
         triggered_by_user_id=user_id,
         started_at=started_at,
         status="running",
+        trigger_source=trigger_source,
         company_ids_json=target_ids,
         stats_json={},
     )
@@ -82,10 +85,12 @@ def run_expedition(
         "passed_pre_filter": 0,
         "salary_rejected": 0,
         "ready_for_flare": 0,
+        "queued_for_scoring": 0,
         "errors": {},
     }
     errors: dict[str, str] = {}
     detail_fetches_used = 0
+    newly_unseen_job_ids: set[str] = set()
 
     for company in companies:
         now = datetime.now(UTC)
@@ -137,6 +142,7 @@ def run_expedition(
                 session.add(job)
                 session.flush()
                 jobs_by_ext[norm_job.external_id] = job
+                newly_unseen_job_ids.add(job.id)
                 stats["new_unseen"] = int(stats["new_unseen"]) + 1
             else:
                 job.title = norm_job.title
@@ -208,6 +214,9 @@ def run_expedition(
             else:
                 candidates_for_full_eval.append((job, norm_job))
 
+        # Release any SQLite write lock before slow network detail fetches.
+        session.commit()
+
         if need_detail:
             worker_count = max(1, min(max_workers, len(need_detail)))
             with ThreadPoolExecutor(max_workers=worker_count) as pool:
@@ -252,6 +261,12 @@ def run_expedition(
                 stats["salary_rejected"] = int(stats["salary_rejected"]) + 1
             elif result.triage_status == "pending_flare":
                 stats["ready_for_flare"] = int(stats["ready_for_flare"]) + 1
+                if (
+                    out_newly_unseen_ready_ids is not None
+                    and job.id in newly_unseen_job_ids
+                    and job.id not in out_newly_unseen_ready_ids
+                ):
+                    out_newly_unseen_ready_ids.append(job.id)
 
             if result.salary.salary_min is not None or result.salary.salary_max is not None:
                 job.salary_min = result.salary.salary_min

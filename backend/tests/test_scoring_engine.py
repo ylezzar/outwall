@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx
 import pytest
@@ -17,6 +20,12 @@ from outwall.scoring import (
     ScoringDossierInput,
     ScoringJobInput,
     get_scorer,
+)
+from outwall.scoring.base import ScorerTransientError
+from outwall.scoring.providers import (
+    configured_fallback_targets,
+    parse_retry_after,
+    resolve_fallback_chain,
 )
 from outwall.seed import seed_defaults
 from outwall.services.scoring import score_expedition
@@ -370,3 +379,63 @@ def test_consecutive_503_failures_abort_early_and_persist_errors(db_session: Ses
         select(UserJobState).where(UserJobState.triage_status == "pending_flare")
     ).all()
     assert len(remaining) == 6
+
+
+def test_retry_after_parsing_and_quota_classification() -> None:
+    ref = datetime(2026, 12, 16, 12, 0, 0, tzinfo=UTC)
+    assert parse_retry_after("45", now=ref) == 45.0
+    http_date = format_datetime(ref + timedelta(seconds=90), usegmt=True)
+    parsed = parse_retry_after(http_date, now=ref)
+    assert parsed is not None and 89.0 <= parsed <= 91.0
+    assert parse_retry_after("invalid-date", now=ref) is None
+
+    def quota_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "30"},
+            json={
+                "error": {
+                    "code": 429,
+                    "message": "Resource has been exhausted (check quota).",
+                    "status": "RESOURCE_EXHAUSTED",
+                }
+            },
+        )
+
+    settings = Settings(gemini_api_key="test-key")
+    with httpx.Client(transport=httpx.MockTransport(quota_handler)) as client:
+        scorer = get_scorer("gemini", settings, http_client=client)
+        with pytest.raises(ScorerTransientError) as exc_info:
+            scorer.score_chunk(
+                [ScoringJobInput(job_id="j1", company_id="apple", title="Eng", location_raw="US")],
+                ScoringDossierInput(),
+            )
+    assert exc_info.value.status_code == 429
+    assert exc_info.value.retry_after_seconds == 30.0
+    assert exc_info.value.is_quota_exhausted is True
+
+
+def test_fallback_chain_resolution_skips_uncredentialed_targets() -> None:
+    settings = Settings(
+        scorer_provider="gemini",
+        gemini_api_key="secret-gemini-key",
+        openai_api_key=None,
+        anthropic_api_key=None,
+        scoring_fallback_chain=(
+            "gemini:gemini-2.5-flash,openai:gpt-4o-mini,ollama:llama3.1:8b"
+        ),
+    )
+    resolved = resolve_fallback_chain(settings)
+    assert len(resolved) == 3
+    assert resolved[0].provider == "gemini" and resolved[0].configured is True
+    assert resolved[1].provider == "openai" and resolved[1].configured is False
+    assert resolved[1].reason == "Missing OPENAI_API_KEY"
+    assert resolved[2].provider == "ollama" and resolved[2].configured is True
+
+    configured = configured_fallback_targets(settings)
+    assert [(t.provider, t.model) for t in configured] == [
+        ("gemini", "gemini-2.5-flash"),
+        ("ollama", "llama3.1:8b"),
+    ]
+    serialized = json.dumps([asdict(t) for t in resolved])
+    assert "secret-gemini-key" not in serialized

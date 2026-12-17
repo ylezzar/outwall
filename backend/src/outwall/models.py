@@ -9,6 +9,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -117,6 +118,15 @@ class User(Base):
     tailor_sessions: Mapped[list["TailorSession"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    scoring_queue_items: Mapped[list["ScoringQueueItem"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    scoring_worker_state: Mapped["ScoringWorkerState | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+    schedule: Mapped["UserSchedule | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class Dossier(Base):
@@ -191,6 +201,7 @@ class Expedition(Base):
         DateTime(timezone=True), nullable=True
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="running")
+    trigger_source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
     company_ids_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     stats_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
@@ -279,6 +290,9 @@ class UserJobState(Base):
     scored_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    notified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     status_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -353,3 +367,162 @@ class TailorSession(Base):
 
     user: Mapped["User"] = relationship(back_populates="tailor_sessions")
     job: Mapped["Job"] = relationship(back_populates="tailor_sessions")
+
+
+class WorkerLease(Base):
+    """Shared single-flight lease coordination across worker processes."""
+
+    __tablename__ = "worker_leases"
+
+    lease_name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    acquired_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class ScoringQueueItem(Base):
+    """User-scoped durable async Flare scoring queue entry."""
+
+    __tablename__ = "scoring_queue_items"
+    __table_args__ = (
+        UniqueConstraint("user_id", "job_id", name="uq_scoring_queue_user_job"),
+        Index(
+            "ix_scoring_queue_claim",
+            "status",
+            "next_attempt_at",
+            "priority_score",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    job_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    expedition_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("expeditions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    priority_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    locked_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    user: Mapped["User"] = relationship(back_populates="scoring_queue_items")
+    job: Mapped["Job"] = relationship()
+
+
+class ScoringWorkerState(Base):
+    """Per-user background scoring worker status, pause flag, and cooldown state."""
+
+    __tablename__ = "scoring_worker_state"
+
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="idle")
+    active_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    active_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    fallback_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cooldown_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completed_in_run: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    failed_in_run: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_activity_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    user: Mapped["User"] = relationship(back_populates="scoring_worker_state")
+
+
+class UserSchedule(Base):
+    """Per-user recurring expedition cron schedule and overlap lock."""
+
+    __tablename__ = "user_schedules"
+    __table_args__ = (UniqueConstraint("user_id", name="uq_user_schedules_user_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cron_expression: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="0 8 * * *"
+    )
+    timezone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="America/Toronto"
+    )
+    company_ids_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    max_batch: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    auto_score: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_min_flare: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="green"
+    )
+    next_run_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_run_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_expedition_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("expeditions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    last_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    running_lock_owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    running_lock_acquired_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    user: Mapped["User"] = relationship(back_populates="schedule")

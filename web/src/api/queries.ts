@@ -17,6 +17,8 @@ import type {
   JobListResponse,
   JobStatusUpdateRequest,
   ListJobsParams,
+  ScheduleUpdateRequest,
+  ScoringQueueResumeRequest,
   TailorSessionConfirmRequest,
   TailorSessionCreateRequest,
   TerritoryBulkUpdateRequest,
@@ -33,6 +35,8 @@ export const queryKeys = {
   tailorSessions: (jobId: string) => ["tailorSessions", jobId] as const,
   tailorSession: (sessionId: string) => ["tailorSession", sessionId] as const,
   dossier: ["dossier"] as const,
+  scoringQueue: ["scoringQueue"] as const,
+  schedule: ["schedule"] as const,
 };
 
 export function useHealth() {
@@ -329,5 +333,92 @@ export function useConfirmTailorSession() {
       void qc.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) });
       void qc.invalidateQueries({ queryKey: queryKeys.dossier });
     },
+  });
+}
+
+export function useScoringQueue() {
+  return useQuery({
+    queryKey: queryKeys.scoringQueue,
+    queryFn: () => apiClient.getScoringQueue(),
+    retry: 1,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (
+        data &&
+        (data.status === "running" ||
+          data.status === "cooling_down" ||
+          data.queued_count > 0 ||
+          data.in_flight_count > 0)
+      ) {
+        return 2_500;
+      }
+      return 30_000;
+    },
+  });
+}
+
+export function useScoreAllPending() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiClient.scoreAllPending(),
+    onSuccess: (res) => {
+      qc.setQueryData(queryKeys.scoringQueue, res.queue);
+      void qc.invalidateQueries({ queryKey: queryKeys.scoringQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+    },
+  });
+}
+
+export function usePauseScoringQueue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiClient.pauseScoringQueue(),
+    onSuccess: (updated) => {
+      qc.setQueryData(queryKeys.scoringQueue, updated);
+    },
+  });
+}
+
+export function useResumeScoringQueue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload?: ScoringQueueResumeRequest | null) =>
+      apiClient.resumeScoringQueue(payload),
+    onSuccess: (updated) => {
+      qc.setQueryData(queryKeys.scoringQueue, updated);
+    },
+  });
+}
+
+export function useRetryFailedScoringQueue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiClient.retryFailedScoringQueue(),
+    onSuccess: (res) => {
+      qc.setQueryData(queryKeys.scoringQueue, res.queue);
+    },
+  });
+}
+
+export function useSchedule() {
+  return useQuery({
+    queryKey: queryKeys.schedule,
+    queryFn: () => apiClient.getSchedule(),
+  });
+}
+
+export function useUpdateSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ScheduleUpdateRequest) => apiClient.updateSchedule(payload),
+    onSuccess: (updated) => {
+      qc.setQueryData(queryKeys.schedule, updated);
+    },
+  });
+}
+
+export function useSendTestNotification() {
+  return useMutation({
+    mutationFn: () => apiClient.sendTestNotification(),
   });
 }

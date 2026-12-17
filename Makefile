@@ -38,7 +38,7 @@ migrate:
 
 migrate-check:
 	DATABASE_URL="sqlite+pysqlite:////tmp/outwall_alembic_check.db" $(BIN)/alembic -c backend/alembic.ini upgrade head
-	rm -f /tmp/outwall_alembic_check.db
+	rm -f /tmp/outwall_alembic_check.db*
 
 openapi:
 	$(BIN)/python -m outwall.export_openapi

@@ -7,7 +7,19 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
+from outwall.config import get_settings
 from outwall.database import Base, create_db_engine, create_session_factory
+
+
+@pytest.fixture(autouse=True)
+def disable_background_workers_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    """Keep background worker/scheduler threads off unless a test enables them."""
+    monkeypatch.setenv("OUTWALL_WORKERS_ENABLED", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture(autouse=True)

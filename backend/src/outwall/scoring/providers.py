@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -70,8 +73,10 @@ def _validate_chunk_payload(
 
     missing = [jid for jid in expected_job_ids if jid not in by_id]
     if missing:
+        partial = {jid: by_id[jid] for jid in expected_job_ids if jid in by_id}
         raise ScorerValidationError(
-            f"{provider_name} omitted scores for job_ids: {', '.join(missing)}"
+            f"{provider_name} omitted scores for job_ids: {', '.join(missing)}",
+            partial_results=partial,
         )
     return {jid: by_id[jid] for jid in expected_job_ids}
 
@@ -99,6 +104,47 @@ def _extract_provider_error_detail(response: httpx.Response) -> str:
         return ""
     cleaned = " ".join(msg.split())
     return cleaned[:200] + ("…" if len(cleaned) > 200 else "")
+
+
+def parse_retry_after(
+    header_value: str | None, *, now: datetime | None = None
+) -> float | None:
+    """Parse an HTTP Retry-After header (seconds or HTTP-date) into non-negative seconds."""
+    if not header_value or not header_value.strip():
+        return None
+    raw = header_value.strip()
+    try:
+        seconds = float(raw)
+        return max(0.0, seconds)
+    except ValueError:
+        pass
+    try:
+        target = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if target.tzinfo is None:
+        target = target.replace(tzinfo=UTC)
+    ref = now or datetime.now(UTC)
+    return max(0.0, (target - ref).total_seconds())
+
+
+_QUOTA_EXHAUSTED_MARKERS = (
+    "resource_exhausted",
+    "insufficient_quota",
+    "quota exceeded",
+    "exceeded your current quota",
+    "daily limit",
+    "billing hard limit",
+    "check your plan and billing",
+)
+
+
+def is_quota_exhausted_response(status_code: int, detail: str, body_text: str = "") -> bool:
+    """Classify HTTP 429 responses as daily/project quota exhaustion vs. short RPM bursts."""
+    if status_code != 429:
+        return False
+    combined = f"{detail} {body_text}".lower()
+    return any(marker in combined for marker in _QUOTA_EXHAUSTED_MARKERS)
 
 
 class _HttpJsonScorer(BaseFlareScorer):
@@ -143,8 +189,15 @@ class _HttpJsonScorer(BaseFlareScorer):
         detail = _extract_provider_error_detail(response)
         suffix = f" ({detail})" if detail else ""
         if status_code == 429 or status_code >= 500:
+            retry_after = parse_retry_after(response.headers.get("Retry-After"))
+            quota_exhausted = is_quota_exhausted_response(
+                status_code, detail, response.text or ""
+            )
             raise ScorerTransientError(
-                f"{self.provider_name} transient HTTP {status_code} error{suffix}."
+                f"{self.provider_name} transient HTTP {status_code} error{suffix}.",
+                status_code=status_code,
+                retry_after_seconds=retry_after,
+                is_quota_exhausted=quota_exhausted,
             )
         if status_code >= 400:
             raise ScorerError(
@@ -456,6 +509,108 @@ SCORER_REGISTRY: dict[str, type[BaseFlareScorer]] = {
 def supported_scorer_providers() -> list[str]:
     """Return sorted list of registered Flare scoring providers."""
     return sorted(SCORER_REGISTRY.keys())
+
+
+@dataclass(frozen=True, slots=True)
+class FallbackTarget:
+    """Resolved provider/model candidate with non-secret credential availability."""
+
+    provider: str
+    model: str
+    configured: bool
+    reason: str | None = None
+
+
+def default_model_for_provider(provider: str, settings: Settings) -> str:
+    """Return the configured default model name for a scoring provider."""
+    normalized = provider.strip().lower()
+    if normalized == "gemini":
+        return settings.gemini_model
+    if normalized == "openai":
+        return settings.openai_model
+    if normalized == "anthropic":
+        return settings.anthropic_model
+    if normalized == "ollama":
+        return settings.ollama_model
+    return "manual"
+
+
+def _target_credential_status(provider: str, settings: Settings) -> tuple[bool, str | None]:
+    normalized = provider.strip().lower()
+    if normalized == "gemini":
+        if settings.gemini_api_key and settings.gemini_api_key.strip():
+            return True, None
+        return False, "Missing GEMINI_API_KEY"
+    if normalized == "openai":
+        if settings.openai_api_key and settings.openai_api_key.strip():
+            return True, None
+        return False, "Missing OPENAI_API_KEY"
+    if normalized == "anthropic":
+        if settings.anthropic_api_key and settings.anthropic_api_key.strip():
+            return True, None
+        return False, "Missing ANTHROPIC_API_KEY"
+    if normalized == "ollama":
+        if settings.ollama_base_url and settings.ollama_base_url.strip():
+            return True, None
+        return False, "Missing OUTWALL_OLLAMA_BASE_URL"
+    if normalized == "manual_batch":
+        return False, "manual_batch does not run automated LLM requests"
+    return False, f"Unsupported provider '{provider}'"
+
+
+def resolve_fallback_chain(settings: Settings) -> list[FallbackTarget]:
+    """Parse OUTWALL_SCORING_FALLBACK_CHAIN into ordered provider/model targets."""
+    raw = (settings.scoring_fallback_chain or "").strip()
+    pairs: list[tuple[str, str]] = []
+    if raw:
+        for token in raw.split(","):
+            entry = token.strip()
+            if not entry:
+                continue
+            if ":" in entry:
+                prov_raw, model_raw = entry.split(":", 1)
+                prov = prov_raw.strip().lower()
+                model = model_raw.strip() or default_model_for_provider(prov, settings)
+            else:
+                prov = entry.lower()
+                model = default_model_for_provider(prov, settings)
+            pairs.append((prov, model))
+    if not pairs:
+        primary = (settings.scorer_provider or "manual_batch").strip().lower()
+        if primary != "manual_batch":
+            pairs.append((primary, default_model_for_provider(primary, settings)))
+
+    deduped: list[FallbackTarget] = []
+    seen: set[tuple[str, str]] = set()
+    for prov, model in pairs:
+        if (prov, model) in seen:
+            continue
+        seen.add((prov, model))
+        if prov not in SCORER_REGISTRY:
+            deduped.append(
+                FallbackTarget(
+                    provider=prov,
+                    model=model,
+                    configured=False,
+                    reason=f"Unsupported provider '{prov}'",
+                )
+            )
+            continue
+        configured, reason = _target_credential_status(prov, settings)
+        deduped.append(
+            FallbackTarget(
+                provider=prov,
+                model=model,
+                configured=configured,
+                reason=reason,
+            )
+        )
+    return deduped
+
+
+def configured_fallback_targets(settings: Settings) -> list[FallbackTarget]:
+    """Return ordered automated fallback targets that have valid credentials configured."""
+    return [t for t in resolve_fallback_chain(settings) if t.configured]
 
 
 def get_scorer(

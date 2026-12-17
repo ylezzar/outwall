@@ -17,11 +17,18 @@ import type {
   JobListResponse,
   JobStatusUpdateRequest,
   ListJobsParams,
+  ScheduleResponse,
+  ScheduleUpdateRequest,
+  ScoreAllResponse,
+  ScoringQueueResumeRequest,
+  ScoringQueueRetryResponse,
+  ScoringQueueStatusResponse,
   TailorSessionConfirmRequest,
   TailorSessionCreateRequest,
   TailorSessionResponse,
   TerritoryBulkUpdateRequest,
   TerritoryResponse,
+  TestNotificationResponse,
 } from "./types";
 
 export class ApiError extends Error {
@@ -277,5 +284,53 @@ export const apiClient = {
       `/api/v1/tailor/sessions/${encodeURIComponent(sessionId)}/pdf`,
       download ? { download: true } : undefined,
     );
+  },
+
+  getScoringQueue(): Promise<ScoringQueueStatusResponse> {
+    return requestJson<ScoringQueueStatusResponse>("/api/v1/scoring/queue");
+  },
+
+  scoreAllPending(): Promise<ScoreAllResponse> {
+    return requestJson<ScoreAllResponse>("/api/v1/scoring/score-all", {
+      method: "POST",
+    });
+  },
+
+  pauseScoringQueue(): Promise<ScoringQueueStatusResponse> {
+    return requestJson<ScoringQueueStatusResponse>("/api/v1/scoring/queue/pause", {
+      method: "POST",
+    });
+  },
+
+  resumeScoringQueue(
+    payload?: ScoringQueueResumeRequest | null,
+  ): Promise<ScoringQueueStatusResponse> {
+    return requestJson<ScoringQueueStatusResponse>("/api/v1/scoring/queue/resume", {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  retryFailedScoringQueue(): Promise<ScoringQueueRetryResponse> {
+    return requestJson<ScoringQueueRetryResponse>("/api/v1/scoring/queue/retry-failed", {
+      method: "POST",
+    });
+  },
+
+  getSchedule(): Promise<ScheduleResponse> {
+    return requestJson<ScheduleResponse>("/api/v1/schedule");
+  },
+
+  updateSchedule(payload: ScheduleUpdateRequest): Promise<ScheduleResponse> {
+    return requestJson<ScheduleResponse>("/api/v1/schedule", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  sendTestNotification(): Promise<TestNotificationResponse> {
+    return requestJson<TestNotificationResponse>("/api/v1/notifications/test", {
+      method: "POST",
+    });
   },
 };

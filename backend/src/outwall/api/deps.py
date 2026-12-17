@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator
+from typing import Any
 
 import httpx
 from fastapi import Request
 from sqlalchemy.orm import Session
 
 from outwall.connectors.http_client import PoliteHttpClient
+from outwall.worker.runner import ScoringWorker
+from outwall.worker.scheduler import ExpeditionScheduler
 
 
 def get_db(request: Request) -> Generator[Session, None, None]:
@@ -39,3 +42,23 @@ def get_llm_http_client(request: Request) -> httpx.Client | None:
 def get_sleep_fn(request: Request) -> Callable[[float], None] | None:
     """Return optional injected sleep callable for retry/backoff tests."""
     return getattr(request.app.state, "sleep_fn", None)
+
+
+def get_scoring_worker(request: Request) -> ScoringWorker | None:
+    """Return app-scoped background scoring worker instance."""
+    return getattr(request.app.state, "scoring_worker", None)
+
+
+def get_scheduler(request: Request) -> ExpeditionScheduler | None:
+    """Return app-scoped recurring expedition scheduler instance."""
+    return getattr(request.app.state, "scheduler", None)
+
+
+def get_notification_http_client(request: Request) -> httpx.Client | None:
+    """Return optional injected httpx.Client for notification adapters."""
+    return getattr(request.app.state, "notification_http_client", None)
+
+
+def get_smtp_factory(request: Request) -> Callable[..., Any] | None:
+    """Return optional injected SMTP factory for email notification tests."""
+    return getattr(request.app.state, "smtp_factory", None)

@@ -41,21 +41,25 @@ class WorkdayConnector(BaseConnector):
         path = external_path if external_path.startswith("/") else f"/{external_path}"
         return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}{path}"
 
-    def _list_page(self, offset: int, limit: int) -> dict[str, Any]:
+    def _list_page(
+        self, offset: int, limit: int, *, retry_429: bool = True
+    ) -> dict[str, Any]:
         payload = {
             "appliedFacets": self.config.get("applied_facets", {}),
             "limit": limit,
             "offset": offset,
             "searchText": str(self.config.get("search_text", "")),
         }
-        data = self.http_client.post_json(self._jobs_url(), json_body=payload)
+        data = self.http_client.post_json(
+            self._jobs_url(), json_body=payload, retry_429=retry_429
+        )
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Workday list payload type")
         return data
 
     def check(self) -> HealthCheckResult:
         try:
-            data = self._list_page(offset=0, limit=5)
+            data = self._list_page(offset=0, limit=5, retry_429=False)
             postings = data.get("jobPostings") or []
             total = data.get("total", len(postings))
             return HealthCheckResult(
