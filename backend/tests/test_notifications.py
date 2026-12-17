@@ -123,6 +123,7 @@ def test_digest_fires_only_for_unnotified_qualifying_flares_and_deduplicates(
         return httpx.Response(404)
 
     settings = Settings(
+        _env_file=None,
         public_url="https://outwall.local",
         notify_webhook_url="https://hooks.example.test/digest",
         notify_webhook_bearer_token="secret-webhook-token",
@@ -203,7 +204,10 @@ def test_total_adapter_failure_leaves_notified_at_null_for_retry(
     def fail_http(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, text="Down")
 
-    settings = Settings(notify_webhook_url="https://hooks.example.test/digest")
+    settings = Settings(
+        _env_file=None,
+        notify_webhook_url="https://hooks.example.test/digest",
+    )
     with httpx.Client(transport=httpx.MockTransport(fail_http)) as client:
         results = dispatch_digest_for_user(
             db_session,

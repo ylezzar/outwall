@@ -12,7 +12,7 @@ services:
       OUTWALL_STATIC_DIR: /app/static
       OUTWALL_DATABASE_URL: ${DATABASE_URL:-sqlite+pysqlite:////app/data/outwall.db}
     volumes:
-      - ./data:/app/data
+      - outwall_data:/app/data
     restart: unless-stopped
     healthcheck:
       test:
@@ -44,4 +44,5 @@ services:
       retries: 5
 
 volumes:
+  outwall_data:
   pgdata:

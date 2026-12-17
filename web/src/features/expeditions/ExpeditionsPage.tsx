@@ -404,7 +404,7 @@ export function ExpeditionsPage() {
                   )}
                   {(activeExpedition.queued_for_scoring ?? 0) > 0 && (
                     <span className="text-slate-400">
-                      Auto-Queued:{" "}
+                      Queued by Run:{" "}
                       <strong className="font-mono-tabular text-emerald-300">
                         {activeExpedition.queued_for_scoring}
                       </strong>

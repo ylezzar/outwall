@@ -56,11 +56,13 @@ ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" ~/.docker/cli-p
 
 ### 3. Build & Run
 
-**SQLite (default — persists to `./data/outwall.db`):**
+**SQLite (default — persists in the `outwall_data` Docker volume on native Linux FS for SQLite WAL safety):**
 
 ```bash
 docker-compose up --build -d
 ```
+
+*(Note: `docker-compose.yml` intentionally uses a named Docker volume `outwall_data` rather than a macOS `./data` `virtiofs` bind mount because SQLite WAL shared-memory locking can corrupt across macOS VM file-sharing mounts. If you already have a local `./data/outwall.db`, checkpoint it first with `sqlite3 data/outwall.db "PRAGMA wal_checkpoint(TRUNCATE);"` and copy it into `/app/data/outwall.db` via `docker-compose cp`.)*
 
 **PostgreSQL (optional `postgres` profile):**
 
