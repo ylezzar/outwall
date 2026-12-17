@@ -16,6 +16,7 @@ describe("DossierPage", () => {
   it("renders onboarding on 404, preserves draft on 422 YAML error, and imports valid YAML", async () => {
     const user = userEvent.setup();
     let currentDossier: typeof mockDossier | null = null;
+    const putBodies: Array<Record<string, unknown>> = [];
 
     vi.stubGlobal(
       "fetch",
@@ -63,6 +64,7 @@ describe("DossierPage", () => {
 
         if (url.pathname === "/api/v1/dossier" && method === "PUT") {
           const body = JSON.parse(String(init?.body)) as typeof mockDossier;
+          putBodies.push(body as unknown as Record<string, unknown>);
           currentDossier = {
             ...(currentDossier ?? mockDossier),
             ...body,
@@ -95,14 +97,22 @@ describe("DossierPage", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent(/YAML imported/i);
     expect(await screen.findByDisplayValue("Principal Platform Architect")).toBeInTheDocument();
+    expect(
+      screen.getByText("M.A.Sc. Electrical and Computer Engineering"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Zero-Copy Packet Pacing/i),
+    ).toBeInTheDocument();
 
     // Quick-add guardrail via PATCH
     await user.type(screen.getByLabelText("Guardrail skill"), "CUDA");
     await user.click(screen.getByRole("button", { name: /Quick Add Guardrail/i }));
     await waitFor(() => expect(screen.getByText("CUDA")).toBeInTheDocument());
 
-    // Save full dossier via PUT
+    // Save full dossier via PUT and verify education & publications are preserved
     await user.click(screen.getByRole("button", { name: /Save Dossier/i }));
     expect(await screen.findByRole("status")).toHaveTextContent("Dossier saved.");
+    expect(putBodies.at(-1)?.education).toEqual(mockDossier.education);
+    expect(putBodies.at(-1)?.publications).toEqual(mockDossier.publications);
   });
 });

@@ -112,18 +112,21 @@ _BULLET_META_KEYS = frozenset(
 )
 
 
-def _parse_experience_bullets(raw_bullets: Any) -> tuple[list[str], list[str]]:
-    """Extract full-sentence experience bullets and associated tags without comma splitting."""
+def _parse_experience_bullets(
+    raw_bullets: Any,
+) -> tuple[list[str], list[str], list[VerifiedFact]]:
+    """Extract 1 clean bullet per YAML item, tags, and verified experience facts."""
     if raw_bullets is None:
-        return [], []
+        return [], [], []
     if isinstance(raw_bullets, str):
         text = raw_bullets.strip()
-        return ([text] if text else []), []
+        return ([text] if text else []), [], []
     if not isinstance(raw_bullets, list):
-        return [], []
+        return [], [], []
 
     bullets: list[str] = []
     tags: list[str] = []
+    verified_facts: list[VerifiedFact] = []
     for elem in raw_bullets:
         if isinstance(elem, str):
             cleaned = elem.strip()
@@ -133,8 +136,9 @@ def _parse_experience_bullets(raw_bullets: Any) -> tuple[list[str], list[str]]:
         if not isinstance(elem, dict):
             continue
 
-        if elem.get("tags"):
-            tags.extend(_flatten_strings(elem.get("tags")))
+        elem_tags = _flatten_strings(elem.get("tags") or [])
+        if elem_tags:
+            tags.extend(elem_tags)
 
         primary: str | None = None
         for key in ("text", "bullet", "statement", "summary"):
@@ -151,9 +155,6 @@ def _parse_experience_bullets(raw_bullets: Any) -> tuple[list[str], list[str]]:
                     primary = val.strip()
                     break
 
-        if primary:
-            bullets.append(primary)
-
         raw_facts = elem.get("facts")
         if isinstance(raw_facts, str):
             raw_facts_list: list[Any] = [raw_facts]
@@ -162,18 +163,28 @@ def _parse_experience_bullets(raw_bullets: Any) -> tuple[list[str], list[str]]:
         else:
             raw_facts_list = []
 
-        primary_lower = (primary or "").lower()
+        elem_facts: list[str] = []
         for fact in raw_facts_list:
             if not isinstance(fact, str):
                 continue
             cleaned_fact = fact.strip()
-            if not cleaned_fact:
-                continue
-            if primary_lower and cleaned_fact.lower() in primary_lower:
-                continue
-            bullets.append(cleaned_fact)
+            if cleaned_fact:
+                elem_facts.append(cleaned_fact)
+                verified_facts.append(
+                    VerifiedFact(
+                        category="experience_fact",
+                        statement=_cap(cleaned_fact, 2000),
+                        tags=elem_tags,
+                        source="yaml",
+                    )
+                )
 
-    return _dedupe_preserve_order(bullets), _flatten_strings(tags)
+        if primary:
+            bullets.append(primary)
+        elif elem_facts:
+            bullets.append(elem_facts[0])
+
+    return _dedupe_preserve_order(bullets), _flatten_strings(tags), verified_facts
 
 
 def _parse_work_authorization(raw: Any) -> WorkAuthorization:
@@ -427,10 +438,13 @@ def _parse_verified_facts(raw: Any) -> list[VerifiedFact]:
     return facts
 
 
-def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
+def _parse_experience_highlights_with_facts(
+    raw: Any,
+) -> tuple[list[ExperienceHighlight], list[VerifiedFact]]:
     if not isinstance(raw, list):
-        return []
+        return [], []
     items: list[ExperienceHighlight] = []
+    all_facts: list[VerifiedFact] = []
     for entry in raw:
         if not isinstance(entry, dict):
             continue
@@ -459,12 +473,13 @@ def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
         org_raw = entry.get("organization") or entry.get("company")
         location_raw = entry.get("location")
         period_raw = entry.get("period") or entry.get("dates")
-        parsed_bullets, bullet_tags = _parse_experience_bullets(
+        parsed_bullets, bullet_tags, bullet_facts = _parse_experience_bullets(
             entry.get("highlights")
             or entry.get("bullets")
             or entry.get("achievements")
             or []
         )
+        all_facts.extend(bullet_facts)
         explicit_tech = _flatten_strings(
             entry.get("technologies") or entry.get("tech") or entry.get("skills") or []
         )
@@ -481,6 +496,11 @@ def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
                 technologies=combined_tech,
             )
         )
+    return items, all_facts
+
+
+def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
+    items, _facts = _parse_experience_highlights_with_facts(raw)
     return items
 
 
@@ -688,6 +708,15 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
     explicit_flat = _flatten_strings(sanitized.get("verified_skills"))
     synced_verified = _sync_verified_skills(categorized_skills, explicit_flat)
 
+    parsed_experience, exp_facts = _parse_experience_highlights_with_facts(experience_raw)
+    merged_facts: list[VerifiedFact] = []
+    seen_facts: set[str] = set()
+    for fact in [*_parse_verified_facts(facts_raw), *exp_facts]:
+        norm_stmt = fact.statement.strip().lower()
+        if norm_stmt and norm_stmt not in seen_facts:
+            seen_facts.add(norm_stmt)
+            merged_facts.append(fact)
+
     return DossierUpsertRequest(
         headline=_cap(str(headline_raw), 255) if headline_raw else None,
         summary=str(summary_raw).strip() if summary_raw else None,
@@ -695,8 +724,8 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         role_archetypes=parsed_archetypes,
         skills=categorized_skills,
         verified_skills=synced_verified,
-        experience_highlights=_parse_experience_highlights(experience_raw),
-        verified_facts=_parse_verified_facts(facts_raw),
+        experience_highlights=parsed_experience,
+        verified_facts=merged_facts,
         education=_parse_education(education_raw),
         publications=_parse_publications(publications_raw),
         non_experience_guardrails=_parse_guardrails(guardrails_raw),
@@ -761,8 +790,10 @@ def upsert_dossier(
             item.model_dump(mode="json") for item in payload.experience_highlights
         ]
         dossier.verified_facts_json = facts_dump
-        dossier.education_json = education_dump
-        dossier.publications_json = publications_dump
+        if "education" in payload.model_fields_set:
+            dossier.education_json = education_dump
+        if "publications" in payload.model_fields_set:
+            dossier.publications_json = publications_dump
         dossier.non_experience_guardrails_json = guardrails_dump
         dossier.source_format = source_format
         dossier.updated_at = now

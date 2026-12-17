@@ -12,6 +12,7 @@ from outwall.models import Dossier, User
 from outwall.schemas import (
     DossierAppendRequest,
     DossierUpsertRequest,
+    EducationEntry,
     ExperienceHighlight,
     NonExperienceGuardrail,
     RoleArchetype,
@@ -395,15 +396,23 @@ non_experience:
         "telecom": "Senior Packet Systems Engineer",
         "systems": "Senior Kernel Platform Engineer",
     }
-    # Commas inside prose bullet are NOT split; 'id' and 'tags' are not emitted as bullets
-    assert (
+    # Commas inside prose bullet are NOT split; 'id' and 'tags' are not emitted as bullets;
+    # structured dict emits 1 clean prose bullet while facts live in verified_facts.
+    assert recent.highlights == [
         "Designed DPDK rings, cutting tail latency by 38% across C++, Linux, and NICs."
-        in recent.highlights
-    )
-    assert "Achieved 40Gbps line-rate packet forwarding across 16 cores." in recent.highlights
+    ]
     assert "bullet-dpdk" not in recent.highlights
     assert "DPDK" not in recent.highlights
     assert {"DPDK", "C++20", "NICs"}.issubset(set(recent.technologies))
+    assert any(
+        f.statement == "Achieved 40Gbps line-rate packet forwarding across 16 cores."
+        and f.category == "experience_fact"
+        for f in resp.verified_facts
+    )
+    assert any(
+        f.statement == "Reduced control-plane sync time below 120ms."
+        for f in resp.verified_facts
+    )
 
     # Education & Publications preserved
     assert len(resp.education) == 2
@@ -426,3 +435,53 @@ non_experience:
         "Alex Rivera",
     ):
         assert pii_val not in serialized
+
+
+def test_upsert_dossier_preserves_omitted_education_and_publications(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    edu = [
+        EducationEntry(
+            degree="M.A.Sc. Computer Engineering",
+            institution="Pacific Institute of Technology",
+            location="Vancouver, BC",
+            period="2017 - 2019",
+        )
+    ]
+    pubs = ['Rivera, A. "NIC Scheduling." NetSys, 2019.']
+
+    upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Systems Engineer",
+            education=edu,
+            publications=pubs,
+        ),
+    )
+
+    # Updating headline without specifying education/publications preserves them
+    after_partial = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(headline="Staff Systems Engineer"),
+    )
+    resp_partial = dossier_to_response(after_partial)
+    assert resp_partial.headline == "Staff Systems Engineer"
+    assert resp_partial.education == edu
+    assert resp_partial.publications == pubs
+
+    # Explicitly passing empty lists clears them
+    after_clear = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Staff Systems Engineer",
+            education=[],
+            publications=[],
+        ),
+    )
+    resp_clear = dossier_to_response(after_clear)
+    assert resp_clear.education == []
+    assert resp_clear.publications == []

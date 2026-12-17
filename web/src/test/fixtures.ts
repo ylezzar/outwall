@@ -542,6 +542,18 @@ export const mockDossier: DossierResponse = {
       created_at: "2026-12-15T12:00:00Z",
     },
   ],
+  education: [
+    {
+      degree: "M.A.Sc. Electrical and Computer Engineering",
+      institution: "Pacific Institute of Technology",
+      location: "Vancouver, BC",
+      period: "2017–2019",
+      note: "Thesis: Programmable Kernel Datapaths",
+    },
+  ],
+  publications: [
+    'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
+  ],
   non_experience_guardrails: [
     {
       skill: "SAP ABAP",
