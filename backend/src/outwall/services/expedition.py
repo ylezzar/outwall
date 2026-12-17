@@ -214,6 +214,9 @@ def run_expedition(
             else:
                 candidates_for_full_eval.append((job, norm_job))
 
+        # Release any SQLite write lock before slow network detail fetches.
+        session.commit()
+
         if need_detail:
             worker_count = max(1, min(max_workers, len(need_detail)))
             with ThreadPoolExecutor(max_workers=worker_count) as pool:

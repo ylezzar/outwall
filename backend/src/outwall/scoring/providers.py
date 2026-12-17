@@ -73,8 +73,10 @@ def _validate_chunk_payload(
 
     missing = [jid for jid in expected_job_ids if jid not in by_id]
     if missing:
+        partial = {jid: by_id[jid] for jid in expected_job_ids if jid in by_id}
         raise ScorerValidationError(
-            f"{provider_name} omitted scores for job_ids: {', '.join(missing)}"
+            f"{provider_name} omitted scores for job_ids: {', '.join(missing)}",
+            partial_results=partial,
         )
     return {jid: by_id[jid] for jid in expected_job_ids}
 

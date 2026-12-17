@@ -45,6 +45,15 @@ class ScorerTransientError(ScorerError):
 class ScorerValidationError(ScorerError):
     """Retryable provider response format or Pydantic schema validation failure."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        partial_results: dict[str, FlareScoreOutput] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.partial_results: dict[str, FlareScoreOutput] = dict(partial_results or {})
+
 
 @dataclass(slots=True)
 class ScoringJobInput:

@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import httpx
@@ -74,6 +75,7 @@ class ScoringWorker:
         self._thread: threading.Thread | None = None
         self._last_dispatch_at: datetime | None = None
         self._target_cooldowns: dict[tuple[str, str], datetime] = {}
+        self._next_chunk_size_override: int | None = None
 
     def start(self) -> None:
         """Start background worker daemon thread if not already running."""
@@ -281,11 +283,17 @@ class ScoringWorker:
                 return False
 
             target_idx, target = selected
+            configured_chunk = max(1, min(25, self._settings.scoring_chunk_size))
+            effective_chunk = (
+                min(configured_chunk, self._next_chunk_size_override)
+                if self._next_chunk_size_override is not None
+                else configured_chunk
+            )
             claimed = claim_next_chunk(
                 session,
                 user_id=target_user_id,
                 owner_id=self.owner_id,
-                chunk_size=max(1, min(25, self._settings.scoring_chunk_size)),
+                chunk_size=effective_chunk,
                 now=ref,
             )
             if not claimed:
@@ -376,7 +384,21 @@ class ScoringWorker:
                     now=exec_now,
                 )
                 return True
-            except (ScorerValidationError, ScorerError) as exc:
+            except ScorerValidationError as exc:
+                self._handle_validation_failure(
+                    session,
+                    ws=ws,
+                    user_id=target_user_id,
+                    claimed=claimed,
+                    work_auth=work_auth,
+                    guardrails=guardrails,
+                    provider_name=scorer.provider_name,
+                    model_name=scorer.model_name,
+                    exc=exc,
+                    now=exec_now,
+                )
+                return True
+            except ScorerError as exc:
                 for item, _j, _s, _t in claimed:
                     item.status = "failed"
                     item.attempts += 1
@@ -391,6 +413,8 @@ class ScoringWorker:
                 ws.updated_at = exec_now
                 session.commit()
                 return True
+
+            self._next_chunk_size_override = None
 
             for item, job, state, territory in claimed:
                 raw_output = chunk_scores[job.id]
@@ -595,3 +619,99 @@ class ScoringWorker:
         ws.status = "error"
         ws.updated_at = now
         session.commit()
+
+    def _handle_validation_failure(
+        self,
+        session: Session,
+        *,
+        ws: ScoringWorkerState,
+        user_id: str,
+        claimed: list[tuple[ScoringQueueItem, Any, Any, Any]],
+        work_auth: Any,
+        guardrails: Any,
+        provider_name: str,
+        model_name: str,
+        exc: ScorerValidationError,
+        now: datetime,
+    ) -> None:
+        """Salvage partial chunk scores and adaptively split remaining items for retry."""
+        salvaged = 0
+        unscored: list[ScoringQueueItem] = []
+
+        for item, job, state, territory in claimed:
+            raw_output = exc.partial_results.get(job.id)
+            if raw_output is None:
+                unscored.append(item)
+                continue
+            _persist_evaluated_state(
+                job=job,
+                state=state,
+                territory=territory,
+                raw_output=raw_output,
+                work_auth=work_auth,
+                guardrails=guardrails,
+                provider_name=provider_name,
+                model_name=model_name,
+                usd_to_cad=self._settings.usd_to_cad,
+                now=now,
+            )
+            item.status = "completed"
+            item.attempts += 1
+            item.locked_by = None
+            item.locked_at = None
+            item.next_attempt_at = None
+            item.last_error = None
+            item.updated_at = now
+            ws.completed_in_run += 1
+            salvaged += 1
+
+        requeued = 0
+        for item in unscored:
+            next_attempts = item.attempts + 1
+            item.attempts = next_attempts
+            item.locked_by = None
+            item.locked_at = None
+            item.last_error = str(exc)
+            item.updated_at = now
+            if len(claimed) > 1 and next_attempts < 3:
+                item.status = "queued"
+                item.next_attempt_at = now
+                requeued += 1
+            else:
+                item.status = "failed"
+                item.next_attempt_at = None
+                ws.failed_in_run += 1
+
+        if requeued > 0:
+            self._next_chunk_size_override = (
+                1 if len(unscored) == 1 else max(1, len(unscored) // 2)
+            )
+        else:
+            self._next_chunk_size_override = None
+
+        ws.last_error = str(exc)
+        ws.last_activity_at = now
+        ws.updated_at = now
+        remaining = session.scalar(
+            select(ScoringQueueItem.id)
+            .where(
+                ScoringQueueItem.user_id == user_id,
+                ScoringQueueItem.status == "queued",
+            )
+            .limit(1)
+        )
+        ws.status = "paused" if ws.paused else ("running" if remaining else "idle")
+        session.commit()
+
+        if salvaged > 0:
+            try:
+                dispatch_digest_for_user(
+                    session,
+                    user_id=user_id,
+                    settings=self._settings,
+                    http_client=self._notification_http_client,
+                    smtp_factory=self._smtp_factory,
+                    now=now,
+                )
+            except Exception:
+                logger.exception("Digest notification dispatch failed after partial salvage")

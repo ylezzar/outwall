@@ -490,6 +490,7 @@ def test_single_flight_lease_pause_resume_retry_and_stale_recovery(
         item1 = session.scalar(select(ScoringQueueItem).where(ScoringQueueItem.job_id == jids[1]))
         assert item1 is not None
         item1.status = "failed"
+        item1.attempts = 3
         item1.last_error = "Transient error"
         session.commit()
 
@@ -533,6 +534,13 @@ def test_single_flight_lease_pause_resume_retry_and_stale_recovery(
             assert retry_resp.status_code == 200
             assert retry_resp.json()["retried_count"] == 1
             assert retry_resp.json()["queue"]["queued_count"] == 2
+
+            with session_factory() as check_session:
+                retried_item = check_session.scalar(
+                    select(ScoringQueueItem).where(ScoringQueueItem.job_id == jids[1])
+                )
+                assert retried_item is not None
+                assert retried_item.attempts == 0
 
             resumed = client2.post("/api/v1/scoring/queue/resume", json={"reset_cooldown": True})
             assert resumed.status_code == 200
@@ -641,4 +649,87 @@ def test_sustained_503_triggers_fallback_and_waits_when_all_targets_cool_down(
             q_status = get_queue_status(session, user_id="local-default", settings=settings)
             assert q_status.status == "idle"
             assert q_status.completed_count == 2
+    engine.dispose()
+
+
+def test_partial_chunk_validation_error_salvages_scores_and_retries_omitted_solo(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'partial_salvage.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    with session_factory() as session:
+        jids = _seed_dossier_and_jobs(session, 3)
+        enqueue_jobs(session, user_id="local-default", job_ids=jids)
+
+    seen_calls: list[list[str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        req_ids = _extract_job_ids_from_prompt(body["contents"][0]["parts"][0]["text"])
+        seen_calls.append(req_ids)
+        # First call omits the last job_id in the 3-job chunk; second call scores the 1 omitted job
+        returned_ids = req_ids[:-1] if len(seen_calls) == 1 else req_ids
+        payload = json.dumps(
+            {
+                "results": [
+                    {
+                        "job_id": jid,
+                        "score": 84,
+                        "flare": "green",
+                        "landing_odds": "High",
+                        "best_archetype": "Systems",
+                        "dealbreakers": [],
+                        "why_fit": "Strong match",
+                        "main_gap": "None",
+                        "resume_angle": "Systems",
+                    }
+                    for jid in returned_ids
+                ]
+            }
+        )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": payload}]}}]},
+        )
+
+    settings = Settings(
+        database_url=db_url,
+        scorer_provider="gemini",
+        gemini_api_key="g-key",
+        scoring_chunk_size=3,
+        scoring_rpm=0,
+    )
+    now = datetime(2026, 12, 16, 19, 0, 0, tzinfo=UTC)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as llm_client:
+        worker = ScoringWorker(
+            session_factory=session_factory,
+            settings=settings,
+            llm_http_client=llm_client,
+            clock_fn=lambda: now,
+            sleep_fn=lambda _s: None,
+        )
+        assert worker.run_once(now=now) is True
+        with session_factory() as session:
+            q_status = get_queue_status(session, user_id="local-default", settings=settings)
+            assert q_status.completed_count == 2
+            assert q_status.queued_count == 1
+            assert q_status.failed_count == 0
+            omitted_item = session.scalar(
+                select(ScoringQueueItem).where(ScoringQueueItem.status == "queued")
+            )
+            assert omitted_item is not None
+            assert omitted_item.attempts == 1
+
+        assert worker.run_once(now=now) is True
+        with session_factory() as session:
+            q_status = get_queue_status(session, user_id="local-default", settings=settings)
+            assert q_status.status == "idle"
+            assert q_status.completed_count == 3
+            assert q_status.queued_count == 0
+            assert q_status.failed_count == 0
+            assert len(seen_calls) == 2
+            assert len(seen_calls[1]) == 1
+
     engine.dispose()

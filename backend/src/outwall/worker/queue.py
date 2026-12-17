@@ -306,6 +306,7 @@ def retry_failed_items(
     )
     for item in failed_items:
         item.status = "queued"
+        item.attempts = 0
         item.next_attempt_at = None
         item.locked_by = None
         item.locked_at = None
