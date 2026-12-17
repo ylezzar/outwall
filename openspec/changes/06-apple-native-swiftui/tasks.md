@@ -24,9 +24,9 @@
 
 ## 5. Offline Fixture Tests (`OutwallKitTests`)
 
-- [ ] 5.1 Add recorded JSON fixture contract tests verifying OpenAPI 3.1 decoding (including `null` `anyOf` fields and fractional ISO-8601 timestamps) and `OutwallAPIClient` + `OutwallAPIError` behavior across all endpoints over `MockHTTPTransport` with zero live network calls.
-- [ ] 5.2 Add unit tests for `ServerConfigurationStore` (`localhost` / Tailscale / VPS validation, cleartext warnings, Keychain secret isolation), `SalaryFormatter` (`unlisted` preservation), `FlareInboxViewModel` (bucket query mapping, filter resets, optimistic swipe rollback), macOS shortcut focus-suppression gating, and `ExpeditionViewModel` (funnel telemetry and duplicate-submit guard).
-- [ ] 5.3 Add unit tests for `GreenFlareNotificationCoordinator` (baseline suppression, deduplication, atomic failure retry, `<= 3` vs. `> 3` coalescing, server-switch baseline reset), `DeepLinkRouter`, and `NtfyRemoteNotificationSubscriber` over mocked transports.
+- [x] 5.1 Add recorded JSON fixture contract tests verifying OpenAPI 3.1 decoding (including `null` `anyOf` fields and fractional ISO-8601 timestamps) and `OutwallAPIClient` + `OutwallAPIError` behavior across all endpoints over `MockHTTPTransport` with zero live network calls.
+- [x] 5.2 Add unit tests for `ServerConfigurationStore` (`localhost` / Tailscale / VPS validation, cleartext warnings, Keychain secret isolation), `SalaryFormatter` (`unlisted` preservation), `FlareInboxViewModel` (bucket query mapping, filter resets, optimistic swipe rollback), macOS shortcut focus-suppression gating, and `ExpeditionViewModel` (funnel telemetry and duplicate-submit guard).
+- [x] 5.3 Add unit tests for `GreenFlareNotificationCoordinator` (baseline suppression, deduplication, atomic failure retry, `<= 3` vs. `> 3` coalescing, server-switch baseline reset), `DeepLinkRouter`, and `NtfyRemoteNotificationSubscriber` over mocked transports.
 
 ## 6. Makefile, CI Integration & Verification
 
