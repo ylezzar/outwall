@@ -1,0 +1,33 @@
+name: Outwall
+options:
+  bundleIdPrefix: com.outwall
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+packages:
+  OutwallKit:
+    path: Packages/OutwallKit
+targets:
+  Outwall:
+    type: application
+    platform: [iOS, macOS]
+    sources:
+      - path: OutwallApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.outwall.app
+        SWIFT_VERSION: "6.0"
+        INFOPLIST_FILE: OutwallApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: OutwallApp/OutwallApp.entitlements
+    dependencies:
+      - package: OutwallKit
+        product: OutwallAPI
+      - package: OutwallKit
+        product: OutwallCore
+      - package: OutwallKit
+        product: OutwallUI
+schemes:
+  Outwall:
+    build:
+      targets:
+        Outwall: all
