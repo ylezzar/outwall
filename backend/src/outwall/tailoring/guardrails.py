@@ -6,6 +6,7 @@ import re
 
 from outwall.filtering.keywords import _compile_positive_pattern
 from outwall.schemas import (
+    ExperienceHighlight,
     GapTalkingPoint,
     TailoredExperienceSection,
     TailoredSkillGroup,
@@ -202,6 +203,63 @@ def _extract_metric_tokens(text: str) -> set[str]:
     return {" ".join(m.group(0).lower().split()) for m in _METRIC_TOKEN_RE.finditer(text)}
 
 
+def _norm_label(value: str | None) -> str:
+    return " ".join((value or "").strip().lower().split())
+
+
+def _match_dossier_role(
+    section: TailoredExperienceSection,
+    roles: list[ExperienceHighlight],
+) -> tuple[ExperienceHighlight | None, bool]:
+    """Match an LLM experience section to a verified Dossier role.
+
+    Returns (matched_role, should_drop). When roles is non-empty and the LLM invents
+    an organization that matches no verified Dossier organization, should_drop is True.
+    """
+    if not roles:
+        return None, False
+
+    sec_org = _norm_label(section.organization)
+    sec_role = _norm_label(section.role)
+
+    def _org_matches(d_org: str) -> bool:
+        if not sec_org or not d_org:
+            return False
+        return sec_org == d_org or sec_org in d_org or d_org in sec_org
+
+    def _role_matches(d_exp: ExperienceHighlight) -> bool:
+        candidates = [
+            _norm_label(d_exp.role),
+            *(_norm_label(v) for v in d_exp.title_variants.values()),
+        ]
+        return any(
+            c and sec_role and (c == sec_role or c in sec_role or sec_role in c)
+            for c in candidates
+        )
+
+    if sec_org:
+        org_candidates = [d for d in roles if _org_matches(_norm_label(d.organization))]
+        if not org_candidates:
+            # Allow matching if Dossier contains an org-less entry with matching role
+            no_org_role_matches = [
+                d for d in roles if not _norm_label(d.organization) and _role_matches(d)
+            ]
+            if no_org_role_matches:
+                return no_org_role_matches[0], False
+            return None, True
+        for candidate in org_candidates:
+            if _role_matches(candidate):
+                return candidate, False
+        if len(org_candidates) == 1:
+            return org_candidates[0], False
+        return org_candidates[0], False
+
+    role_candidates = [d for d in roles if _role_matches(d)]
+    if role_candidates:
+        return role_candidates[0], False
+    return None, False
+
+
 def enforce_tailored_guardrails(
     payload: TailoredResumePayload,
     dossier: ScoringDossierInput,
@@ -275,9 +333,15 @@ def enforce_tailored_guardrails(
             TailoredSkillGroup(category="Confirmed Role Skills", items=confirmed_to_add)
         )
 
-    # 3. Sanitize experience bullets (forbidden terms + no fabricated metrics)
+    # 3. Sanitize experience bullets and lock org/location/period to verified Dossier roles
     clean_sections: list[TailoredExperienceSection] = []
     for section in payload.experience_sections:
+        matched_role, should_drop = _match_dossier_role(
+            section, dossier.experience_highlights
+        )
+        if should_drop:
+            continue
+
         clean_bullets: list[str] = []
         for bullet in section.bullets:
             text = bullet.strip()
@@ -298,21 +362,32 @@ def enforce_tailored_guardrails(
                 continue
             clean_bullets.append(text)
 
+        locked_org = matched_role.organization if matched_role else section.organization
+        locked_loc = matched_role.location if matched_role else section.location
+        locked_period = matched_role.period if matched_role else section.period
+        verified_role_title = section.role.strip()
+        if matched_role is not None:
+            allowed_titles = [
+                matched_role.role,
+                *(v for v in matched_role.title_variants.values() if v.strip()),
+            ]
+            if not any(_norm_label(t) == _norm_label(verified_role_title) for t in allowed_titles):
+                verified_role_title = matched_role.role
+
         clean_sections.append(
             TailoredExperienceSection(
-                organization=section.organization,
-                role=section.role,
-                period=section.period,
+                organization=locked_org,
+                role=verified_role_title,
+                location=locked_loc,
+                period=locked_period,
                 bullets=clean_bullets,
             )
         )
 
-    # 4. Sanitize education & matched keywords
-    clean_education = [
-        line.strip()
-        for line in payload.education_lines
-        if line.strip() and not _contains_any_forbidden(line, forbidden_terms)
-    ]
+    # 4. Deterministic education & publications from verified Dossier (never LLM-invented)
+    verified_education = list(dossier.education)
+    verified_publications = list(dossier.publications)
+    clean_education_lines: list[str] = []
     clean_keywords = [
         kw.strip()
         for kw in payload.matched_keywords
@@ -342,7 +417,9 @@ def enforce_tailored_guardrails(
         summary=summary,
         skill_groups=clean_groups,
         experience_sections=clean_sections,
-        education_lines=clean_education,
+        education=verified_education,
+        publications=verified_publications,
+        education_lines=clean_education_lines,
         matched_keywords=clean_keywords,
         gap_talking_points=talking_points,
     )

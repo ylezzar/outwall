@@ -311,3 +311,120 @@ def test_end_to_end_tailor_api_pdf_stream_history_and_apply_link(tmp_path: Path)
         assert list_res.status_code == 200
         assert list_res.json()["items"][0]["tailored_resume_count"] == 1
         assert list_res.json()["items"][0]["applied_tailor_session_id"] == session_id
+
+
+def test_yaml_import_persists_local_header_and_resolves_without_env_and_zero_llm_pii(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Remove env-based candidate header overrides to verify local YAML header resolution
+    monkeypatch.delenv("OUTWALL_RESUME_CANDIDATE_NAME", raising=False)
+    monkeypatch.delenv("OUTWALL_RESUME_CANDIDATE_EMAIL", raising=False)
+    get_settings.cache_clear()
+
+    captured_llm_bodies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode("utf-8")
+        captured_llm_bodies.append(body)
+        if "Identify up to 8 high-impact" in body:
+            payload = {"gaps": []}
+        else:
+            payload = {
+                "headline": "Senior Systems Engineer",
+                "summary": "Experienced C++ and DPDK systems engineer.",
+                "skill_groups": [{"category": "Systems", "items": ["C++", "DPDK"]}],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Systems Engineer",
+                        "location": "Vancouver, BC",
+                        "period": "Jan 2022 - Dec 2025",
+                        "bullets": ["Built C++ DPDK packet processors."],
+                    }
+                ],
+                "education_lines": ["Invented B.Sc."],
+                "matched_keywords": ["C++", "DPDK"],
+                "gap_talking_points": [],
+            }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'tailor_yaml_header.db'}"
+    app = create_app(
+        database_url=db_url,
+        llm_http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+        sleep_fn=lambda _s: None,
+    )
+
+    yaml_text = """
+contact:
+  name: "Jordan Vance"
+  location: "Vancouver, BC"
+  phone: "+1-555-010-7777"
+  email: "jordan.vance.private@example.org"
+  linkedin: "linkedin.com/in/jordan-vance-sample"
+  work_authorization_long: "Canadian citizen"
+skills:
+  Systems: ["C++", "DPDK"]
+experience:
+  - company: "CoreNet Labs"
+    title_systems: "Senior Systems Engineer"
+    location: "Vancouver, BC"
+    dates: "Jan 2022 - Dec 2025"
+    bullets:
+      - "Built C++ DPDK packet processors."
+education:
+  - degree: "M.A.Sc. Computer Engineering"
+    institution: "Pacific Institute of Technology"
+    location: "Vancouver, BC"
+    dates: "2018 - 2020"
+publications:
+  - citation: "Vance, J. 'Packet Pacing.' NetSys, 2020."
+"""
+
+    with TestClient(app) as client:
+        job_id, _empty_id = _seed_jobs(app)
+
+        import_res = client.post("/api/v1/dossier/import-yaml", json={"yaml_content": yaml_text})
+        assert import_res.status_code == 200
+        dossier_json = import_res.json()
+        dossier_dump = json.dumps(dossier_json)
+        assert "jordan.vance.private@example.org" not in dossier_dump
+        assert "+1-555-010-7777" not in dossier_dump
+        assert "Jordan Vance" not in dossier_dump
+        assert len(dossier_json["education"]) == 1
+        assert len(dossier_json["publications"]) == 1
+
+        header_file = tmp_path / "resumes" / "local-default_header.json"
+        assert header_file.is_file()
+
+        create_res = client.post(f"/api/v1/jobs/{job_id}/tailor/sessions", json={})
+        assert create_res.status_code == 201
+        sess = create_res.json()
+        assert sess["status"] == "completed"
+        assert sess["pdf_filename"] == "Jordan_Vance_Resume.pdf"
+        assert (
+            sess["tailored_content"]["education"][0]["institution"]
+            == "Pacific Institute of Technology"
+        )
+        assert sess["tailored_content"]["publications"] == [
+            "Vance, J. 'Packet Pacing.' NetSys, 2020."
+        ]
+
+        # Ensure PDF contains the local-only header and zero PII reached the LLM
+        dl_pdf = client.get(f"/api/v1/tailor/sessions/{sess['id']}/pdf?download=true")
+        assert dl_pdf.status_code == 200
+        pdf_file = tmp_path / "jordan_out.pdf"
+        pdf_file.write_bytes(dl_pdf.content)
+        extracted = PdfReader(str(pdf_file)).pages[0].extract_text() or ""
+        assert "Jordan Vance" in extracted
+        assert "jordan.vance.private@example.org" in extracted
+        assert "Pacific Institute of Technology" in extracted
+
+        joined_llm = "\n".join(captured_llm_bodies)
+        assert "jordan.vance.private@example.org" not in joined_llm
+        assert "+1-555-010-7777" not in joined_llm
+        assert "Jordan Vance" not in joined_llm

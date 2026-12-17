@@ -23,6 +23,7 @@ from outwall.seed import seed_defaults
 from outwall.services.dossier import (
     append_to_dossier,
     dossier_to_response,
+    extract_candidate_header_from_yaml,
     get_dossier,
     import_dossier_yaml,
     parse_experience_yaml,
@@ -303,3 +304,125 @@ guardrails:
     assert len(parsed.non_experience_guardrails) == 2
     assert parsed.non_experience_guardrails[0].skill == long_rule
     assert parsed.non_experience_guardrails[1].skill.startswith("Do not claim")
+
+
+def test_yaml_import_supports_multi_title_structured_bullets_education_and_publications(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    yaml_text = """
+contact:
+  name: "Alex Rivera"
+  location: "Vancouver, BC"
+  phone: "+1-555-010-4444"
+  email: "alex.private@example.org"
+  linkedin: "linkedin.com/in/alex-rivera-example"
+  work_authorization_long: "Canadian citizen; eligible for TN visa in US"
+archetypes:
+  systems_ran:
+    label: "Senior Packet & Systems Engineer"
+    summary_template: "6+ years building Linux kernel networking and high-throughput telemetry."
+    priority_skills: ["C++", "DPDK", "Linux"]
+skills:
+  languages: ["C++20", "Python", "C"]
+  networking: ["DPDK", "eBPF", "TCP/IP"]
+experience:
+  - id: role-recent
+    title_telecom: "Senior Packet Systems Engineer"
+    title_systems: "Senior Kernel Platform Engineer"
+    company: "CoreNet Labs"
+    location: "Vancouver, BC"
+    dates: "Jan 2022 - Dec 2025"
+    bullets:
+      - id: bullet-dpdk
+        tags: ["DPDK", "C++20", "NICs"]
+        facts:
+          - "Achieved 40Gbps line-rate packet forwarding across 16 cores."
+        telecom: "Designed DPDK rings, cutting tail latency by 38% across C++, Linux, and NICs."
+        systems_networking: "Engineered multi-queue packet engine in C++20."
+  - id: role-earlier
+    title: "Network Software Engineer"
+    company: "EdgeWave Systems"
+    location: "Toronto, ON"
+    dates: "May 2019 - Dec 2021"
+    bullets:
+      - id: bullet-telemetry
+        tags: ["Go", "gRPC"]
+        facts:
+          - "Reduced control-plane sync time below 120ms."
+        telecom: "Built Go telemetry collectors for edge routers, streaming metrics via gRPC."
+education:
+  - degree: "M.A.Sc. Electrical and Computer Engineering"
+    institution: "Pacific Institute of Technology"
+    location: "Vancouver, BC"
+    dates: "2017 - 2019"
+    thesis: "Deterministic Scheduling in Programmable Kernel Dataplanes"
+  - degree: "B.Sc. Computer Engineering"
+    institution: "Lakeshore University"
+    location: "Waterloo, ON"
+    dates: "2013 - 2017"
+publications:
+  - citation: "Rivera, A., et al. 'Zero-Copy NIC Scheduling on Linux.' NetSys Symposium, 2019."
+    authors: ["Alex Rivera", "Jordan Lee"]
+non_experience:
+  - "CUDA kernel development"
+"""
+    header = extract_candidate_header_from_yaml(yaml_text)
+    assert header is not None
+    assert header.full_name == "Alex Rivera"
+    assert header.location == "Vancouver, BC"
+    assert header.phone == "+1-555-010-4444"
+    assert header.email == "alex.private@example.org"
+    assert header.linkedin == "linkedin.com/in/alex-rivera-example"
+
+    dossier = import_dossier_yaml(db_session, "local-default", yaml_text)
+    resp = dossier_to_response(dossier)
+    serialized = json.dumps(resp.model_dump(mode="json"))
+
+    # Both roles preserved (multi-title role NOT dropped!) and headline/summary populated
+    assert resp.headline == "Senior Packet & Systems Engineer"
+    assert "6+ years building Linux kernel networking" in (resp.summary or "")
+    assert resp.work_authorization.canadian_citizen is True
+    assert resp.work_authorization.us_work_authorized is True
+
+    assert len(resp.experience_highlights) == 2
+    recent = resp.experience_highlights[0]
+    assert recent.organization == "CoreNet Labs"
+    assert recent.role == "Senior Packet Systems Engineer"
+    assert recent.location == "Vancouver, BC"
+    assert recent.period == "Jan 2022 - Dec 2025"
+    assert recent.title_variants == {
+        "telecom": "Senior Packet Systems Engineer",
+        "systems": "Senior Kernel Platform Engineer",
+    }
+    # Commas inside prose bullet are NOT split; 'id' and 'tags' are not emitted as bullets
+    assert (
+        "Designed DPDK rings, cutting tail latency by 38% across C++, Linux, and NICs."
+        in recent.highlights
+    )
+    assert "Achieved 40Gbps line-rate packet forwarding across 16 cores." in recent.highlights
+    assert "bullet-dpdk" not in recent.highlights
+    assert "DPDK" not in recent.highlights
+    assert {"DPDK", "C++20", "NICs"}.issubset(set(recent.technologies))
+
+    # Education & Publications preserved
+    assert len(resp.education) == 2
+    assert resp.education[0].degree == "M.A.Sc. Electrical and Computer Engineering"
+    assert resp.education[0].institution == "Pacific Institute of Technology"
+    assert resp.education[0].location == "Vancouver, BC"
+    assert resp.education[0].period == "2017 - 2019"
+    assert (
+        resp.education[0].note
+        == "Thesis: Deterministic Scheduling in Programmable Kernel Dataplanes"
+    )
+    assert len(resp.publications) == 1
+    assert "Zero-Copy NIC Scheduling on Linux" in resp.publications[0]
+
+    # Strict PII stripping from DossierResponse
+    for pii_val in (
+        "alex.private@example.org",
+        "+1-555-010-4444",
+        "linkedin.com/in/alex-rivera-example",
+        "Alex Rivera",
+    ):
+        assert pii_val not in serialized

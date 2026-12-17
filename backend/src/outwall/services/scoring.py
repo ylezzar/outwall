@@ -15,6 +15,7 @@ from outwall.models import Dossier, Expedition, Job, TailorSession, Territory, U
 from outwall.schemas import (
     BatchScoreIngestRequest,
     BatchScoreIngestResponse,
+    EducationEntry,
     ExpeditionScoreResponse,
     ExperienceHighlight,
     FlareScoreOutput,
@@ -73,6 +74,15 @@ def _dossier_to_scoring_input(
         verified_facts=[
             VerifiedFact.model_validate(item)
             for item in (dossier.verified_facts_json or [])
+        ],
+        education=[
+            EducationEntry.model_validate(item)
+            for item in (dossier.education_json or [])
+        ],
+        publications=[
+            str(pub).strip()
+            for pub in (dossier.publications_json or [])
+            if str(pub).strip()
         ],
         non_experience_guardrails=guardrails,
     )

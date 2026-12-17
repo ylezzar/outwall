@@ -15,6 +15,7 @@ from outwall.models import Job
 from outwall.schemas import (
     CandidateHeaderInput,
     DossierUpsertRequest,
+    EducationEntry,
     ExperienceHighlight,
     NonExperienceGuardrail,
     RoleArchetype,
@@ -26,6 +27,8 @@ from outwall.schemas import (
 )
 from outwall.seed import seed_defaults
 from outwall.services.dossier import get_dossier, upsert_dossier
+from outwall.tailoring.guardrails import enforce_tailored_guardrails
+from outwall.tailoring.llm import TailoredResumePayload
 from outwall.tailoring.service import confirm_tailor_session, create_tailor_session
 
 
@@ -522,4 +525,75 @@ def test_gemini_draft_schema_uses_openapi_nullable_strings(
     _assert_gemini_schema_valid(schema)
     exp_props = schema["properties"]["experience_sections"]["items"]["properties"]
     assert exp_props["organization"] == {"type": "string", "nullable": True}
+    assert exp_props["location"] == {"type": "string", "nullable": True}
     assert exp_props["period"] == {"type": "string", "nullable": True}
+
+
+def test_deterministic_dossier_grounding_blocks_hallucinated_education_org_and_dates() -> None:
+    from outwall.schemas import TailoredExperienceSection, TailoredSkillGroup
+    from outwall.scoring.base import ScoringDossierInput
+
+    dossier = ScoringDossierInput(
+        headline="Senior Packet Systems Engineer",
+        summary="6+ years building DPDK and Linux packet forwarding.",
+        experience_highlights=[
+            ExperienceHighlight(
+                organization="CoreNet Labs",
+                role="Senior Packet Systems Engineer",
+                location="Vancouver, BC",
+                period="Jan 2022 - Dec 2025",
+                title_variants={
+                    "telecom": "Senior Packet Systems Engineer",
+                    "systems": "Senior Kernel Platform Engineer",
+                },
+                highlights=["Built 40Gbps DPDK pipelines."],
+                technologies=["C++", "DPDK"],
+            )
+        ],
+        education=[
+            EducationEntry(
+                degree="M.A.Sc. Electrical and Computer Engineering",
+                institution="Pacific Institute of Technology",
+                location="Vancouver, BC",
+                period="2017 - 2019",
+                note="Thesis: Programmable Kernel Datapaths",
+            )
+        ],
+        publications=["Rivera, A. 'NIC Pacing.' NetSys, 2019."],
+    )
+
+    llm_output = TailoredResumePayload(
+        headline="Senior Packet Systems Engineer",
+        summary="Experienced kernel systems engineer.",
+        skill_groups=[TailoredSkillGroup(category="Core", items=["C++", "DPDK"])],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Senior Kernel Platform Engineer",
+                location=None,
+                period="Jan 2022 - Present",  # LLM wrongly changed end date to Present!
+                bullets=["Built 40Gbps DPDK pipelines."],
+            ),
+            TailoredExperienceSection(
+                organization="Fabricated Cloud Inc",
+                role="Principal Wizard",
+                location="Nowhere",
+                period="2020 - 2021",
+                bullets=["Invented imaginary role."],
+            ),
+        ],
+        education_lines=["Bachelor of Science in Computer Science (Invented)"],
+        matched_keywords=["DPDK"],
+        gap_talking_points=[],
+    )
+
+    guarded = enforce_tailored_guardrails(llm_output, dossier, [])
+    assert len(guarded.experience_sections) == 1
+    sec = guarded.experience_sections[0]
+    assert sec.organization == "CoreNet Labs"
+    assert sec.role == "Senior Kernel Platform Engineer"  # verified title_variant allowed
+    assert sec.location == "Vancouver, BC"  # restored from Dossier
+    assert sec.period == "Jan 2022 - Dec 2025"  # Present overwritten with verified Dossier end date
+    assert guarded.education == dossier.education
+    assert guarded.publications == dossier.publications
+    assert guarded.education_lines == []

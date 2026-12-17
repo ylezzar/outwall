@@ -10,6 +10,7 @@ from pypdf import PdfReader
 
 from outwall.schemas import (
     CandidateHeaderInput,
+    EducationEntry,
     TailoredExperienceSection,
     TailoredResumeContent,
     TailoredSkillGroup,
@@ -171,3 +172,89 @@ def test_data_resumes_is_gitignored() -> None:
         check=False,
     )
     assert proc.returncode == 0
+
+
+def test_typst_reference_layout_unicode_normalization_and_six_bullets(tmp_path: Path) -> None:
+    content = TailoredResumeContent(
+        headline="Staff Systems & Network Engineer",
+        summary=(
+            "Built low\u2011latency kernel\u2011bypass packet planes\u00a0and telemetry "
+            "pipelines\u200b across distributed Linux fleets."
+        ),
+        skill_groups=[
+            TailoredSkillGroup(
+                category="Systems & Networking",
+                items=["C++", "DPDK", "eBPF", "Linux"],
+            ),
+            TailoredSkillGroup(category="Protocols", items=["TCP/IP", "QUIC", "BGP"]),
+        ],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Senior Systems Engineer",
+                location="Vancouver, BC",
+                period="Jan 2022 - Dec 2025",
+                bullets=[
+                    f"Delivered low\u2011latency dataplane milestone {i} across Linux clusters."
+                    for i in range(1, 7)
+                ],
+            ),
+            TailoredExperienceSection(
+                organization="EdgeWave Systems",
+                role="Network Software Engineer",
+                location="Toronto, ON",
+                period="May 2019 - Dec 2021",
+                bullets=[
+                    "Built automated BGP route-health validators in Python and Go.",
+                    "Reduced failover convergence time across edge PoPs.",
+                ],
+            ),
+        ],
+        education=[
+            EducationEntry(
+                degree="M.A.Sc. Electrical and Computer Engineering",
+                institution="Pacific Institute of Technology",
+                location="Vancouver, BC",
+                period="2017 - 2019",
+                note="Thesis: Programmable Packet Scheduling in Linux Kernel Datapaths",
+            ),
+            EducationEntry(
+                degree="B.Sc. Computer Engineering",
+                institution="Lakeshore University",
+                location="Waterloo, ON",
+                period="2013 - 2017",
+            ),
+        ],
+        publications=[
+            'Rivera, A., et al. "Packet Pacing on Commodity NICs." NetSys Conf, 2019.'
+        ],
+    )
+    result = compile_one_page_resume(
+        session_id="sess-ref-layout",
+        content=content,
+        candidate_header=CandidateHeaderInput(
+            full_name="Alex Rivera",
+            location="Vancouver, BC",
+            phone="+1-555-010-2222",
+            email="alex@example.com",
+            linkedin="linkedin.com/in/alex-rivera",
+        ),
+        output_root=tmp_path,
+    )
+
+    assert result.page_count == 1
+    assert result.compile_attempts == 1
+    data_text = (tmp_path / "sess-ref-layout" / "resume_data.json").read_text(encoding="utf-8")
+    assert "\u2011" not in data_text
+    assert "\u00a0" not in data_text
+    assert "\u200b" not in data_text
+    assert "low-latency kernel-bypass" in data_text
+
+    reader = PdfReader(str(result.pdf_path))
+    assert len(reader.pages) == 1
+    extracted = reader.pages[0].extract_text() or ""
+    assert "low-latency" in extracted
+    assert "CoreNet Labs, Vancouver, BC" in extracted
+    assert "Pacific Institute of Technology" in extracted
+    assert "Publications" in extracted
+    assert "milestone 6" in extracted

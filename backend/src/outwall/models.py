@@ -152,6 +152,12 @@ class Dossier(Base):
     verified_facts_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )
+    education_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    publications_json: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )

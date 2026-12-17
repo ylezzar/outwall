@@ -33,6 +33,7 @@ from outwall.tailoring.compiler import (
     ResumePageLimitError,
     TypstCompileError,
     compile_one_page_resume,
+    load_local_candidate_header,
     resolve_candidate_header,
 )
 from outwall.tailoring.guardrails import (
@@ -127,6 +128,8 @@ def _generate_and_compile(
             summary=guarded.summary,
             skill_groups=guarded.skill_groups,
             experience_sections=guarded.experience_sections,
+            education=guarded.education,
+            publications=guarded.publications,
             education_lines=guarded.education_lines,
         )
         interview_prep = InterviewPrepNotes(
@@ -134,10 +137,14 @@ def _generate_and_compile(
             gap_talking_points=guarded.gap_talking_points,
         )
 
+        stored_header = load_local_candidate_header(
+            tailor_session.user_id, settings.tailor_output_dir
+        )
         header = resolve_candidate_header(
             settings,
             user_display_name=user_display_name,
             override=candidate_header_override,
+            stored_header=stored_header,
         )
         compiled = compile_one_page_resume(
             session_id=tailor_session.id,

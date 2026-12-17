@@ -27,17 +27,23 @@ RESUME_DRAFT_SYSTEM_PROMPT = (
     "Draft a concise 1-page ATS-friendly tailored resume and interview preparation notes "
     "grounded ONLY in the candidate's verified Dossier and explicitly confirmed gap answers.\n"
     "HARD TRUTHFULNESS RULES:\n"
-    "1. NEVER fabricate employers, titles, dates, credentials, degrees, or skills.\n"
-    "2. NEVER include any skill listed in non_experience_guardrails (do_not_claim), "
+    "1. NEVER fabricate employers, titles, dates, locations, credentials, degrees, publications, "
+    "or skills.\n"
+    "2. Preserve exact organization, location, and period dates from Dossier experience_highlights "
+    "(never change a concrete end date to 'Present', and when title_variants are provided, choose "
+    "only the most relevant verified variant).\n"
+    "3. NEVER include any skill listed in non_experience_guardrails (do_not_claim), "
     "any 'none' gap answer, or any 'adjacent' gap answer in headline, summary, "
     "skill_groups, or experience_sections.\n"
-    "3. 'adjacent' items belong ONLY in gap_talking_points so the candidate can bridge "
+    "4. 'adjacent' items belong ONLY in gap_talking_points so the candidate can bridge "
     "them honestly in interviews.\n"
-    "4. NEVER invent numeric metrics, percentages, latencies, scales, or years of experience "
+    "5. NEVER invent numeric metrics, percentages, latencies, scales, or years of experience "
     "on newly confirmed skills when the user provided no numbers. Phrase them strictly "
     "using what the user actually confirmed.\n"
-    "5. Keep the resume tightly scoped to fit on a single US Letter page (max 4 concise "
-    "bullets per role, 2-3 line summary)."
+    "6. Education and publications are populated deterministically from the Dossier — "
+    "never invent degrees or institutions.\n"
+    "7. Target a crisp, full 1-page US Letter layout: 2-3 line summary, 4-6 concise bullets "
+    "for the most recent primary role, and 2-3 concise bullets for earlier roles."
 )
 
 
@@ -93,10 +99,11 @@ def tailored_resume_json_schema(
         "properties": {
             "organization": dict(nullable_string),
             "role": {"type": "string"},
+            "location": dict(nullable_string),
             "period": dict(nullable_string),
             "bullets": {"type": "array", "items": {"type": "string"}},
         },
-        "required": ["organization", "role", "period", "bullets"],
+        "required": ["organization", "role", "location", "period", "bullets"],
     }
     talking_point_schema: dict[str, Any] = {
         "type": "object",
@@ -148,6 +155,8 @@ def _serialize_dossier(dossier: ScoringDossierInput) -> dict[str, Any]:
             e.model_dump(mode="json") for e in dossier.experience_highlights
         ],
         "verified_facts": [f.model_dump(mode="json") for f in dossier.verified_facts],
+        "education": [ed.model_dump(mode="json") for ed in dossier.education],
+        "publications": list(dossier.publications),
         "non_experience_guardrails": [
             g.model_dump(mode="json") for g in dossier.non_experience_guardrails
         ],

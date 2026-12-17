@@ -612,6 +612,10 @@ export interface components {
             experience_highlights: components["schemas"]["ExperienceHighlight"][];
             /** Verified Facts */
             verified_facts?: components["schemas"]["VerifiedFact"][];
+            /** Education */
+            education?: components["schemas"]["EducationEntry"][];
+            /** Publications */
+            publications?: string[];
             /** Non Experience Guardrails */
             non_experience_guardrails: components["schemas"]["NonExperienceGuardrail"][];
             /** Source Format */
@@ -647,6 +651,10 @@ export interface components {
             experience_highlights?: components["schemas"]["ExperienceHighlight"][];
             /** Verified Facts */
             verified_facts?: components["schemas"]["VerifiedFact"][];
+            /** Education */
+            education?: components["schemas"]["EducationEntry"][];
+            /** Publications */
+            publications?: string[];
             /** Non Experience Guardrails */
             non_experience_guardrails?: components["schemas"]["NonExperienceGuardrail"][];
         };
@@ -657,6 +665,22 @@ export interface components {
         DossierYamlImportRequest: {
             /** Yaml Content */
             yaml_content: string;
+        };
+        /**
+         * EducationEntry
+         * @description Sanitized candidate education entry without personal contact PII.
+         */
+        EducationEntry: {
+            /** Degree */
+            degree: string;
+            /** Institution */
+            institution: string;
+            /** Location */
+            location?: string | null;
+            /** Period */
+            period?: string | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * ExpeditionCreateRequest
@@ -849,8 +873,14 @@ export interface components {
             organization?: string | null;
             /** Role */
             role: string;
+            /** Location */
+            location?: string | null;
             /** Period */
             period?: string | null;
+            /** Title Variants */
+            title_variants?: {
+                [key: string]: string;
+            };
             /** Highlights */
             highlights?: string[];
             /** Technologies */
@@ -1459,6 +1489,8 @@ export interface components {
             organization?: string | null;
             /** Role */
             role: string;
+            /** Location */
+            location?: string | null;
             /** Period */
             period?: string | null;
             /** Bullets */
@@ -1477,6 +1509,10 @@ export interface components {
             skill_groups?: components["schemas"]["TailoredSkillGroup"][];
             /** Experience Sections */
             experience_sections?: components["schemas"]["TailoredExperienceSection"][];
+            /** Education */
+            education?: components["schemas"]["EducationEntry"][];
+            /** Publications */
+            publications?: string[];
             /** Education Lines */
             education_lines?: string[];
         };

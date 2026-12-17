@@ -318,12 +318,24 @@ class NonExperienceGuardrail(BaseModel):
         return self
 
 
+class EducationEntry(BaseModel):
+    """Sanitized candidate education entry without personal contact PII."""
+
+    degree: str = Field(..., min_length=1, max_length=255)
+    institution: str = Field(..., min_length=1, max_length=255)
+    location: str | None = Field(default=None, max_length=128)
+    period: str | None = Field(default=None, max_length=128)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class ExperienceHighlight(BaseModel):
     """Sanitized candidate experience highlight without personal contact PII."""
 
     organization: str | None = None
     role: str = Field(..., min_length=1, max_length=255)
+    location: str | None = Field(default=None, max_length=128)
     period: str | None = None
+    title_variants: dict[str, str] = Field(default_factory=dict)
     highlights: list[str] = Field(default_factory=list)
     technologies: list[str] = Field(default_factory=list)
 
@@ -350,6 +362,8 @@ class DossierUpsertRequest(BaseModel):
     verified_skills: list[str] = Field(default_factory=list)
     experience_highlights: list[ExperienceHighlight] = Field(default_factory=list)
     verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    education: list[EducationEntry] = Field(default_factory=list)
+    publications: list[str] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
 
 
@@ -395,6 +409,8 @@ class DossierResponse(BaseModel):
     verified_skills: list[str]
     experience_highlights: list[ExperienceHighlight]
     verified_facts: list[VerifiedFact] = Field(default_factory=list)
+    education: list[EducationEntry] = Field(default_factory=list)
+    publications: list[str] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail]
     source_format: str
     created_at: datetime
@@ -603,6 +619,7 @@ class TailoredExperienceSection(BaseModel):
 
     organization: str | None = Field(default=None, max_length=255)
     role: str = Field(..., min_length=1, max_length=255)
+    location: str | None = Field(default=None, max_length=128)
     period: str | None = Field(default=None, max_length=128)
     bullets: list[str] = Field(default_factory=list)
 
@@ -614,6 +631,8 @@ class TailoredResumeContent(BaseModel):
     summary: str = Field(..., min_length=1, max_length=1200)
     skill_groups: list[TailoredSkillGroup] = Field(default_factory=list)
     experience_sections: list[TailoredExperienceSection] = Field(default_factory=list)
+    education: list[EducationEntry] = Field(default_factory=list)
+    publications: list[str] = Field(default_factory=list)
     education_lines: list[str] = Field(default_factory=list)
 
 

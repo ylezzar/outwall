@@ -15,6 +15,7 @@ from pypdf import PdfReader
 from outwall.config import Settings
 from outwall.schemas import (
     CandidateHeaderInput,
+    EducationEntry,
     TailoredExperienceSection,
     TailoredResumeContent,
     TailoredSkillGroup,
@@ -22,49 +23,85 @@ from outwall.schemas import (
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "resume.typ"
 _SAFE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_SAFE_USER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _TYPST_ESCAPE_RE = re.compile(r"([\\#$*_\[\]<>@`])")
+
+_UNICODE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("\u2011", "-"),
+    ("\u2010", "-"),
+    ("\u2212", "-"),
+    ("\u00a0", " "),
+    ("\u202f", " "),
+    ("\u2009", " "),
+    ("\u200b", ""),
+    ("\u200c", ""),
+    ("\u200d", ""),
+    ("\ufeff", ""),
+)
 
 _COMPACTION_LEVELS: tuple[dict[str, Any], ...] = (
     {
-        "font_pt": 10.0,
-        "margin_x_in": 0.50,
-        "margin_y_in": 0.45,
-        "section_gap_pt": 7.0,
-        "leading_em": 0.55,
-        "par_spacing_pt": 4.0,
-        "bullet_spacing_pt": 2.5,
-        "role_gap_pt": 4.0,
-        "max_bullets_recent": 4,
-        "max_bullets_older": 4,
+        "font_pt": 9.9,
+        "margin_x_in": 0.54,
+        "margin_top_in": 0.48,
+        "margin_bottom_in": 0.46,
+        "section_gap_em": 1.0,
+        "leading_em": 0.66,
+        "par_spacing_em": 0.68,
+        "bullet_spacing_em": 0.82,
+        "role_gap_em": 0.65,
+        "max_bullets_recent": 6,
+        "max_bullets_older": 3,
         "max_summary_chars": 900,
     },
     {
-        "font_pt": 9.5,
-        "margin_x_in": 0.42,
-        "margin_y_in": 0.38,
-        "section_gap_pt": 5.5,
-        "leading_em": 0.48,
-        "par_spacing_pt": 3.0,
-        "bullet_spacing_pt": 2.0,
-        "role_gap_pt": 3.0,
-        "max_bullets_recent": 4,
+        "font_pt": 9.4,
+        "margin_x_in": 0.46,
+        "margin_top_in": 0.40,
+        "margin_bottom_in": 0.38,
+        "section_gap_em": 0.82,
+        "leading_em": 0.58,
+        "par_spacing_em": 0.56,
+        "bullet_spacing_em": 0.66,
+        "role_gap_em": 0.50,
+        "max_bullets_recent": 5,
         "max_bullets_older": 3,
-        "max_summary_chars": 650,
+        "max_summary_chars": 700,
     },
     {
-        "font_pt": 9.0,
-        "margin_x_in": 0.36,
-        "margin_y_in": 0.32,
-        "section_gap_pt": 4.0,
-        "leading_em": 0.42,
-        "par_spacing_pt": 2.2,
-        "bullet_spacing_pt": 1.5,
-        "role_gap_pt": 2.2,
-        "max_bullets_recent": 3,
+        "font_pt": 8.9,
+        "margin_x_in": 0.40,
+        "margin_top_in": 0.34,
+        "margin_bottom_in": 0.32,
+        "section_gap_em": 0.66,
+        "leading_em": 0.50,
+        "par_spacing_em": 0.45,
+        "bullet_spacing_em": 0.52,
+        "role_gap_em": 0.38,
+        "max_bullets_recent": 4,
         "max_bullets_older": 2,
-        "max_summary_chars": 420,
+        "max_summary_chars": 480,
     },
 )
+
+
+def _normalize_unicode(text: str) -> str:
+    """Normalize exotic Unicode hyphens and invisible spaces for clean PDF font rendering."""
+    cleaned = text
+    for old, new in _UNICODE_REPLACEMENTS:
+        if old in cleaned:
+            cleaned = cleaned.replace(old, new)
+    return cleaned
+
+
+def _normalize_payload(value: Any) -> Any:
+    if isinstance(value, str):
+        return _normalize_unicode(value)
+    if isinstance(value, list):
+        return [_normalize_payload(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _normalize_payload(v) for k, v in value.items()}
+    return value
 
 
 class TypstCompileError(RuntimeError):
@@ -91,14 +128,52 @@ def escape_typst(text: str) -> str:
     return _TYPST_ESCAPE_RE.sub(r"\\\1", text)
 
 
+def _header_file_path(user_id: str, output_root: Path) -> Path:
+    if not _SAFE_USER_ID_RE.match(user_id):
+        raise ValueError(f"Invalid user_id for local candidate header path: {user_id!r}")
+    return output_root.resolve() / f"{user_id}_header.json"
+
+
+def save_local_candidate_header(
+    user_id: str,
+    header: CandidateHeaderInput,
+    output_root: Path,
+) -> Path:
+    """Persist local-only resume header fields under gitignored output_root."""
+    path = _header_file_path(user_id, output_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {k: v for k, v in header.model_dump(mode="json").items() if v is not None}
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def load_local_candidate_header(
+    user_id: str,
+    output_root: Path,
+) -> CandidateHeaderInput | None:
+    """Load local-only resume header fields if saved for user_id."""
+    if not _SAFE_USER_ID_RE.match(user_id):
+        return None
+    path = output_root.resolve() / f"{user_id}_header.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return CandidateHeaderInput.model_validate(raw)
+    except (OSError, ValueError):
+        return None
+
+
 def resolve_candidate_header(
     settings: Settings,
     user_display_name: str | None = None,
     override: CandidateHeaderInput | None = None,
+    stored_header: CandidateHeaderInput | None = None,
 ) -> CandidateHeaderInput:
-    """Resolve local-only candidate header from overrides, settings, and fallback display name."""
-    def _pick(ov_val: str | None, env_val: str | None, fallback: str | None = None) -> str | None:
-        for val in (ov_val, env_val, fallback):
+    """Resolve candidate header from override, env settings, stored YAML, and fallback."""
+
+    def _pick(*values: str | None) -> str | None:
+        for val in values:
             if val and val.strip():
                 return val.strip()
         return None
@@ -107,18 +182,39 @@ def resolve_candidate_header(
         full_name=_pick(
             override.full_name if override else None,
             settings.resume_candidate_name,
+            stored_header.full_name if stored_header else None,
             user_display_name or "Candidate",
         ),
-        email=_pick(override.email if override else None, settings.resume_candidate_email),
-        phone=_pick(override.phone if override else None, settings.resume_candidate_phone),
+        email=_pick(
+            override.email if override else None,
+            settings.resume_candidate_email,
+            stored_header.email if stored_header else None,
+        ),
+        phone=_pick(
+            override.phone if override else None,
+            settings.resume_candidate_phone,
+            stored_header.phone if stored_header else None,
+        ),
         location=_pick(
-            override.location if override else None, settings.resume_candidate_location
+            override.location if override else None,
+            settings.resume_candidate_location,
+            stored_header.location if stored_header else None,
         ),
         linkedin=_pick(
-            override.linkedin if override else None, settings.resume_candidate_linkedin
+            override.linkedin if override else None,
+            settings.resume_candidate_linkedin,
+            stored_header.linkedin if stored_header else None,
         ),
-        github=_pick(override.github if override else None, settings.resume_candidate_github),
-        website=_pick(override.website if override else None, settings.resume_candidate_website),
+        github=_pick(
+            override.github if override else None,
+            settings.resume_candidate_github,
+            stored_header.github if stored_header else None,
+        ),
+        website=_pick(
+            override.website if override else None,
+            settings.resume_candidate_website,
+            stored_header.website if stored_header else None,
+        ),
     )
 
 
@@ -148,6 +244,7 @@ def _compact_content(content: TailoredResumeContent, level: dict[str, Any]) -> d
             TailoredExperienceSection(
                 organization=sec.organization,
                 role=sec.role,
+                location=sec.location,
                 period=sec.period,
                 bullets=[b.strip() for b in sec.bullets[:cap] if b.strip()],
             ).model_dump(mode="json")
@@ -162,11 +259,25 @@ def _compact_content(content: TailoredResumeContent, level: dict[str, Any]) -> d
         if g.items
     ]
 
+    education = [
+        EducationEntry(
+            degree=edu.degree.strip(),
+            institution=edu.institution.strip(),
+            location=edu.location.strip() if edu.location else None,
+            period=edu.period.strip() if edu.period else None,
+            note=edu.note.strip() if edu.note else None,
+        ).model_dump(mode="json")
+        for edu in content.education
+    ]
+    publications = [pub.strip() for pub in content.publications if pub.strip()]
+
     return {
         "headline": content.headline.strip(),
         "summary": summary,
         "skill_groups": skill_groups,
         "experience_sections": sections,
+        "education": education,
+        "publications": publications,
         "education_lines": [line.strip() for line in content.education_lines if line.strip()],
     }
 
@@ -176,8 +287,8 @@ def _header_payload(header: CandidateHeaderInput) -> dict[str, Any]:
         part
         for part in (
             header.location,
-            header.email,
             header.phone,
+            header.email,
             header.linkedin,
             header.github,
             header.website,
@@ -217,11 +328,13 @@ def compile_one_page_resume(
 
     for attempt_idx in range(attempts):
         level = _COMPACTION_LEVELS[attempt_idx]
-        payload = {
-            "layout": level,
-            "header": header_json,
-            "content": _compact_content(content, level),
-        }
+        payload = _normalize_payload(
+            {
+                "layout": level,
+                "header": header_json,
+                "content": _compact_content(content, level),
+            }
+        )
         data_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
         try:

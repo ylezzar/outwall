@@ -1825,6 +1825,20 @@
             "type": "array",
             "title": "Verified Facts"
           },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/EducationEntry"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "publications": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Publications"
+          },
           "non_experience_guardrails": {
             "items": {
               "$ref": "#/components/schemas/NonExperienceGuardrail"
@@ -1926,6 +1940,20 @@
             "type": "array",
             "title": "Verified Facts"
           },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/EducationEntry"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "publications": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Publications"
+          },
           "non_experience_guardrails": {
             "items": {
               "$ref": "#/components/schemas/NonExperienceGuardrail"
@@ -1952,6 +1980,65 @@
         ],
         "title": "DossierYamlImportRequest",
         "description": "Runtime YAML payload (e.g., master_experience.yaml) to import into a Dossier."
+      },
+      "EducationEntry": {
+        "properties": {
+          "degree": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Degree"
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Institution"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "degree",
+          "institution"
+        ],
+        "title": "EducationEntry",
+        "description": "Sanitized candidate education entry without personal contact PII."
       },
       "ExpeditionCreateRequest": {
         "properties": {
@@ -2328,6 +2415,18 @@
             "minLength": 1,
             "title": "Role"
           },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
           "period": {
             "anyOf": [
               {
@@ -2338,6 +2437,13 @@
               }
             ],
             "title": "Period"
+          },
+          "title_variants": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Title Variants"
           },
           "highlights": {
             "items": {
@@ -4070,6 +4176,18 @@
             "minLength": 1,
             "title": "Role"
           },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
           "period": {
             "anyOf": [
               {
@@ -4124,6 +4242,20 @@
             },
             "type": "array",
             "title": "Experience Sections"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/EducationEntry"
+            },
+            "type": "array",
+            "title": "Education"
+          },
+          "publications": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Publications"
           },
           "education_lines": {
             "items": {

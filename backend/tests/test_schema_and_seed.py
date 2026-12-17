@@ -67,9 +67,19 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "skills_json",
         "verified_skills_json",
         "verified_facts_json",
+        "education_json",
+        "publications_json",
         "experience_highlights_json",
         "non_experience_guardrails_json",
     }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0003_tailor_sessions")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols_after_0004 = {col["name"] for col in insp.get_columns("dossiers")}
+    assert "education_json" not in dossier_cols_after_0004
+    assert "publications_json" not in dossier_cols_after_0004
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0002_dossier_and_flare_scoring")
@@ -234,4 +244,33 @@ def test_migration_0003_handles_precreated_tailor_sessions_table(tmp_path: Path)
     assert "ix_tailor_sessions_job_id" in tailor_indexes
     ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
     assert "applied_tailor_session_id" in ujs_cols
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {"education_json", "publications_json"}.issubset(dossier_cols)
+    engine.dispose()
+
+
+def test_migration_0004_handles_precreated_dossier_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "precreated_dossier_cols.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0003_tailor_sessions")
+    engine = create_db_engine(db_url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN education_json JSON NOT NULL DEFAULT '[]'"
+        )
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN publications_json JSON NOT NULL DEFAULT '[]'"
+        )
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {"education_json", "publications_json"}.issubset(dossier_cols)
     engine.dispose()

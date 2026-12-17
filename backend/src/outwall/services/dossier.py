@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 
 from outwall.models import Dossier
 from outwall.schemas import (
+    CandidateHeaderInput,
     DossierAppendRequest,
     DossierResponse,
     DossierUpsertRequest,
+    EducationEntry,
     ExperienceHighlight,
     NonExperienceGuardrail,
     RoleArchetype,
@@ -88,6 +90,90 @@ def _flatten_strings(value: Any) -> list[str]:
             seen.add(lowered)
             deduped.append(item)
     return deduped
+
+
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    """Strip and deduplicate prose strings without splitting on commas."""
+    seen: set[str] = set()
+    deduped: list[str] = []
+    for item in items:
+        cleaned = str(item).strip()
+        if not cleaned:
+            continue
+        lowered = cleaned.lower()
+        if lowered not in seen:
+            seen.add(lowered)
+            deduped.append(cleaned)
+    return deduped
+
+
+_BULLET_META_KEYS = frozenset(
+    {"id", "tags", "facts", "metrics", "keywords", "category", "archetype"}
+)
+
+
+def _parse_experience_bullets(raw_bullets: Any) -> tuple[list[str], list[str]]:
+    """Extract full-sentence experience bullets and associated tags without comma splitting."""
+    if raw_bullets is None:
+        return [], []
+    if isinstance(raw_bullets, str):
+        text = raw_bullets.strip()
+        return ([text] if text else []), []
+    if not isinstance(raw_bullets, list):
+        return [], []
+
+    bullets: list[str] = []
+    tags: list[str] = []
+    for elem in raw_bullets:
+        if isinstance(elem, str):
+            cleaned = elem.strip()
+            if cleaned:
+                bullets.append(cleaned)
+            continue
+        if not isinstance(elem, dict):
+            continue
+
+        if elem.get("tags"):
+            tags.extend(_flatten_strings(elem.get("tags")))
+
+        primary: str | None = None
+        for key in ("text", "bullet", "statement", "summary"):
+            val = elem.get(key)
+            if isinstance(val, str) and val.strip():
+                primary = val.strip()
+                break
+
+        if primary is None:
+            for key, val in elem.items():
+                if str(key).strip().lower() in _BULLET_META_KEYS:
+                    continue
+                if isinstance(val, str) and val.strip():
+                    primary = val.strip()
+                    break
+
+        if primary:
+            bullets.append(primary)
+
+        raw_facts = elem.get("facts")
+        if isinstance(raw_facts, str):
+            raw_facts_list: list[Any] = [raw_facts]
+        elif isinstance(raw_facts, list):
+            raw_facts_list = raw_facts
+        else:
+            raw_facts_list = []
+
+        primary_lower = (primary or "").lower()
+        for fact in raw_facts_list:
+            if not isinstance(fact, str):
+                continue
+            cleaned_fact = fact.strip()
+            if not cleaned_fact:
+                continue
+            if primary_lower and cleaned_fact.lower() in primary_lower:
+                continue
+            bullets.append(cleaned_fact)
+
+    return _dedupe_preserve_order(bullets), _flatten_strings(tags)
 
 
 def _parse_work_authorization(raw: Any) -> WorkAuthorization:
@@ -170,20 +256,28 @@ def _parse_archetypes(raw: Any) -> list[RoleArchetype]:
         if isinstance(entry, str) and entry.strip():
             items.append(RoleArchetype(name=_cap(entry, 255), priority=(idx + 1) * 10))
         elif isinstance(entry, dict):
-            name = str(entry.get("name") or entry.get("title") or entry.get("role") or "").strip()
+            name = str(
+                entry.get("label")
+                or entry.get("name")
+                or entry.get("title")
+                or entry.get("role")
+                or ""
+            ).strip()
             if not name:
                 continue
+            desc_raw = entry.get("description") or entry.get("summary_template")
             items.append(
                 RoleArchetype(
                     name=_cap(name, 255),
-                    description=(
-                        str(entry["description"]).strip() if entry.get("description") else None
-                    ),
+                    description=str(desc_raw).strip() if desc_raw else None,
                     target_titles=_flatten_strings(
                         entry.get("target_titles") or entry.get("titles") or []
                     ),
                     key_strengths=_flatten_strings(
-                        entry.get("key_strengths") or entry.get("strengths") or []
+                        entry.get("key_strengths")
+                        or entry.get("strengths")
+                        or entry.get("priority_skills")
+                        or []
                     ),
                     priority=int(entry.get("priority", (idx + 1) * 10)),
                 )
@@ -340,28 +434,167 @@ def _parse_experience_highlights(raw: Any) -> list[ExperienceHighlight]:
     for entry in raw:
         if not isinstance(entry, dict):
             continue
-        role = str(entry.get("role") or entry.get("title") or entry.get("name") or "").strip()
+
+        title_variants: dict[str, str] = {}
+        for k, v in entry.items():
+            key_str = str(k).strip()
+            if key_str.startswith("title_") and isinstance(v, str) and v.strip():
+                variant_key = key_str.removeprefix("title_").strip()
+                if variant_key:
+                    title_variants[variant_key] = v.strip()
+        if isinstance(entry.get("titles"), dict):
+            for tk, tv in entry["titles"].items():
+                if isinstance(tv, str) and tv.strip():
+                    title_variants[str(tk).strip()] = tv.strip()
+
+        role = str(
+            entry.get("role")
+            or entry.get("title")
+            or entry.get("name")
+            or next(iter(title_variants.values()), "")
+        ).strip()
         if not role:
             continue
+
         org_raw = entry.get("organization") or entry.get("company")
+        location_raw = entry.get("location")
         period_raw = entry.get("period") or entry.get("dates")
+        parsed_bullets, bullet_tags = _parse_experience_bullets(
+            entry.get("highlights")
+            or entry.get("bullets")
+            or entry.get("achievements")
+            or []
+        )
+        explicit_tech = _flatten_strings(
+            entry.get("technologies") or entry.get("tech") or entry.get("skills") or []
+        )
+        combined_tech = _flatten_strings([*explicit_tech, *bullet_tags])
+
         items.append(
             ExperienceHighlight(
                 organization=str(org_raw).strip() if org_raw else None,
                 role=_cap(role, 255),
+                location=_cap(str(location_raw), 128) if location_raw else None,
                 period=str(period_raw).strip() if period_raw else None,
-                highlights=_flatten_strings(
-                    entry.get("highlights")
-                    or entry.get("bullets")
-                    or entry.get("achievements")
-                    or []
-                ),
-                technologies=_flatten_strings(
-                    entry.get("technologies") or entry.get("tech") or entry.get("skills") or []
-                ),
+                title_variants=title_variants,
+                highlights=parsed_bullets,
+                technologies=combined_tech,
             )
         )
     return items
+
+
+def _parse_education(raw: Any) -> list[EducationEntry]:
+    if not isinstance(raw, list):
+        return []
+    items: list[EducationEntry] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        degree = str(entry.get("degree") or "").strip()
+        institution = str(
+            entry.get("institution") or entry.get("school") or entry.get("university") or ""
+        ).strip()
+        if not degree or not institution:
+            continue
+        location_raw = entry.get("location")
+        period_raw = entry.get("period") or entry.get("dates")
+        note_raw = entry.get("note")
+        if not note_raw:
+            thesis_raw = entry.get("thesis") or entry.get("thesis_l1")
+            if isinstance(thesis_raw, str) and thesis_raw.strip():
+                t_clean = thesis_raw.strip()
+                if t_clean.lower().startswith("thesis:"):
+                    note_raw = t_clean
+                else:
+                    note_raw = f"Thesis: {t_clean}"
+        items.append(
+            EducationEntry(
+                degree=_cap(degree, 255),
+                institution=_cap(institution, 255),
+                location=_cap(str(location_raw), 128) if location_raw else None,
+                period=_cap(str(period_raw), 128) if period_raw else None,
+                note=_cap(str(note_raw), 500) if note_raw else None,
+            )
+        )
+    return items
+
+
+def _parse_publications(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    entries = [raw] if isinstance(raw, str | dict) else (list(raw) if isinstance(raw, list) else [])
+    results: list[str] = []
+    for entry in entries:
+        if isinstance(entry, str):
+            cleaned = entry.strip()
+            if cleaned:
+                results.append(cleaned)
+        elif isinstance(entry, dict):
+            base = str(entry.get("citation") or entry.get("title") or "").strip()
+            if not base:
+                continue
+            venue = str(entry.get("venue") or "").strip()
+            year = str(entry.get("year") or "").strip()
+            parts = [base]
+            if venue and venue.lower() not in base.lower():
+                parts.append(venue)
+            if year and year not in base:
+                parts.append(year)
+            results.append(", ".join(parts))
+    return _dedupe_preserve_order(results)
+
+
+def extract_candidate_header_from_yaml(yaml_content: str) -> CandidateHeaderInput | None:
+    """Extract local-only contact header fields from YAML before PII stripping."""
+    try:
+        loaded = yaml.safe_load(yaml_content)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(loaded, dict):
+        return None
+
+    containers: list[dict[str, Any]] = []
+    for key in ("contact", "contact_info", "personal_info", "candidate", "profile"):
+        val = loaded.get(key)
+        if isinstance(val, dict):
+            containers.append(val)
+    containers.append(loaded)
+
+    def _pick(*keys: str) -> str | None:
+        for container in containers:
+            for k in keys:
+                val = container.get(k)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+        return None
+
+    header = CandidateHeaderInput(
+        full_name=_pick("full_name", "name"),
+        email=_pick("email"),
+        phone=_pick("phone", "phone_number", "mobile", "telephone"),
+        location=_pick("location"),
+        linkedin=_pick("linkedin"),
+        github=_pick("github"),
+        website=_pick("website", "url"),
+    )
+    if any(
+        getattr(header, field)
+        for field in ("full_name", "email", "phone", "location", "linkedin", "github", "website")
+    ):
+        return header
+    return None
+
+
+def _extract_contact_work_authorization(loaded: dict[str, Any]) -> Any:
+    for key in ("contact", "contact_info", "personal_info"):
+        container = loaded.get(key)
+        if isinstance(container, dict):
+            for auth_key in ("work_authorization", "work_authorization_long", "authorization"):
+                val = container.get(auth_key)
+                if val:
+                    return val
+    return None
 
 
 def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
@@ -374,8 +607,9 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
     if not isinstance(loaded, dict):
         raise ValueError("Experience YAML must parse to a top-level mapping/object.")
 
+    contact_work_auth = _extract_contact_work_authorization(loaded)
     sanitized: dict[str, Any] = strip_pii(loaded)
-    if not sanitized:
+    if not sanitized and not contact_work_auth:
         raise ValueError("Experience YAML contained no importable fields after sanitization.")
 
     nested_profile: dict[str, Any] = {}
@@ -407,6 +641,7 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         or nested_profile.get("work_authorization")
         or nested_profile.get("authorization")
         or nested_profile.get("eligibility")
+        or contact_work_auth
     )
     archetypes_raw = (
         sanitized.get("role_archetypes")
@@ -441,6 +676,14 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         or sanitized.get("facts")
         or sanitized.get("verified_bullets")
     )
+    education_raw = sanitized.get("education")
+    publications_raw = sanitized.get("publications")
+    parsed_archetypes = _parse_archetypes(archetypes_raw)
+    if not headline_raw and parsed_archetypes:
+        headline_raw = parsed_archetypes[0].name
+    if not summary_raw and parsed_archetypes and parsed_archetypes[0].description:
+        summary_raw = parsed_archetypes[0].description
+
     categorized_skills = _parse_categorized_skills(skills_raw)
     explicit_flat = _flatten_strings(sanitized.get("verified_skills"))
     synced_verified = _sync_verified_skills(categorized_skills, explicit_flat)
@@ -449,11 +692,13 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         headline=_cap(str(headline_raw), 255) if headline_raw else None,
         summary=str(summary_raw).strip() if summary_raw else None,
         work_authorization=_parse_work_authorization(work_auth_raw),
-        role_archetypes=_parse_archetypes(archetypes_raw),
+        role_archetypes=parsed_archetypes,
         skills=categorized_skills,
         verified_skills=synced_verified,
         experience_highlights=_parse_experience_highlights(experience_raw),
         verified_facts=_parse_verified_facts(facts_raw),
+        education=_parse_education(education_raw),
+        publications=_parse_publications(publications_raw),
         non_experience_guardrails=_parse_guardrails(guardrails_raw),
     )
 
@@ -475,6 +720,8 @@ def upsert_dossier(
     synced_skills = _sync_verified_skills(payload.skills, payload.verified_skills)
     skills_dump = [cat.model_dump(mode="json") for cat in payload.skills]
     facts_dump = [fact.model_dump(mode="json") for fact in payload.verified_facts]
+    education_dump = [edu.model_dump(mode="json") for edu in payload.education]
+    publications_dump = _dedupe_preserve_order(payload.publications)
     guardrails_dump = [g.model_dump(mode="json") for g in payload.non_experience_guardrails]
 
     dossier = get_dossier(session, user_id)
@@ -493,6 +740,8 @@ def upsert_dossier(
                 item.model_dump(mode="json") for item in payload.experience_highlights
             ],
             verified_facts_json=facts_dump,
+            education_json=education_dump,
+            publications_json=publications_dump,
             non_experience_guardrails_json=guardrails_dump,
             source_format=source_format,
             created_at=now,
@@ -512,6 +761,8 @@ def upsert_dossier(
             item.model_dump(mode="json") for item in payload.experience_highlights
         ]
         dossier.verified_facts_json = facts_dump
+        dossier.education_json = education_dump
+        dossier.publications_json = publications_dump
         dossier.non_experience_guardrails_json = guardrails_dump
         dossier.source_format = source_format
         dossier.updated_at = now
@@ -591,12 +842,14 @@ def append_to_dossier(
         h_key = ((incoming_h.organization or "").strip().lower(), incoming_h.role.strip().lower())
         if h_key in highlight_index:
             target_h = highlight_index[h_key]
-            target_h.highlights = _flatten_strings(
+            target_h.highlights = _dedupe_preserve_order(
                 [*target_h.highlights, *incoming_h.highlights]
             )
             target_h.technologies = _flatten_strings(
                 [*target_h.technologies, *incoming_h.technologies]
             )
+            if incoming_h.location and not target_h.location:
+                target_h.location = incoming_h.location
             if incoming_h.period and not target_h.period:
                 target_h.period = incoming_h.period
         else:
@@ -650,6 +903,14 @@ def dossier_to_response(dossier: Dossier) -> DossierResponse:
         ],
         verified_facts=[
             VerifiedFact.model_validate(item) for item in (dossier.verified_facts_json or [])
+        ],
+        education=[
+            EducationEntry.model_validate(item) for item in (dossier.education_json or [])
+        ],
+        publications=[
+            str(pub).strip()
+            for pub in (dossier.publications_json or [])
+            if str(pub).strip()
         ],
         non_experience_guardrails=[
             NonExperienceGuardrail.model_validate(item)

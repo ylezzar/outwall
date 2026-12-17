@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, ValidationError
 from outwall.config import Settings
 from outwall.models import Job
 from outwall.schemas import (
+    EducationEntry,
     GapTalkingPoint,
     TailoredExperienceSection,
     TailoredSkillGroup,
@@ -62,6 +63,8 @@ class TailoredResumePayload(BaseModel):
     summary: str = Field(..., min_length=1, max_length=1200)
     skill_groups: list[TailoredSkillGroup] = Field(default_factory=list)
     experience_sections: list[TailoredExperienceSection] = Field(default_factory=list)
+    education: list[EducationEntry] = Field(default_factory=list)
+    publications: list[str] = Field(default_factory=list)
     education_lines: list[str] = Field(default_factory=list)
     matched_keywords: list[str] = Field(default_factory=list)
     gap_talking_points: list[GapTalkingPoint] = Field(default_factory=list)
