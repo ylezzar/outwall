@@ -2,8 +2,8 @@
 
 ## 1. OpenAPI Swift Codegen & SwiftPM Package Scaffold
 
-- [ ] 1.1 Implement `apple/scripts/gen_openapi_swift.py` using Python 3.12 stdlib to deterministically generate Swift 6 `Sendable` + `Codable` DTOs (`OpenAPITypes.swift`) and endpoint descriptors (`OpenAPIOperations.swift`) from frozen `docs/openapi.json` (preserving OpenAPI 3.1 `anyOf` nullability and `snake_case` -> `camelCase` `CodingKeys`), and run it to commit the initial generated files.
-- [ ] 1.2 Create `apple/Packages/OutwallKit/Package.swift` (`swift-tools-version: 6.0`, macOS 14+, iOS 17+) defining `OutwallAPI`, `OutwallCore`, `OutwallUI`, and `OutwallKitTests`, and update `.gitignore` for SwiftPM/Xcode generated artifacts (`apple/**/*.xcodeproj/`, `apple/**/*.xcuserdata/`).
+- [x] 1.1 Implement `apple/scripts/gen_openapi_swift.py` using Python 3.12 stdlib to deterministically generate Swift 6 `Sendable` + `Codable` DTOs (`OpenAPITypes.swift`) and endpoint descriptors (`OpenAPIOperations.swift`) from frozen `docs/openapi.json` (preserving OpenAPI 3.1 `anyOf` nullability and `snake_case` -> `camelCase` `CodingKeys`), and run it to commit the initial generated files.
+- [x] 1.2 Create `apple/Packages/OutwallKit/Package.swift` (`swift-tools-version: 6.0`, macOS 14+, iOS 17+) defining `OutwallAPI`, `OutwallCore`, `OutwallUI`, and `OutwallKitTests`, and update `.gitignore` for SwiftPM/Xcode generated artifacts (`apple/**/*.xcodeproj/`, `apple/**/*.xcuserdata/`).
 
 ## 2. Typed REST Client & Configurable Server Connection
 

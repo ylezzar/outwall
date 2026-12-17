@@ -45,3 +45,5 @@ master_experience.yaml
 .build/
 DerivedData/
 *.xcuserstate
+apple/**/*.xcodeproj/
+apple/**/*.xcuserdata/
