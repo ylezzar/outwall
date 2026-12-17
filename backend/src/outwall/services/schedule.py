@@ -15,6 +15,12 @@ from outwall.notifications.service import get_notification_channels_status
 from outwall.schemas import ScheduleResponse, ScheduleUpdateRequest
 
 
+def _ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt.astimezone(UTC) if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
 def validate_cron_expression(expr: str) -> str:
     """Validate a strict 5-field cron expression."""
     cleaned = " ".join(expr.strip().split())
@@ -87,13 +93,12 @@ def schedule_to_response(
     lock_ttl_seconds: int = 1800,
 ) -> ScheduleResponse:
     """Convert ORM UserSchedule + .env channel status into ScheduleResponse."""
-    ref = now or datetime.now(UTC)
+    ref = _ensure_utc(now) or datetime.now(UTC)
     lock_active = False
     if schedule.running_lock_owner and schedule.running_lock_acquired_at:
-        acquired = schedule.running_lock_acquired_at
-        if acquired.tzinfo is None:
-            acquired = acquired.replace(tzinfo=UTC)
-        lock_active = (ref - acquired).total_seconds() < lock_ttl_seconds
+        acquired = _ensure_utc(schedule.running_lock_acquired_at)
+        if acquired is not None:
+            lock_active = (ref - acquired).total_seconds() < lock_ttl_seconds
 
     min_flare = "amber" if schedule.notify_min_flare == "amber" else "green"
     return ScheduleResponse(
@@ -109,14 +114,14 @@ def schedule_to_response(
         auto_score=schedule.auto_score,
         notify_enabled=schedule.notify_enabled,
         notify_min_flare=min_flare,
-        next_run_at=schedule.next_run_at,
-        last_run_at=schedule.last_run_at,
+        next_run_at=_ensure_utc(schedule.next_run_at),
+        last_run_at=_ensure_utc(schedule.last_run_at),
         last_expedition_id=schedule.last_expedition_id,
         last_status=schedule.last_status,
         last_error=schedule.last_error,
         running_lock_active=lock_active,
         notification_channels=get_notification_channels_status(settings),
-        updated_at=schedule.updated_at,
+        updated_at=_ensure_utc(schedule.updated_at) or ref,
     )
 
 

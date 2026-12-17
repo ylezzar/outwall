@@ -324,3 +324,73 @@ def test_http_client_fails_fast_on_403_and_retries_503() -> None:
         assert calls_503 == 3
     finally:
         client_503.close()
+
+
+def test_http_client_paces_shared_workday_domain_and_respects_retry_after() -> None:
+    now = 100.0
+    sleeps: list[float] = []
+
+    def fake_monotonic() -> float:
+        return now
+
+    def fake_sleep(seconds: float) -> None:
+        nonlocal now
+        sleeps.append(seconds)
+        now += seconds
+
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.url.host == "cisco.wd5.myworkdayjobs.com" and calls == 2:
+            return httpx.Response(429, headers={"Retry-After": "4"})
+        return httpx.Response(200, json={"total": 1, "jobPostings": []})
+
+    client = PoliteHttpClient(
+        min_interval_seconds=0.25,
+        workday_min_interval_seconds=1.5,
+        max_retries=2,
+        backoff_base_seconds=0.5,
+        sleep_fn=fake_sleep,
+        monotonic_fn=fake_monotonic,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        client.post_json(
+            "https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/jobs",
+            json_body={},
+        )
+        client.post_json(
+            "https://cisco.wd5.myworkdayjobs.com/wday/cxs/cisco/Cisco_Careers/jobs",
+            json_body={},
+        )
+        # Subdomains share 1.5s Workday interval; second call hits 429 Retry-After: 4s
+        assert sleeps == [1.5, 4.0]
+        assert calls == 3
+    finally:
+        client.close()
+
+
+def test_workday_check_fails_fast_on_429_without_retry_amplification() -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(429, text="Too Many Requests")
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        connector = get_connector(
+            "workday",
+            "ciena",
+            {"tenant": "ciena", "wd_instance": "wd5", "site": "Careers"},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is False
+        assert "HTTP 429" in (health.error or "")
+        assert calls == 1
+    finally:
+        client.close()

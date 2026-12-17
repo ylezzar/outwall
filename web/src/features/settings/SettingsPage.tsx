@@ -35,10 +35,27 @@ const COMMON_TIMEZONES = [
   "Europe/London",
 ];
 
-function formatDateTime(iso: string | null | undefined): string {
+function formatDateTime(
+  iso: string | null | undefined,
+  timeZone?: string | null,
+): string {
   if (!iso) return "Not scheduled";
-  const date = new Date(iso);
+  const normalized =
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso)
+      ? `${iso}Z`
+      : iso;
+  const date = new Date(normalized);
   if (Number.isNaN(date.getTime())) return iso;
+  if (timeZone) {
+    try {
+      return date.toLocaleString(undefined, {
+        timeZone,
+        timeZoneName: "short",
+      });
+    } catch {
+      // Fallback to browser local formatting if timezone is invalid
+    }
+  }
   return date.toLocaleString();
 }
 
@@ -60,6 +77,10 @@ export function SettingsPage() {
   const [notifyMinFlare, setNotifyMinFlare] = useState<"green" | "amber">("green");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [savedScheduleSnapshot, setSavedScheduleSnapshot] = useState<{
+    next_run_at: string | null;
+    timezone: string;
+  } | null>(null);
   const [testResult, setTestResult] = useState<TestNotificationResponse | null>(null);
 
   useEffect(() => {
@@ -92,7 +113,7 @@ export function SettingsPage() {
     setErrorBanner(null);
     setSaveSuccess(false);
     try {
-      await updateScheduleMutation.mutateAsync({
+      const saved = await updateScheduleMutation.mutateAsync({
         enabled,
         cron_expression: cronExpression.trim(),
         timezone: timezone.trim(),
@@ -101,6 +122,10 @@ export function SettingsPage() {
         auto_score: autoScore,
         notify_enabled: notifyEnabled,
         notify_min_flare: notifyMinFlare,
+      });
+      setSavedScheduleSnapshot({
+        next_run_at: saved.next_run_at ?? null,
+        timezone: saved.timezone,
       });
       setSaveSuccess(true);
     } catch (err) {
@@ -152,7 +177,10 @@ export function SettingsPage() {
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           Schedule saved. Next run:{" "}
           <span className="font-mono-tabular font-medium">
-            {formatDateTime(schedule?.next_run_at)}
+            {formatDateTime(
+              savedScheduleSnapshot?.next_run_at ?? schedule?.next_run_at,
+              savedScheduleSnapshot?.timezone ?? schedule?.timezone,
+            )}
           </span>
         </div>
       )}
@@ -364,14 +392,14 @@ export function SettingsPage() {
               <div>
                 Next Run:{" "}
                 <span className="font-mono-tabular text-slate-200">
-                  {formatDateTime(schedule.next_run_at)}
+                  {formatDateTime(schedule.next_run_at, schedule.timezone)}
                 </span>
               </div>
               <div>
                 Last Run:{" "}
                 <span className="font-mono-tabular text-slate-200">
                   {schedule.last_run_at
-                    ? `${formatDateTime(schedule.last_run_at)} (${schedule.last_status ?? "ok"})`
+                    ? `${formatDateTime(schedule.last_run_at, schedule.timezone)} (${schedule.last_status ?? "ok"})`
                     : "Never"}
                 </span>
               </div>

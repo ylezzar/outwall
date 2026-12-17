@@ -83,6 +83,14 @@ def test_schedule_api_validation_and_dst_next_run_at(tmp_path: Path) -> None:
         assert body["enabled"] is True
         assert body["company_ids"] == ["apple"]
         assert body["next_run_at"] is not None
+        assert body["next_run_at"].endswith(("Z", "+00:00"))
+        assert body["updated_at"].endswith(("Z", "+00:00"))
+
+        reloaded_resp = client.get("/api/v1/schedule")
+        assert reloaded_resp.status_code == 200
+        reloaded_body = reloaded_resp.json()
+        assert reloaded_body["next_run_at"].endswith(("Z", "+00:00"))
+        assert reloaded_body["updated_at"].endswith(("Z", "+00:00"))
 
 
 def test_scheduler_enqueues_only_newly_unseen_jobs_and_preserves_existing(
@@ -317,6 +325,80 @@ def test_scheduler_overlap_protection_and_stale_lock_recovery(tmp_path: Path) ->
             orphan_after = session.get(Expedition, orphan_id)
             assert sched is not None and sched.running_lock_owner is None
             assert orphan_after is not None and orphan_after.status == "failed"
+    finally:
+        polite.close()
+    engine.dispose()
+
+
+def test_scheduler_preserves_mid_run_schedule_updates(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'sched_midrun.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    now = datetime(2026, 12, 16, 13, 0, 0, tzinfo=UTC)  # 08:00 EST
+
+    with session_factory() as session:
+        seed_defaults(session)
+        sched = session.scalar(
+            select(UserSchedule).where(UserSchedule.user_id == "local-default")
+        )
+        assert sched is not None
+        sched.enabled = True
+        sched.cron_expression = "0 8 * * *"
+        sched.timezone = "America/Toronto"
+        sched.next_run_at = now - timedelta(minutes=1)
+        session.commit()
+
+    def fake_run_expedition(session, _http, *, user_id: str, **_kwargs: object) -> Expedition:
+        # Simulate user editing cron to 10:00 AM EST (15:00 UTC) from another session mid-run
+        with session_factory() as other_session:
+            other_sched = other_session.scalar(
+                select(UserSchedule).where(UserSchedule.user_id == user_id)
+            )
+            assert other_sched is not None
+            other_sched.cron_expression = "0 10 * * *"
+            other_session.commit()
+
+        exp = Expedition(
+            triggered_by_user_id=user_id,
+            status="completed",
+            trigger_source="scheduled",
+            company_ids_json=["apple"],
+            stats_json={"raw_fetched": 0, "ready_for_flare": 0},
+        )
+        session.add(exp)
+        session.commit()
+        session.refresh(exp)
+        return exp
+
+    monkeypatch.setattr("outwall.worker.scheduler.run_expedition", fake_run_expedition)
+
+    settings = Settings(database_url=db_url)
+    polite = PoliteHttpClient(
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={})),
+        min_interval_seconds=0.0,
+    )
+    try:
+        scheduler = ExpeditionScheduler(
+            session_factory=session_factory,
+            http_client=polite,
+            settings=settings,
+        )
+        assert scheduler.tick(now=now) == 1
+
+        with session_factory() as session:
+            sched = session.scalar(
+                select(UserSchedule).where(UserSchedule.user_id == "local-default")
+            )
+            assert sched is not None
+            assert sched.cron_expression == "0 10 * * *"
+            # 10:00 EST on 2026-12-16 is 15:00 UTC (not 2026-12-17 13:00 UTC from old 8 AM cron)
+            assert sched.next_run_at is not None
+            assert sched.next_run_at.replace(tzinfo=UTC) == datetime(
+                2026, 12, 16, 15, 0, 0, tzinfo=UTC
+            )
     finally:
         polite.close()
     engine.dispose()

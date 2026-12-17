@@ -236,25 +236,34 @@ class ExpeditionScheduler:
                     sched.last_expedition_id = exp.id
                     sched.last_status = "completed"
                     sched.last_error = None
+                    session.commit()
                     executed += 1
 
                     if queued_count > 0 and self._scoring_worker is not None:
                         self._scoring_worker.wake()
                 except Exception as exc:
+                    session.rollback()
                     sched = session.get(UserSchedule, schedule_id)
                     if sched is not None:
                         sched.last_run_at = ref
                         sched.last_status = "failed"
                         sched.last_error = str(exc)
+                        session.commit()
                 finally:
+                    session.expire_all()
                     sched = session.get(UserSchedule, schedule_id)
                     if sched is not None:
+                        finish_ref = ref if now is not None else self._clock_fn()
                         sched.running_lock_owner = None
                         sched.running_lock_acquired_at = None
-                        sched.next_run_at = compute_next_run_at(
-                            sched.cron_expression, sched.timezone, after=ref
+                        sched.next_run_at = (
+                            compute_next_run_at(
+                                sched.cron_expression, sched.timezone, after=finish_ref
+                            )
+                            if sched.enabled
+                            else None
                         )
-                        sched.updated_at = ref
-                    session.commit()
+                        sched.updated_at = finish_ref
+                        session.commit()
 
         return executed

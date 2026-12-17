@@ -82,4 +82,35 @@ describe("SettingsPage", () => {
     expect(await screen.findByText(/Sent 2\/2 configured channel\(s\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Delivered via webhook/i)).toBeInTheDocument();
   });
+
+  it("formats next_run_at using the configured IANA timezone rather than UTC wall time", async () => {
+    const torontoSchedule = {
+      ...mockSchedule,
+      enabled: true,
+      cron_expression: "0 22 * * *",
+      timezone: "America/Toronto",
+      // 2026-12-17T03:00:00Z is 10:00 PM EST on Dec 16 in America/Toronto
+      next_run_at: "2026-12-17T03:00:00Z",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.toString(),
+          "http://localhost",
+        );
+        if (url.pathname === "/api/v1/companies") return jsonResp(mockCompanies);
+        if (url.pathname === "/api/v1/scoring/queue") return jsonResp(mockScoringQueueIdle);
+        if (url.pathname === "/api/v1/schedule") return jsonResp(torontoSchedule);
+        return jsonResp({ detail: "Not found" }, 404);
+      }),
+    );
+
+    renderWithProviders(<SettingsPage />);
+
+    const nextRunEl = await screen.findByText(/Next Run:/i);
+    expect(nextRunEl.textContent).toMatch(/10:00:00\s*PM|22:00:00/);
+    expect(nextRunEl.textContent).not.toMatch(/3:00:00\s*AM/);
+  });
 });
