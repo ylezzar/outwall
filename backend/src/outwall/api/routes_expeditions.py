@@ -14,6 +14,7 @@ from outwall.api.deps import (
     get_db,
     get_http_client,
     get_llm_http_client,
+    get_scoring_worker,
     get_sleep_fn,
 )
 from outwall.config import get_settings
@@ -27,8 +28,12 @@ from outwall.schemas import (
     ExpeditionStats,
 )
 from outwall.scoring.base import ScorerConfigError
+from outwall.scoring.providers import configured_fallback_targets
+from outwall.services.dossier import get_dossier
 from outwall.services.expedition import run_expedition
 from outwall.services.scoring import score_expedition
+from outwall.worker.queue import enqueue_jobs
+from outwall.worker.runner import ScoringWorker
 
 router = APIRouter(prefix="/api/v1/expeditions", tags=["expeditions"])
 
@@ -42,6 +47,7 @@ def _to_response(exp: Expedition) -> ExpeditionResponse:
         passed_pre_filter=int(raw_stats.get("passed_pre_filter", 0)),
         salary_rejected=int(raw_stats.get("salary_rejected", 0)),
         ready_for_flare=int(raw_stats.get("ready_for_flare", 0)),
+        queued_for_scoring=int(raw_stats.get("queued_for_scoring", 0)),
         errors=dict(raw_stats.get("errors") or {}),
     )
     return ExpeditionResponse(
@@ -50,6 +56,7 @@ def _to_response(exp: Expedition) -> ExpeditionResponse:
         started_at=exp.started_at,
         finished_at=exp.finished_at,
         status=exp.status,
+        trigger_source=exp.trigger_source or "manual",
         company_ids=list(exp.company_ids_json or []),
         stats=stats,
         raw_fetched=stats.raw_fetched,
@@ -58,6 +65,7 @@ def _to_response(exp: Expedition) -> ExpeditionResponse:
         passed_pre_filter=stats.passed_pre_filter,
         salary_rejected=stats.salary_rejected,
         ready_for_flare=stats.ready_for_flare,
+        queued_for_scoring=stats.queued_for_scoring,
         errors=stats.errors,
         scoring=raw_stats.get("scoring"),
     )
@@ -69,10 +77,12 @@ def trigger_expedition(
     db: Session = Depends(get_db),
     http_client: PoliteHttpClient = Depends(get_http_client),
     user_id: str = Depends(get_current_user_id),
+    worker: ScoringWorker | None = Depends(get_scoring_worker),
 ) -> ExpeditionResponse:
-    """Run an ATS ingestion and Stage-2 filtering expedition synchronously."""
+    """Run ATS ingestion + Stage-2 filtering and auto-enqueue newly unseen ready jobs."""
     req = payload or ExpeditionCreateRequest()
     settings = get_settings()
+    newly_unseen_ready: list[str] = []
     try:
         exp = run_expedition(
             session=db,
@@ -82,12 +92,35 @@ def trigger_expedition(
             max_batch=req.max_batch,
             usd_to_cad=settings.usd_to_cad,
             max_workers=settings.detail_fetch_max_workers,
+            trigger_source="manual",
+            out_newly_unseen_ready_ids=newly_unseen_ready,
         )
     except LookupError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+
+    if (
+        req.auto_score
+        and newly_unseen_ready
+        and get_dossier(db, user_id) is not None
+        and configured_fallback_targets(settings)
+    ):
+        queued = enqueue_jobs(
+            db,
+            user_id=user_id,
+            job_ids=newly_unseen_ready,
+            expedition_id=exp.id,
+        )
+        updated_stats = dict(exp.stats_json or {})
+        updated_stats["queued_for_scoring"] = queued
+        exp.stats_json = updated_stats
+        db.commit()
+        db.refresh(exp)
+        if queued > 0 and worker is not None:
+            worker.wake()
+
     return _to_response(exp)
 
 

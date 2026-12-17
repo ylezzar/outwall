@@ -142,6 +142,8 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
             "status": "ok",
             "database": "connected",
             "default_user_id": "local-default",
+            "worker_status": "idle",
+            "scheduler_status": "idle",
         }
 
         territories = client.get("/api/v1/territories").json()

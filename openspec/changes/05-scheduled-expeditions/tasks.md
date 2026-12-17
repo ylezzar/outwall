@@ -14,25 +14,25 @@
 
 ## 3. DB-Backed Scoring Queue & In-Process Worker
 
-- [ ] 3.1 Implement `backend/src/outwall/worker/leases.py` and `backend/src/outwall/worker/queue.py` providing atomic single-flight `worker_leases` acquisition/renewal/release, startup recovery of stale `in_flight` queue rows, idempotent `enqueue_jobs` (and `enqueue_all_pending`), `pre_score DESC` chunk claiming, pause/resume/retry-failed helpers, and non-secret queue status aggregation.
-- [ ] 3.2 Update `backend/src/outwall/services/expedition.py` (`run_expedition`) to accept `trigger_source` (`"manual"` | `"scheduled"`) and track newly unseen `ready_for_flare` job IDs so expeditions auto-enqueue only newly unseen ready jobs when `auto_score` is enabled with a valid automated scorer and Dossier.
-- [ ] 3.3 Implement `backend/src/outwall/worker/runner.py` (`ScoringWorker`) with daemon thread lifecycle + deterministic `run_once(now=...)`, proactive RPM pacing, `Retry-After` cooldown recovery, automatic fallback across `provider:model` targets on quota exhaustion or sustained `429`/`503` failures, hard-rule enforcement via `_persist_evaluated_state`, and post-batch digest notification dispatch.
+- [x] 3.1 Implement `backend/src/outwall/worker/leases.py` and `backend/src/outwall/worker/queue.py` providing atomic single-flight `worker_leases` acquisition/renewal/release, startup recovery of stale `in_flight` rows, idempotent `enqueue_jobs` (and `enqueue_all_pending`), `pre_score DESC` chunk claiming, pause/resume/retry-failed helpers, and non-secret queue status aggregation.
+- [x] 3.2 Update `backend/src/outwall/services/expedition.py` (`run_expedition`) to accept `trigger_source` (`"manual"` | `"scheduled"`) and track newly unseen `ready_for_flare` job IDs so expeditions auto-enqueue only newly unseen ready jobs when `auto_score` is enabled with a valid automated scorer and Dossier.
+- [x] 3.3 Implement `backend/src/outwall/worker/runner.py` (`ScoringWorker`) with daemon thread lifecycle + deterministic `run_once(now=...)`, proactive RPM pacing, `Retry-After` cooldown recovery, automatic fallback across `provider:model` targets on quota exhaustion or sustained `429`/`503` failures, hard-rule enforcement via `_persist_evaluated_state`, and post-batch digest notification dispatch.
 
 ## 4. Recurring Expedition Scheduler & Overlap Protection
 
-- [ ] 4.1 Implement `backend/src/outwall/services/schedule.py` for 5-field cron (`croniter`) and IANA timezone (`zoneinfo.ZoneInfo`) validation, DST-aware UTC `next_run_at` computation, and `GET`/`PUT` schedule persistence.
-- [ ] 4.2 Implement `backend/src/outwall/worker/scheduler.py` (`ExpeditionScheduler`) with deterministic `tick(now=...)`, strict overlap protection via `user_schedules.running_lock_owner` (`last_status = "skipped_overlap"`), stale lock/expedition recovery on startup, and newly-unseen-only auto-enqueueing.
-- [ ] 4.3 Wire `ScoringWorker` and `ExpeditionScheduler` into `create_app` lifespan (`backend/src/outwall/main.py`) with `enable_background_workers: bool | None = None` override (defaulting off or configurable in tests) and clean `SIGTERM` shutdown/lease release.
+- [x] 4.1 Implement `backend/src/outwall/services/schedule.py` for 5-field cron (`croniter`) and IANA timezone (`zoneinfo.ZoneInfo`) validation, DST-aware UTC `next_run_at` computation, and `GET`/`PUT` schedule persistence.
+- [x] 4.2 Implement `backend/src/outwall/worker/scheduler.py` (`ExpeditionScheduler`) with deterministic `tick(now=...)`, strict overlap protection via `user_schedules.running_lock_owner` (`last_status = "skipped_overlap"`), stale lock/expedition recovery on startup, and newly-unseen-only auto-enqueueing.
+- [x] 4.3 Wire `ScoringWorker` and `ExpeditionScheduler` into `create_app` lifespan (`backend/src/outwall/main.py`) with `enable_background_workers: bool | None = None` override (defaulting off or configurable in tests) and clean `SIGTERM` shutdown/lease release.
 
 ## 5. Digest Notification Adapters & Deduplication
 
-- [ ] 5.1 Implement `backend/src/outwall/notifications/` (`base.py`, `webhook.py`, `ntfy.py`, `email.py`, `service.py`) reading configuration strictly from `.env` `Settings` with injectable HTTP/SMTP transports for offline testing.
-- [ ] 5.2 Implement threshold filtering (`green` default or `amber`), digest formatting (direct posting URLs, Flare/AI score, territory, and salary vs. regional floor summary preserving `unlisted`), atomic `user_job_states.notified_at` stamping only when at least one adapter succeeds, and `send_test_notification` leaving `notified_at` untouched.
+- [x] 5.1 Implement `backend/src/outwall/notifications/` (`base.py`, `webhook.py`, `ntfy.py`, `email.py`, `service.py`) reading configuration strictly from `.env` `Settings` with injectable HTTP/SMTP transports for offline testing.
+- [x] 5.2 Implement threshold filtering (`green` default or `amber`), digest formatting (direct posting URLs, Flare/AI score, territory, and salary vs. regional floor summary preserving `unlisted`), atomic `user_job_states.notified_at` stamping only when at least one adapter succeeds, and `send_test_notification` leaving `notified_at` untouched.
 
 ## 6. REST API Endpoints, Single-Origin Static Serving & OpenAPI Contract
 
-- [ ] 6.1 Implement `backend/src/outwall/api/routes_scoring_queue.py` (`POST /api/v1/scoring/score-all` returning `202 Accepted`, `GET /api/v1/scoring/queue`, `POST /api/v1/scoring/queue/pause`, `POST /api/v1/scoring/queue/resume`, `POST /api/v1/scoring/queue/retry-failed`) and `backend/src/outwall/api/routes_schedule.py` (`GET /api/v1/schedule`, `PUT /api/v1/schedule`, `POST /api/v1/notifications/test`).
-- [ ] 6.2 Extend `backend/src/outwall/api/routes_expeditions.py` (`auto_score`, `trigger_source`, `queued_for_scoring` auto-enqueue) and `backend/src/outwall/api/routes_health.py` (additive worker/scheduler status), register new routers and `OUTWALL_STATIC_DIR` SPA static serving (never intercepting `/api/*` or `/health`) in `backend/src/outwall/main.py`, and regenerate `docs/openapi.json` via `make openapi`.
+- [x] 6.1 Implement `backend/src/outwall/api/routes_scoring_queue.py` (`POST /api/v1/scoring/score-all` returning `202 Accepted`, `GET /api/v1/scoring/queue`, `POST /api/v1/scoring/queue/pause`, `POST /api/v1/scoring/queue/resume`, `POST /api/v1/scoring/queue/retry-failed`) and `backend/src/outwall/api/routes_schedule.py` (`GET /api/v1/schedule`, `PUT /api/v1/schedule`, `POST /api/v1/notifications/test`).
+- [x] 6.2 Extend `backend/src/outwall/api/routes_expeditions.py` (`auto_score`, `trigger_source`, `queued_for_scoring` auto-enqueue) and `backend/src/outwall/api/routes_health.py` (additive worker/scheduler status), register new routers and `OUTWALL_STATIC_DIR` SPA static serving (never intercepting `/api/*` or `/health`) in `backend/src/outwall/main.py`, and regenerate `docs/openapi.json` via `make openapi`.
 
 ## 7. Self-Hosted Docker & Compose Deployment
 
