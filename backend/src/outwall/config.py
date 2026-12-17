@@ -55,6 +55,21 @@ class Settings(BaseSettings):
     scoring_backoff_base_seconds: float = 1.0
     scoring_timeout_seconds: float = 60.0
 
+    # Slice 4 Resume Tailoring Studio & local-only candidate header
+    # (never stored in Dossier or sent to LLM)
+    tailor_provider: str | None = None
+    tailor_output_dir: Path = Path("data/resumes")
+    typst_bin: str = "typst"
+    tailor_max_questions: int = 5
+    tailor_max_compile_attempts: int = 3
+    resume_candidate_name: str | None = None
+    resume_candidate_email: str | None = None
+    resume_candidate_phone: str | None = None
+    resume_candidate_location: str | None = None
+    resume_candidate_linkedin: str | None = None
+    resume_candidate_github: str | None = None
+    resume_candidate_website: str | None = None
+
     # Web PWA CORS origins (comma-separated or JSON array in OUTWALL_CORS_ORIGINS)
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"

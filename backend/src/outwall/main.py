@@ -15,6 +15,7 @@ from outwall.api.routes_dossier import router as dossier_router
 from outwall.api.routes_expeditions import router as expeditions_router
 from outwall.api.routes_health import router as health_router
 from outwall.api.routes_jobs import router as jobs_router
+from outwall.api.routes_tailor import router as tailor_router
 from outwall.api.routes_territories import router as territories_router
 from outwall.config import get_settings
 from outwall.connectors import PoliteHttpClient
@@ -87,6 +88,7 @@ def create_app(
     application.include_router(dossier_router)
     application.include_router(expeditions_router)
     application.include_router(jobs_router)
+    application.include_router(tailor_router)
 
     return application
 

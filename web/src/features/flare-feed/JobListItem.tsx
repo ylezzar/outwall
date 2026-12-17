@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { JobSummaryResponse } from "../../api/types";
 import { FlareBadge } from "../../components/FlareBadge";
@@ -71,6 +72,15 @@ export function JobListItem({
         <span className="font-mono-tabular text-slate-300">{salaryText}</span>
         {job.landing_odds && (
           <span className="text-slate-400">· {job.landing_odds}</span>
+        )}
+        {(job.tailored_resume_count ?? 0) > 0 && (
+          <span
+            aria-label={`${job.tailored_resume_count} tailored resumes`}
+            className="font-mono-tabular ml-auto inline-flex items-center gap-1 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/30"
+          >
+            <FileText className="h-2.5 w-2.5" />
+            {job.tailored_resume_count}
+          </span>
         )}
       </div>
     </button>

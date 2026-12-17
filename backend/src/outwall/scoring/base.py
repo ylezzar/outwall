@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from outwall.schemas import (
+    EducationEntry,
     ExperienceHighlight,
     FlareScoreOutput,
     NonExperienceGuardrail,
@@ -64,6 +65,8 @@ class ScoringDossierInput:
     verified_skills: list[str] = field(default_factory=list)
     experience_highlights: list[ExperienceHighlight] = field(default_factory=list)
     verified_facts: list[VerifiedFact] = field(default_factory=list)
+    education: list[EducationEntry] = field(default_factory=list)
+    publications: list[str] = field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = field(default_factory=list)
 
 

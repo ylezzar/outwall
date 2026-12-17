@@ -88,6 +88,9 @@ class Job(Base):
     user_states: Mapped[list["UserJobState"]] = relationship(
         back_populates="job", cascade="all, delete-orphan"
     )
+    tailor_sessions: Mapped[list["TailorSession"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan"
+    )
 
 
 class User(Base):
@@ -110,6 +113,9 @@ class User(Base):
     )
     dossier: Mapped["Dossier | None"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+    tailor_sessions: Mapped[list["TailorSession"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
     )
 
 
@@ -144,6 +150,12 @@ class Dossier(Base):
         JSON, nullable=False, default=list
     )
     verified_facts_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    education_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    publications_json: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list
     )
     non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(
@@ -276,6 +288,12 @@ class UserJobState(Base):
         nullable=True,
         index=True,
     )
+    applied_tailor_session_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("tailor_sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
@@ -283,3 +301,55 @@ class UserJobState(Base):
     user: Mapped["User"] = relationship(back_populates="job_states")
     job: Mapped["Job"] = relationship(back_populates="user_states")
     matched_territory: Mapped["Territory | None"] = relationship()
+
+
+class TailorSession(Base):
+    """User-scoped resume tailoring session, gap Q&A, Typst PDF metadata, and interview prep."""
+
+    __tablename__ = "tailor_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    job_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="awaiting_gap_answers"
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    gap_questions_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    gap_answers_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    tailored_content_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    interview_prep_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    pdf_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    typst_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pdf_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    compile_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    user: Mapped["User"] = relationship(back_populates="tailor_sessions")
+    job: Mapped["Job"] = relationship(back_populates="tailor_sessions")

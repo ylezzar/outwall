@@ -1,0 +1,398 @@
+"""Typst 1-page resume compiler, escaping helpers, and page-count gate."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pypdf import PdfReader
+
+from outwall.config import Settings
+from outwall.schemas import (
+    CandidateHeaderInput,
+    EducationEntry,
+    TailoredExperienceSection,
+    TailoredResumeContent,
+    TailoredSkillGroup,
+)
+
+_TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "resume.typ"
+_SAFE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_SAFE_USER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_TYPST_ESCAPE_RE = re.compile(r"([\\#$*_\[\]<>@`])")
+
+_UNICODE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("\u2011", "-"),
+    ("\u2010", "-"),
+    ("\u2212", "-"),
+    ("\u00a0", " "),
+    ("\u202f", " "),
+    ("\u2009", " "),
+    ("\u200b", ""),
+    ("\u200c", ""),
+    ("\u200d", ""),
+    ("\ufeff", ""),
+)
+
+_COMPACTION_LEVELS: tuple[dict[str, Any], ...] = (
+    {
+        "font_pt": 9.9,
+        "margin_x_in": 0.54,
+        "margin_top_in": 0.48,
+        "margin_bottom_in": 0.46,
+        "leading_em": 0.66,
+        "par_spacing_em": 0.68,
+        "bullet_spacing_em": 0.82,
+        "header_below_em": 1.0,
+        "section_above_em": 1.25,
+        "section_below_em": 0.72,
+        "skill_gap_em": 0.74,
+        "subline_gap_em": 0.52,
+        "role_first_above_em": 0.72,
+        "role_next_above_em": 1.0,
+        "role_below_em": 0.56,
+        "edu_above_em": 0.72,
+        "edu_below_em": 1.05,
+        "max_bullets_recent": 6,
+        "max_bullets_older": 3,
+        "max_summary_chars": 900,
+    },
+    {
+        "font_pt": 9.4,
+        "margin_x_in": 0.46,
+        "margin_top_in": 0.40,
+        "margin_bottom_in": 0.38,
+        "leading_em": 0.58,
+        "par_spacing_em": 0.56,
+        "bullet_spacing_em": 0.66,
+        "header_below_em": 0.80,
+        "section_above_em": 1.0,
+        "section_below_em": 0.56,
+        "skill_gap_em": 0.56,
+        "subline_gap_em": 0.44,
+        "role_first_above_em": 0.56,
+        "role_next_above_em": 0.80,
+        "role_below_em": 0.44,
+        "edu_above_em": 0.56,
+        "edu_below_em": 0.78,
+        "max_bullets_recent": 5,
+        "max_bullets_older": 3,
+        "max_summary_chars": 700,
+    },
+    {
+        "font_pt": 8.9,
+        "margin_x_in": 0.40,
+        "margin_top_in": 0.34,
+        "margin_bottom_in": 0.32,
+        "leading_em": 0.50,
+        "par_spacing_em": 0.45,
+        "bullet_spacing_em": 0.50,
+        "header_below_em": 0.65,
+        "section_above_em": 0.82,
+        "section_below_em": 0.45,
+        "skill_gap_em": 0.42,
+        "subline_gap_em": 0.36,
+        "role_first_above_em": 0.44,
+        "role_next_above_em": 0.64,
+        "role_below_em": 0.34,
+        "edu_above_em": 0.44,
+        "edu_below_em": 0.58,
+        "max_bullets_recent": 4,
+        "max_bullets_older": 2,
+        "max_summary_chars": 480,
+    },
+)
+
+
+def _normalize_unicode(text: str) -> str:
+    """Normalize exotic Unicode hyphens and invisible spaces for clean PDF font rendering."""
+    cleaned = text
+    for old, new in _UNICODE_REPLACEMENTS:
+        if old in cleaned:
+            cleaned = cleaned.replace(old, new)
+    return cleaned
+
+
+def _normalize_payload(value: Any) -> Any:
+    if isinstance(value, str):
+        return _normalize_unicode(value)
+    if isinstance(value, list):
+        return [_normalize_payload(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _normalize_payload(v) for k, v in value.items()}
+    return value
+
+
+class TypstCompileError(RuntimeError):
+    """Raised when the Typst binary is unavailable or fails to compile."""
+
+
+class ResumePageLimitError(RuntimeError):
+    """Raised when compiled resume PDF still exceeds 1 page after compaction retries."""
+
+
+@dataclass(slots=True)
+class CompileResult:
+    """Metadata for a successfully compiled 1-page Typst PDF."""
+
+    pdf_path: Path
+    typst_path: Path
+    pdf_filename: str
+    page_count: int
+    compile_attempts: int
+
+
+def escape_typst(text: str) -> str:
+    """Escape Typst markup characters for direct Typst string interpolation."""
+    return _TYPST_ESCAPE_RE.sub(r"\\\1", text)
+
+
+def _header_file_path(user_id: str, output_root: Path) -> Path:
+    if not _SAFE_USER_ID_RE.match(user_id):
+        raise ValueError(f"Invalid user_id for local candidate header path: {user_id!r}")
+    return output_root.resolve() / f"{user_id}_header.json"
+
+
+def save_local_candidate_header(
+    user_id: str,
+    header: CandidateHeaderInput,
+    output_root: Path,
+) -> Path:
+    """Persist local-only resume header fields under gitignored output_root."""
+    path = _header_file_path(user_id, output_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {k: v for k, v in header.model_dump(mode="json").items() if v is not None}
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def load_local_candidate_header(
+    user_id: str,
+    output_root: Path,
+) -> CandidateHeaderInput | None:
+    """Load local-only resume header fields if saved for user_id."""
+    if not _SAFE_USER_ID_RE.match(user_id):
+        return None
+    path = output_root.resolve() / f"{user_id}_header.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return CandidateHeaderInput.model_validate(raw)
+    except (OSError, ValueError):
+        return None
+
+
+def resolve_candidate_header(
+    settings: Settings,
+    user_display_name: str | None = None,
+    override: CandidateHeaderInput | None = None,
+    stored_header: CandidateHeaderInput | None = None,
+) -> CandidateHeaderInput:
+    """Resolve candidate header from override, env settings, stored YAML, and fallback."""
+
+    def _pick(*values: str | None) -> str | None:
+        for val in values:
+            if val and val.strip():
+                return val.strip()
+        return None
+
+    return CandidateHeaderInput(
+        full_name=_pick(
+            override.full_name if override else None,
+            settings.resume_candidate_name,
+            stored_header.full_name if stored_header else None,
+            user_display_name or "Candidate",
+        ),
+        email=_pick(
+            override.email if override else None,
+            settings.resume_candidate_email,
+            stored_header.email if stored_header else None,
+        ),
+        phone=_pick(
+            override.phone if override else None,
+            settings.resume_candidate_phone,
+            stored_header.phone if stored_header else None,
+        ),
+        location=_pick(
+            override.location if override else None,
+            settings.resume_candidate_location,
+            stored_header.location if stored_header else None,
+        ),
+        linkedin=_pick(
+            override.linkedin if override else None,
+            settings.resume_candidate_linkedin,
+            stored_header.linkedin if stored_header else None,
+        ),
+        github=_pick(
+            override.github if override else None,
+            settings.resume_candidate_github,
+            stored_header.github if stored_header else None,
+        ),
+        website=_pick(
+            override.website if override else None,
+            settings.resume_candidate_website,
+            stored_header.website if stored_header else None,
+        ),
+    )
+
+
+def build_pdf_filename(full_name: str | None) -> str:
+    """Build a recruiter-clean '<Name>_Resume.pdf' download filename."""
+    raw = (full_name or "").strip()
+    tokens = re.findall(r"[A-Za-z0-9]+", raw)
+    if not tokens:
+        return "Candidate_Resume.pdf"
+    joined = "_".join(tokens)[:80]
+    return f"{joined}_Resume.pdf"
+
+
+def _compact_content(content: TailoredResumeContent, level: dict[str, Any]) -> dict[str, Any]:
+    summary = content.summary.strip()
+    max_summary = int(level["max_summary_chars"])
+    if len(summary) > max_summary:
+        clipped = summary[: max_summary - 1].rsplit(" ", 1)[0].rstrip(".,;:")
+        summary = f"{clipped}."
+
+    max_recent = int(level["max_bullets_recent"])
+    max_older = int(level["max_bullets_older"])
+    sections: list[dict[str, Any]] = []
+    for idx, sec in enumerate(content.experience_sections):
+        cap = max_recent if idx == 0 else max_older
+        sections.append(
+            TailoredExperienceSection(
+                organization=sec.organization,
+                role=sec.role,
+                location=sec.location,
+                period=sec.period,
+                bullets=[b.strip() for b in sec.bullets[:cap] if b.strip()],
+            ).model_dump(mode="json")
+        )
+
+    skill_groups = [
+        TailoredSkillGroup(
+            category=g.category,
+            items=[item.strip() for item in g.items if item.strip()],
+        ).model_dump(mode="json")
+        for g in content.skill_groups
+        if g.items
+    ]
+
+    education = [
+        EducationEntry(
+            degree=edu.degree.strip(),
+            institution=edu.institution.strip(),
+            location=edu.location.strip() if edu.location else None,
+            period=edu.period.strip() if edu.period else None,
+            note=edu.note.strip() if edu.note else None,
+        ).model_dump(mode="json")
+        for edu in content.education
+    ]
+    publications = [pub.strip() for pub in content.publications if pub.strip()]
+
+    return {
+        "headline": content.headline.strip(),
+        "summary": summary,
+        "skill_groups": skill_groups,
+        "experience_sections": sections,
+        "education": education,
+        "publications": publications,
+        "education_lines": [line.strip() for line in content.education_lines if line.strip()],
+    }
+
+
+def _header_payload(header: CandidateHeaderInput) -> dict[str, Any]:
+    contact_parts = [
+        part
+        for part in (
+            header.location,
+            header.phone,
+            header.email,
+            header.linkedin,
+            header.github,
+            header.website,
+        )
+        if part and part.strip()
+    ]
+    return {
+        "full_name": (header.full_name or "Candidate").strip(),
+        "contact_parts": contact_parts,
+    }
+
+
+def compile_one_page_resume(
+    *,
+    session_id: str,
+    content: TailoredResumeContent,
+    candidate_header: CandidateHeaderInput,
+    output_root: Path,
+    typst_bin: str = "typst",
+    max_attempts: int = 3,
+) -> CompileResult:
+    """Compile tailored resume via Typst and enforce a strict 1-page PDF gate."""
+    if not _SAFE_SESSION_ID_RE.match(session_id):
+        raise ValueError(f"Invalid tailor session_id for local artifact path: {session_id!r}")
+
+    session_dir = (output_root / session_id).resolve()
+    session_dir.mkdir(parents=True, exist_ok=True)
+    typst_path = session_dir / "resume.typ"
+    data_path = session_dir / "resume_data.json"
+    pdf_path = session_dir / "resume.pdf"
+    shutil.copyfile(_TEMPLATE_PATH, typst_path)
+
+    pdf_filename = build_pdf_filename(candidate_header.full_name)
+    header_json = _header_payload(candidate_header)
+    attempts = max(1, min(max_attempts, len(_COMPACTION_LEVELS)))
+    last_page_count = 0
+
+    for attempt_idx in range(attempts):
+        level = _COMPACTION_LEVELS[attempt_idx]
+        payload = _normalize_payload(
+            {
+                "layout": level,
+                "header": header_json,
+                "content": _compact_content(content, level),
+            }
+        )
+        data_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        try:
+            proc = subprocess.run(
+                [typst_bin, "compile", str(typst_path), str(pdf_path)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise TypstCompileError(
+                f"Typst CLI '{typst_bin}' not found. Install Typst to compile 1-page PDFs."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise TypstCompileError("Typst PDF compilation timed out after 15s.") from exc
+
+        if proc.returncode != 0:
+            err_msg = (proc.stderr or proc.stdout or "Unknown Typst compile error").strip()
+            raise TypstCompileError(f"Typst compilation failed: {err_msg}")
+
+        reader = PdfReader(str(pdf_path))
+        last_page_count = len(reader.pages)
+        if last_page_count == 1:
+            return CompileResult(
+                pdf_path=pdf_path,
+                typst_path=typst_path,
+                pdf_filename=pdf_filename,
+                page_count=1,
+                compile_attempts=attempt_idx + 1,
+            )
+
+    if pdf_path.exists():
+        pdf_path.unlink()
+    raise ResumePageLimitError(
+        f"Compiled resume exceeded 1 page ({last_page_count} pages) after {attempts} attempts."
+    )

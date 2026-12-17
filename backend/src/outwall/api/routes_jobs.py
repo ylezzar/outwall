@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
 from outwall.config import get_settings
-from outwall.models import Job, Territory, UserJobState
+from outwall.models import Job, TailorSession, Territory, UserJobState
 from outwall.schemas import (
     BatchScoreIngestRequest,
     BatchScoreIngestResponse,
@@ -27,7 +27,11 @@ router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
 
 def _to_summary(
-    job: Job, state: UserJobState, territory: Territory | None
+    job: Job,
+    state: UserJobState,
+    territory: Territory | None,
+    *,
+    tailored_resume_count: int = 0,
 ) -> JobSummaryResponse:
     return JobSummaryResponse(
         id=job.id,
@@ -60,14 +64,25 @@ def _to_summary(
         scoring_model=state.scoring_model,
         scored_at=state.scored_at,
         status_updated_at=state.status_updated_at,
+        tailored_resume_count=tailored_resume_count,
+        applied_tailor_session_id=state.applied_tailor_session_id,
         updated_at=state.updated_at,
     )
 
 
 def _to_detail(
-    job: Job, state: UserJobState, territory: Territory | None
+    job: Job,
+    state: UserJobState,
+    territory: Territory | None,
+    *,
+    tailored_resume_count: int = 0,
 ) -> JobDetailResponse:
-    summary = _to_summary(job, state, territory)
+    summary = _to_summary(
+        job,
+        state,
+        territory,
+        tailored_resume_count=tailored_resume_count,
+    )
     return JobDetailResponse(
         **summary.model_dump(),
         description_text=job.description_text,
@@ -80,6 +95,23 @@ def _to_detail(
         resume_angle=state.resume_angle,
         notes=state.notes,
     )
+
+
+def _tailor_counts_for_jobs(
+    db: Session, *, user_id: str, job_ids: list[str]
+) -> dict[str, int]:
+    if not job_ids:
+        return {}
+    rows = db.execute(
+        select(TailorSession.job_id, func.count(TailorSession.id))
+        .where(
+            TailorSession.user_id == user_id,
+            TailorSession.job_id.in_(job_ids),
+            TailorSession.status == "completed",
+        )
+        .group_by(TailorSession.job_id)
+    ).all()
+    return {job_id: int(count) for job_id, count in rows}
 
 
 @router.get("/pending-batch", response_model=PendingBatchResponse)
@@ -208,7 +240,18 @@ def list_jobs(
         .limit(limit)
     )
     rows = db.execute(paged_stmt).all()
-    items = [_to_summary(job, state, territory) for job, state, territory in rows]
+    counts = _tailor_counts_for_jobs(
+        db, user_id=user_id, job_ids=[job.id for job, _state, _territory in rows]
+    )
+    items = [
+        _to_summary(
+            job,
+            state,
+            territory,
+            tailored_resume_count=counts.get(job.id, 0),
+        )
+        for job, state, territory in rows
+    ]
     return JobListResponse(total=total, limit=limit, offset=offset, items=items)
 
 
@@ -232,7 +275,13 @@ def get_job(
             detail=f"Job '{job_id}' not found.",
         )
     job, state, territory = row
-    return _to_detail(job, state, territory)
+    counts = _tailor_counts_for_jobs(db, user_id=user_id, job_ids=[job.id])
+    return _to_detail(
+        job,
+        state,
+        territory,
+        tailored_resume_count=counts.get(job.id, 0),
+    )
 
 
 @router.patch("/{job_id}/status", response_model=JobDetailResponse)
@@ -242,7 +291,7 @@ def patch_job_status(
     db: Session = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ) -> JobDetailResponse:
-    """Update user triage_status (saved/applied/dismissed) and/or notes for a job."""
+    """Update user triage_status, notes, and/or applied_tailor_session_id for a job."""
     try:
         job, state, territory = update_job_status(
             db,
@@ -255,4 +304,15 @@ def patch_job_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
-    return _to_detail(job, state, territory)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+    counts = _tailor_counts_for_jobs(db, user_id=user_id, job_ids=[job.id])
+    return _to_detail(
+        job,
+        state,
+        territory,
+        tailored_resume_count=counts.get(job.id, 0),
+    )

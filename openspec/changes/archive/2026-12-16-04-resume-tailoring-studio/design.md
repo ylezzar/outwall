@@ -85,7 +85,7 @@ The relational schema preserves Outwall's clean separation between shared catalo
 ### 5. Local-Only Candidate Header & PII Separation
 - **Decision:** Candidate contact details (`full_name`, `email`, `phone`, `location`, `linkedin`, `github`, `website`) are configured via `.env` (`OUTWALL_RESUME_CANDIDATE_*` settings in `config.py`) or passed as an optional transient `candidate_header` override in the tailor request, and injected **exclusively** into the local Typst `.typ` file at PDF compile time.
 - **Why:** Preserves Slice 2's strict invariant that `dossiers` never persist personal contact PII and external LLM APIs never receive candidate name, email, phone, or address.
-- **Recruiter-Clean Filename:** `build_pdf_filename(full_name)` converts `"Yacine Lezzar"` -> `"Yacine_Lezzar_Resume.pdf"` (sanitizing non-alphanumeric characters cleanly, falling back to `"Candidate_Resume.pdf"` if no name is configured).
+- **Recruiter-Clean Filename:** `build_pdf_filename(full_name)` converts `"Alex Rivera"` -> `"Alex_Rivera_Resume.pdf"` (sanitizing non-alphanumeric characters cleanly, falling back to `"Candidate_Resume.pdf"` if no name is configured).
 
 ### 6. Typst Template, Escaping, and Strict 1-Page Gate
 - **Decision:** Render a clean, single-column, ATS-parseable Typst template (`backend/src/outwall/tailoring/templates/resume.typ`) via Python string/template rendering with dedicated Typst escaping (`escape_typst(text)` escaping `\`, `#`, `$`, `*`, `_`, `[`, `]`, `<`, `>`, `@`, `` ` ``) so arbitrary JD/user text can never inject Typst markup or break compilation.

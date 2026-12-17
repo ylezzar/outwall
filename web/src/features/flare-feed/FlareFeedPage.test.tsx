@@ -21,6 +21,7 @@ function jsonResp(body: unknown, status = 200): Response {
 
 function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
   const details = structuredClone(mockJobDetails);
+  details["job-green-1"].tailored_resume_count = 2;
   const calls: Array<{ method: string; url: string; body?: unknown }> = [];
 
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -103,6 +104,8 @@ describe("FlareFeedPage", () => {
     expect(screen.getByText(/Minimal formal BGP route-reflector/i)).toBeInTheDocument();
     expect(screen.getByText(/Lead with kernel eBPF ring-buffer/i)).toBeInTheDocument();
     expect(screen.getByText(/Lead packet-plane performance/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tailor Resume/i })).toBeInTheDocument();
+    expect(screen.getByText("2 Tailored")).toBeInTheDocument();
 
     expect(
       calls.some(

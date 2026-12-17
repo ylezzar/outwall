@@ -42,4 +42,18 @@ export type DossierAppendRequest = Schemas["DossierAppendRequest"];
 export type DossierYamlImportRequest = Schemas["DossierYamlImportRequest"];
 export type DossierResponse = Schemas["DossierResponse"];
 
+export type CandidateHeaderInput = Schemas["CandidateHeaderInput"];
+export type TailorGapQuestion = Schemas["TailorGapQuestion"];
+export type TailorGapAnswerInput = Schemas["TailorGapAnswerInput"];
+export type GapDisposition = TailorGapAnswerInput["status"];
+export type TailorGapAnswerRecord = Schemas["TailorGapAnswerRecord"];
+export type TailoredSkillGroup = Schemas["TailoredSkillGroup"];
+export type TailoredExperienceSection = Schemas["TailoredExperienceSection"];
+export type TailoredResumeContent = Schemas["TailoredResumeContent"];
+export type GapTalkingPoint = Schemas["GapTalkingPoint"];
+export type InterviewPrepNotes = Schemas["InterviewPrepNotes"];
+export type TailorSessionCreateRequest = Schemas["TailorSessionCreateRequest"];
+export type TailorSessionConfirmRequest = Schemas["TailorSessionConfirmRequest"];
+export type TailorSessionResponse = Schemas["TailorSessionResponse"];
+
 export type HTTPValidationError = Schemas["HTTPValidationError"];

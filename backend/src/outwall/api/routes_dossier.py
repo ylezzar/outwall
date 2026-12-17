@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
+from outwall.config import get_settings
 from outwall.schemas import (
     DossierAppendRequest,
     DossierResponse,
@@ -15,10 +16,12 @@ from outwall.schemas import (
 from outwall.services.dossier import (
     append_to_dossier,
     dossier_to_response,
+    extract_candidate_header_from_yaml,
     get_dossier,
     import_dossier_yaml,
     upsert_dossier,
 )
+from outwall.tailoring.compiler import save_local_candidate_header
 
 router = APIRouter(prefix="/api/v1/dossier", tags=["dossier"])
 
@@ -74,4 +77,7 @@ def post_import_dossier_yaml(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+    header = extract_candidate_header_from_yaml(payload.yaml_content)
+    if header is not None:
+        save_local_candidate_header(user_id, header, output_root=get_settings().tailor_output_dir)
     return dossier_to_response(dossier)

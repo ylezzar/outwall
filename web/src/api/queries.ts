@@ -17,6 +17,8 @@ import type {
   JobListResponse,
   JobStatusUpdateRequest,
   ListJobsParams,
+  TailorSessionConfirmRequest,
+  TailorSessionCreateRequest,
   TerritoryBulkUpdateRequest,
 } from "./types";
 
@@ -28,6 +30,8 @@ export const queryKeys = {
   jobs: (params: ListJobsParams) => ["jobs", params] as const,
   jobsRoot: ["jobs"] as const,
   jobDetail: (jobId: string) => ["jobDetail", jobId] as const,
+  tailorSessions: (jobId: string) => ["tailorSessions", jobId] as const,
+  tailorSession: (sessionId: string) => ["tailorSession", sessionId] as const,
   dossier: ["dossier"] as const,
 };
 
@@ -196,6 +200,10 @@ export function useUpdateJobStatus() {
           ...previousDetail,
           triage_status: payload.triage_status ?? previousDetail.triage_status,
           notes: payload.notes !== undefined ? payload.notes : previousDetail.notes,
+          applied_tailor_session_id:
+            payload.applied_tailor_session_id !== undefined
+              ? payload.applied_tailor_session_id
+              : previousDetail.applied_tailor_session_id,
         });
       }
 
@@ -262,6 +270,64 @@ export function useImportDossierYaml() {
     mutationFn: (payload: DossierYamlImportRequest) => apiClient.importDossierYaml(payload),
     onSuccess: (updated) => {
       qc.setQueryData(queryKeys.dossier, updated);
+    },
+  });
+}
+
+export function useJobTailorSessions(jobId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.tailorSessions(jobId ?? ""),
+    queryFn: () => apiClient.listJobTailorSessions(jobId!),
+    enabled: Boolean(jobId) && enabled,
+  });
+}
+
+export function useTailorSession(sessionId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.tailorSession(sessionId ?? ""),
+    queryFn: () => apiClient.getTailorSession(sessionId!),
+    enabled: Boolean(sessionId),
+  });
+}
+
+export function useCreateTailorSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      jobId,
+      payload,
+    }: {
+      jobId: string;
+      payload?: TailorSessionCreateRequest | null;
+    }) => apiClient.createTailorSession(jobId, payload),
+    onSuccess: (session, { jobId }) => {
+      qc.setQueryData(queryKeys.tailorSession(session.id), session);
+      void qc.invalidateQueries({ queryKey: queryKeys.tailorSessions(jobId) });
+      if (session.status === "completed") {
+        void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+        void qc.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) });
+      }
+    },
+  });
+}
+
+export function useConfirmTailorSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      payload,
+    }: {
+      sessionId: string;
+      jobId: string;
+      payload: TailorSessionConfirmRequest;
+    }) => apiClient.confirmTailorSession(sessionId, payload),
+    onSuccess: (session, { jobId }) => {
+      qc.setQueryData(queryKeys.tailorSession(session.id), session);
+      void qc.invalidateQueries({ queryKey: queryKeys.tailorSessions(jobId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.dossier });
     },
   });
 }

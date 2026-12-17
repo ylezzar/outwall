@@ -28,7 +28,7 @@ The API SHALL expose `POST /api/v1/expeditions` to run ingestion + Stage-2 filte
 - **THEN** the service MUST fetch postings, apply territory/title/keyword/salary filters, persist `user_job_states`, and return an expedition object with `raw_fetched`, `new_unseen`, `territory_matched`, `passed_pre_filter`, `salary_rejected`, and `ready_for_flare` counts
 
 ### Requirement: Job Query and Pending-Batch Export
-The API SHALL expose `GET /api/v1/jobs` (supporting filters for `triage_status`, `flare`, `landing_odds`, `salary_status`, `company_id`, `territory_id`, `min_pre_score`, `search`, and pagination), `GET /api/v1/jobs/{id}`, and `GET /api/v1/jobs/pending-batch`. Job responses SHALL include Stage-3 scoring and triage metadata (`landing_odds`, `notes`, `scoring_provider`, `scoring_model`, `scored_at`, `status_updated_at` as defined on summary and detail schemas).
+The API SHALL expose `GET /api/v1/jobs` (with `triage_status`, `flare`, `landing_odds`, `salary_status`, `company_id`, `territory_id`, `min_pre_score`, `search`, and pagination), `GET /api/v1/jobs/{id}`, and `GET /api/v1/jobs/pending-batch`. Job payloads SHALL include Stage-3 scoring, triage, and resume-tailoring metadata (`tailored_resume_count`, `applied_tailor_session_id`).
 
 #### Scenario: Pending-batch endpoint returns full JD context for Stage-3 scoring
 - **WHEN** a client calls `GET /api/v1/jobs/pending-batch?limit=25`
@@ -41,6 +41,10 @@ The API SHALL expose `GET /api/v1/jobs` (supporting filters for `triage_status`,
 #### Scenario: Filtering jobs by salary_status returns exact salary-floor matches and rejects invalid values
 - **WHEN** a client calls `GET /api/v1/jobs?salary_status=meets_floor` or `GET /api/v1/jobs?salary_status=unlisted`
 - **THEN** the response MUST return only jobs for the active user with that `salary_status` and an accurate `total` pagination count, and calling `GET /api/v1/jobs?salary_status=invalid` MUST return `422 Unprocessable Entity`
+
+#### Scenario: Job summary and detail responses expose user-scoped tailored_resume_count and applied_tailor_session_id
+- **WHEN** user A completes 2 tailor sessions for a job and links session 2 as `applied_tailor_session_id`, while user B has 0 tailor sessions for the same shared job
+- **THEN** `GET /api/v1/jobs` and `GET /api/v1/jobs/{id}` for user A MUST report `tailored_resume_count == 2` and `applied_tailor_session_id == <session_2_id>`, while user B sees `tailored_resume_count == 0` and `applied_tailor_session_id == null`
 
 ### Requirement: Expedition Chunked Flare Scoring Endpoint
 The API SHALL expose `POST /api/v1/expeditions/{id}/score` to score expedition `{id}`'s `pending_flare` jobs in chunks via `gemini`, `openai`, `anthropic`, `ollama`, or `manual_batch`, returning `404` for missing expeditions and `400` if no Dossier exists for automated providers. Automated runs SHALL persist verdicts and update `expeditions.stats_json.scoring`; `manual_batch` SHALL return pending job IDs with zero LLM calls.
@@ -69,14 +73,18 @@ The API SHALL expose `POST /api/v1/jobs/scores` accepting strict Flare score ent
 - **THEN** the API MUST return `422 Unprocessable Entity` without modifying database state
 
 ### Requirement: User Job Triage Status and Notes Updates
-The API SHALL expose `PATCH /api/v1/jobs/{id}/status` to update a user's `triage_status` to `"saved"`, `"applied"`, or `"dismissed"` and/or update `notes` (requiring at least one of `triage_status` or `notes` in the request), recording `status_updated_at` and returning the updated full job detail. Subsequent expeditions and batch score ingestions MUST preserve `saved`, `applied`, and `dismissed` statuses.
+The API SHALL expose `PATCH /api/v1/jobs/{id}/status` to update a user's `triage_status` to `"saved"`, `"applied"`, or `"dismissed"`, update `notes`, and/or link `applied_tailor_session_id` (requiring at least one of `triage_status`, `notes`, or `applied_tailor_session_id` in the request), recording `status_updated_at` and returning the updated full job detail. Subsequent expeditions and batch score ingestions MUST preserve `saved`, `applied`, and `dismissed` statuses.
 
 #### Scenario: Updating job status and notes persists and survives re-ingestion
 - **WHEN** a client sends `PATCH /api/v1/jobs/{id}/status` with `triage_status: "saved"` and `notes: "Strong platform match"`
 - **THEN** the API MUST return `200 OK` with `triage_status == "saved"`, `notes == "Strong platform match"`, and a non-null `status_updated_at`, and re-running an expedition MUST preserve `triage_status == "saved"`
 
+#### Scenario: Linking a tailored resume session while marking applied validates ownership and job match
+- **WHEN** a client sends `PATCH /api/v1/jobs/{id}/status` with `triage_status: "applied"` and `applied_tailor_session_id` belonging to the active user and that `job_id`
+- **THEN** the API MUST return `200 OK` with `triage_status == "applied"` and `applied_tailor_session_id` persisted; if `applied_tailor_session_id` does not exist for that user or belongs to a different job, the API MUST return `404 Not Found` or `422 Unprocessable Entity` respectively
+
 #### Scenario: Invalid status transition or unknown job returns 422 or 404
-- **WHEN** a client sends `triage_status: "pending_flare"` or omits both `triage_status` and `notes` to `PATCH /api/v1/jobs/{id}/status`
+- **WHEN** a client sends `triage_status: "pending_flare"` or omits all of `triage_status`, `notes`, and `applied_tailor_session_id` to `PATCH /api/v1/jobs/{id}/status`
 - **THEN** the API MUST return `422 Unprocessable Entity`, and requesting an unknown `job_id` MUST return `404 Not Found`
 
 ### Requirement: Configurable CORS for Local and Self-Hosted Web Clients

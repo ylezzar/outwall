@@ -36,6 +36,8 @@ function dossierToDraft(d?: DossierResponse | null): DossierUpsertRequest {
     verified_skills: d?.verified_skills ?? [],
     experience_highlights: d?.experience_highlights ?? [],
     verified_facts: d?.verified_facts ?? [],
+    education: d?.education ?? [],
+    publications: d?.publications ?? [],
     non_experience_guardrails: d?.non_experience_guardrails ?? [],
   };
 }
@@ -511,6 +513,114 @@ export function DossierPage() {
               </div>
             </section>
           </div>
+
+          {/* Experience, Education & Publications Summary */}
+          {((draft.experience_highlights?.length ?? 0) > 0 ||
+            (draft.education?.length ?? 0) > 0 ||
+            (draft.publications?.length ?? 0) > 0) && (
+            <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-100">
+                  Imported Experience, Education & Publications
+                </h2>
+                <span className="text-xs text-slate-400">
+                  Managed via YAML import; preserved on save
+                </span>
+              </div>
+
+              {(draft.experience_highlights?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                    Experience ({draft.experience_highlights?.length ?? 0})
+                  </h3>
+                  <div className="space-y-2">
+                    {(draft.experience_highlights ?? []).map((exp, idx) => (
+                      <div
+                        key={`${exp.role}-${idx}`}
+                        className="rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-100">
+                            {exp.role}
+                          </span>
+                          {exp.period && (
+                            <span className="font-mono-tabular text-slate-400">
+                              {exp.period}
+                            </span>
+                          )}
+                        </div>
+                        {(exp.organization || exp.location) && (
+                          <div className="mt-0.5 text-slate-400">
+                            {[exp.organization, exp.location]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        )}
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {(exp.highlights ?? []).length} verified bullets
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(draft.education?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                    Education ({draft.education?.length ?? 0})
+                  </h3>
+                  <div className="space-y-2">
+                    {(draft.education ?? []).map((edu, idx) => (
+                      <div
+                        key={`${edu.degree}-${idx}`}
+                        className="rounded-lg border border-slate-800 bg-[#090d16] p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-100">
+                            {edu.degree}
+                          </span>
+                          {edu.period && (
+                            <span className="font-mono-tabular text-slate-400">
+                              {edu.period}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-slate-400">
+                          {[edu.institution, edu.location]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                        {edu.note && (
+                          <div className="mt-1 text-[11px] text-slate-300">
+                            {edu.note}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(draft.publications?.length ?? 0) > 0 && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                    Publications ({draft.publications?.length ?? 0})
+                  </h3>
+                  <ul className="space-y-1.5">
+                    {(draft.publications ?? []).map((pub, idx) => (
+                      <li
+                        key={`${pub}-${idx}`}
+                        className="rounded-lg border border-slate-800 bg-[#090d16] p-2.5 text-xs text-slate-300"
+                      >
+                        {pub}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Non-Experience Guardrails */}
           <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-5">

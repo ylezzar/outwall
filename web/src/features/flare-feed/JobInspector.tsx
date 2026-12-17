@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ExternalLink,
+  FileText,
   Sparkles,
   Target,
   XCircle,
@@ -20,6 +21,7 @@ interface JobInspectorProps {
   isUpdating: boolean;
   onTriage: (jobId: string, status: ManualTriageStatus) => void;
   onSaveNotes: (jobId: string, notes: string) => Promise<void>;
+  onTailorResume?: (job: JobDetailResponse) => void;
   onCloseMobile?: () => void;
 }
 
@@ -30,6 +32,7 @@ export function JobInspector({
   isUpdating,
   onTriage,
   onSaveNotes,
+  onTailorResume,
   onCloseMobile,
 }: JobInspectorProps) {
   const [notesDraft, setNotesDraft] = useState("");
@@ -136,6 +139,18 @@ export function JobInspector({
               {job.best_archetype}
             </span>
           )}
+          {(job.tailored_resume_count ?? 0) > 0 && (
+            <span className="font-mono-tabular inline-flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-300">
+              <FileText className="h-3 w-3" />
+              {job.tailored_resume_count} Tailored
+            </span>
+          )}
+          {job.applied_tailor_session_id && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" />
+              Applied w/ Tailored
+            </span>
+          )}
         </div>
 
         {/* Triage Action Bar */}
@@ -179,6 +194,20 @@ export function JobInspector({
             <XCircle className="h-3.5 w-3.5" />
             Dismiss
             <kbd className="font-mono-tabular ml-1 text-[10px] opacity-70">x</kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onTailorResume?.(job)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Tailor Resume
+            {(job.tailored_resume_count ?? 0) > 0 && (
+              <span className="font-mono-tabular rounded-full bg-sky-400/20 px-1.5 py-0.5 text-[10px] text-sky-100">
+                {job.tailored_resume_count}
+              </span>
+            )}
           </button>
 
           <a

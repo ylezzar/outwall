@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from alembic import command
-from outwall.database import create_db_engine, create_session_factory
+from outwall.database import Base, create_db_engine, create_session_factory
 from outwall.models import Company, Dossier, Job, Territory, User, UserJobState
 from outwall.seed import seed_defaults
 
@@ -36,6 +36,7 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "territories",
         "user_job_states",
         "dossiers",
+        "tailor_sessions",
     }.issubset(tables)
     ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
     assert {
@@ -46,15 +47,47 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "scored_at",
         "status_updated_at",
         "last_expedition_id",
+        "applied_tailor_session_id",
     }.issubset(ujs_cols)
+    tailor_cols = {col["name"] for col in insp.get_columns("tailor_sessions")}
+    assert {
+        "user_id",
+        "job_id",
+        "status",
+        "gap_questions_json",
+        "gap_answers_json",
+        "tailored_content_json",
+        "interview_prep_json",
+        "pdf_path",
+        "pdf_filename",
+        "page_count",
+    }.issubset(tailor_cols)
     dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
     assert {
         "skills_json",
         "verified_skills_json",
         "verified_facts_json",
+        "education_json",
+        "publications_json",
         "experience_highlights_json",
         "non_experience_guardrails_json",
     }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0003_tailor_sessions")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols_after_0004 = {col["name"] for col in insp.get_columns("dossiers")}
+    assert "education_json" not in dossier_cols_after_0004
+    assert "publications_json" not in dossier_cols_after_0004
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0002_dossier_and_flare_scoring")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "tailor_sessions" not in set(insp.get_table_names())
+    ujs_cols_after_0003 = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "applied_tailor_session_id" not in ujs_cols_after_0003
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0001_initial_schema")
@@ -187,3 +220,57 @@ def test_unique_constraints_enforced(db_session: Session) -> None:
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
+
+
+def test_migration_0003_handles_precreated_tailor_sessions_table(tmp_path: Path) -> None:
+    db_path = tmp_path / "precreated_tailor.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0002_dossier_and_flare_scoring")
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "tailor_sessions" in set(insp.get_table_names())
+    tailor_indexes = {idx["name"] for idx in insp.get_indexes("tailor_sessions")}
+    assert "ix_tailor_sessions_user_id" in tailor_indexes
+    assert "ix_tailor_sessions_job_id" in tailor_indexes
+    ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "applied_tailor_session_id" in ujs_cols
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {"education_json", "publications_json"}.issubset(dossier_cols)
+    engine.dispose()
+
+
+def test_migration_0004_handles_precreated_dossier_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "precreated_dossier_cols.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0003_tailor_sessions")
+    engine = create_db_engine(db_url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN education_json JSON NOT NULL DEFAULT '[]'"
+        )
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN publications_json JSON NOT NULL DEFAULT '[]'"
+        )
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {"education_json", "publications_json"}.issubset(dossier_cols)
+    engine.dispose()

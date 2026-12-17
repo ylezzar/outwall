@@ -7,6 +7,7 @@ import type {
   HealthResponse,
   JobDetailResponse,
   JobSummaryResponse,
+  TailorSessionResponse,
   TerritoryResponse,
 } from "../api/types";
 
@@ -131,6 +132,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Lead packet-plane performance, XDP/eBPF datapath filtering, and Linux kernel observability across global edge PoPs.",
@@ -174,6 +177,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Design low-overhead host network diagnostics and C++ telemetry collectors for fleet health.",
@@ -217,6 +222,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text:
       "Build Raft-backed metadata services and failure-recovery automation for petabyte storage clusters.",
@@ -260,6 +267,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-14T15:00:00Z",
     status_updated_at: "2026-12-14T16:00:00Z",
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-14T16:00:00Z",
     description_text: "Scale Anycast edge routing automation and DDoS mitigation pipelines.",
     min_base_floor: 185000,
@@ -302,6 +311,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-09T12:00:00Z",
     status_updated_at: "2026-12-09T14:00:00Z",
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-09T14:00:00Z",
     description_text: "Architect multi-region metrics and trace ingestion pipelines.",
     min_base_floor: 185000,
@@ -344,6 +355,8 @@ export const mockJobDetails: Record<string, JobDetailResponse> = {
     scoring_model: "gemini-2.5-flash",
     scored_at: "2026-12-15T18:05:00Z",
     status_updated_at: null,
+    tailored_resume_count: 0,
+    applied_tailor_session_id: null,
     updated_at: "2026-12-15T18:05:00Z",
     description_text: "Active TS/SCI security clearance and U.S. Citizenship required on day one.",
     min_base_floor: 195000,
@@ -392,6 +405,8 @@ export function toJobSummary(detail: JobDetailResponse): JobSummaryResponse {
     scoring_model: detail.scoring_model,
     scored_at: detail.scored_at,
     status_updated_at: detail.status_updated_at,
+    tailored_resume_count: detail.tailored_resume_count,
+    applied_tailor_session_id: detail.applied_tailor_session_id,
     updated_at: detail.updated_at,
   };
 }
@@ -527,6 +542,18 @@ export const mockDossier: DossierResponse = {
       created_at: "2026-12-15T12:00:00Z",
     },
   ],
+  education: [
+    {
+      degree: "M.A.Sc. Electrical and Computer Engineering",
+      institution: "Pacific Institute of Technology",
+      location: "Vancouver, BC",
+      period: "2017–2019",
+      note: "Thesis: Programmable Kernel Datapaths",
+    },
+  ],
+  publications: [
+    'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
+  ],
   non_experience_guardrails: [
     {
       skill: "SAP ABAP",
@@ -556,3 +583,150 @@ non_experience_guardrails:
   - skill: COBOL
     reason: Legacy mainframe language not in background
 `;
+
+export const mockMinimalPdfText = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>
+endobj
+xref
+0 4
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+trailer
+<< /Size 4 /Root 1 0 R >>
+startxref
+190
+%%EOF`;
+
+export const mockTailorSessionAwaiting: TailorSessionResponse = {
+  id: "tailor-sess-1",
+  user_id: "local-default",
+  job_id: "job-green-1",
+  status: "awaiting_gap_answers",
+  provider: "gemini",
+  model: "gemini-2.5-flash",
+  gap_questions: [
+    {
+      id: "gap-1",
+      skill: "Wireshark",
+      importance: "high",
+      jd_context: "Packet capture debugging with Wireshark",
+      question: "Have you used Wireshark for packet inspection?",
+    },
+    {
+      id: "gap-2",
+      skill: "BGP",
+      importance: "medium",
+      jd_context: "BGP route-reflector operations",
+      question: "Do you have direct BGP production experience?",
+    },
+    {
+      id: "gap-3",
+      skill: "Kubernetes",
+      importance: "low",
+      jd_context: "Kubernetes cluster deployment",
+      question: "Have you operated Kubernetes clusters?",
+    },
+  ],
+  gap_answers: [],
+  tailored_content: null,
+  interview_prep: null,
+  pdf_filename: null,
+  pdf_ready: false,
+  page_count: null,
+  compile_attempts: 0,
+  error_message: null,
+  created_at: "2026-12-16T15:00:00Z",
+  updated_at: "2026-12-16T15:00:00Z",
+};
+
+export const mockTailorSessionCompleted: TailorSessionResponse = {
+  id: "tailor-sess-1",
+  user_id: "local-default",
+  job_id: "job-green-1",
+  status: "completed",
+  provider: "gemini",
+  model: "gemini-2.5-flash",
+  gap_questions: mockTailorSessionAwaiting.gap_questions,
+  gap_answers: [
+    {
+      question_id: "gap-1",
+      skill: "Wireshark",
+      status: "confirmed",
+      user_context: "Used Wireshark to inspect NIC driver packet drops",
+      save_to_dossier: true,
+      remember_non_experience: false,
+    },
+    {
+      question_id: "gap-2",
+      skill: "BGP",
+      status: "adjacent",
+      user_context: "Built Anycast health checks alongside BGP teams",
+      save_to_dossier: false,
+      remember_non_experience: false,
+    },
+    {
+      question_id: "gap-3",
+      skill: "Kubernetes",
+      status: "none",
+      user_context: null,
+      save_to_dossier: false,
+      remember_non_experience: true,
+    },
+  ],
+  tailored_content: {
+    headline: "Staff Kernel & eBPF Systems Engineer",
+    summary:
+      "Systems and packet-plane engineer with deep Linux eBPF/XDP, DPDK, and Wireshark diagnostics.",
+    skill_groups: [
+      { category: "Systems & Networking", items: ["C++", "eBPF", "DPDK", "Wireshark"] },
+    ],
+    experience_sections: [
+      {
+        organization: "EdgeNet Systems",
+        role: "Senior Kernel Engineer",
+        period: "2022–Present",
+        bullets: [
+          "Cut p99 packet-drop latency by 42% using XDP/eBPF zero-copy rings.",
+          "Applied Wireshark: Used Wireshark to inspect NIC driver packet drops.",
+        ],
+      },
+    ],
+    education_lines: ["B.Sc. Computer Engineering"],
+  },
+  interview_prep: {
+    matched_keywords: ["eBPF", "DPDK", "Linux", "Wireshark"],
+    gap_talking_points: [
+      {
+        skill: "BGP",
+        disposition: "adjacent",
+        talking_point:
+          "Connect your Anycast edge health-check automation to BGP convergence troubleshooting.",
+      },
+    ],
+  },
+  pdf_filename: "Jane_Doe_Resume.pdf",
+  pdf_ready: true,
+  page_count: 1,
+  compile_attempts: 1,
+  error_message: null,
+  created_at: "2026-12-16T15:01:00Z",
+  updated_at: "2026-12-16T15:01:00Z",
+};
+
+export const mockTailorSessionZeroGapCompleted: TailorSessionResponse = {
+  ...mockTailorSessionCompleted,
+  id: "tailor-sess-zero",
+  job_id: "job-green-2",
+  gap_questions: [],
+  gap_answers: [],
+  pdf_filename: "Jane_Doe_Resume.pdf",
+};
