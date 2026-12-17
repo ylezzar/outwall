@@ -36,7 +36,7 @@
 
 ## 7. Self-Hosted Docker & Compose Deployment
 
-- [ ] 7.1 Add multi-stage `Dockerfile` (Node 24 PWA build + Python 3.12-slim + Typst CLI + Alembic entrypoint + `--workers 1` Uvicorn), `.dockerignore`, `docker-compose.yml` (default SQLite `./data:/app/data` + optional `postgres` profile via `DATABASE_URL`), and `.env.example` documenting all scoring, schedule, notification, and DB settings without secrets.
+- [x] 7.1 Add multi-stage `Dockerfile` (Node 24 PWA build + Python 3.12-slim + Typst CLI + Alembic entrypoint + `--workers 1` Uvicorn), `.dockerignore`, `docker-compose.yml` (default SQLite `./data:/app/data` + optional `postgres` profile via `DATABASE_URL`), and `.env.example` documenting all scoring, schedule, notification, and DB settings without secrets.
 
 ## 8. Backend Offline Fixture Tests
 

@@ -1,0 +1,47 @@
+services:
+  outwall:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${OUTWALL_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OUTWALL_STATIC_DIR: /app/static
+      OUTWALL_DATABASE_URL: ${DATABASE_URL:-sqlite+pysqlite:////app/data/outwall.db}
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-outwall}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-outwall}
+      POSTGRES_DB: ${POSTGRES_DB:-outwall}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-outwall} -d ${POSTGRES_DB:-outwall}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
