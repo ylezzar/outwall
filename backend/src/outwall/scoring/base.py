@@ -28,6 +28,19 @@ class ScorerConfigError(ScorerError):
 class ScorerTransientError(ScorerError):
     """Retryable upstream error (HTTP 429, 5xx, timeout, transport error)."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+        is_quota_exhausted: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
+        self.is_quota_exhausted = is_quota_exhausted
+
 
 class ScorerValidationError(ScorerError):
     """Retryable provider response format or Pydantic schema validation failure."""

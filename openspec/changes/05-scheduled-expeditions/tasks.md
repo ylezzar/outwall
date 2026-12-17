@@ -9,8 +9,8 @@
 
 ## 2. Scoring Engine Resilience (Retry-After, Quota Classification & Fallback Chain)
 
-- [ ] 2.1 Extend `ScorerTransientError` (`backend/src/outwall/scoring/base.py`) with `status_code`, `retry_after_seconds`, and `is_quota_exhausted`, and update `_HttpJsonScorer` (`backend/src/outwall/scoring/providers.py`) to parse integer and HTTP-date `Retry-After` headers and classify daily quota exhaustion (`RESOURCE_EXHAUSTED`, `insufficient_quota`, daily limit 429s) cleanly.
-- [ ] 2.2 Implement ordered `provider:model` fallback chain resolution (`OUTWALL_SCORING_FALLBACK_CHAIN`) in `backend/src/outwall/scoring/providers.py`, skipping targets lacking credentials with non-secret availability summaries and exposing chain metadata without ever leaking API keys.
+- [x] 2.1 Extend `ScorerTransientError` (`backend/src/outwall/scoring/base.py`) with `status_code`, `retry_after_seconds`, and `is_quota_exhausted`, and update `_HttpJsonScorer` (`backend/src/outwall/scoring/providers.py`) to parse integer and HTTP-date `Retry-After` headers and classify daily quota exhaustion (`RESOURCE_EXHAUSTED`, `insufficient_quota`, daily limit 429s) cleanly.
+- [x] 2.2 Implement ordered `provider:model` fallback chain resolution (`OUTWALL_SCORING_FALLBACK_CHAIN`) in `backend/src/outwall/scoring/providers.py`, skipping targets lacking credentials with non-secret availability summaries and exposing chain metadata without ever leaking API keys.
 
 ## 3. DB-Backed Scoring Queue & In-Process Worker
 
