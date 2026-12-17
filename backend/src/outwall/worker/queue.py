@@ -60,9 +60,11 @@ def recover_stale_queue_items(
             locked_at=None,
             updated_at=ref,
         )
+        .execution_options(synchronize_session=False)
     )
     res = session.execute(stmt)
     session.commit()
+    session.expire_all()
     return int(res.rowcount or 0)
 
 
@@ -189,6 +191,7 @@ def claim_next_chunk(
             update(ScoringQueueItem)
             .where(ScoringQueueItem.id.in_(non_pending_ids))
             .values(status="completed", updated_at=ref)
+            .execution_options(synchronize_session=False)
         )
         session.commit()
 
@@ -233,6 +236,7 @@ def claim_next_chunk(
             locked_at=ref,
             updated_at=ref,
         )
+        .execution_options(synchronize_session=False)
     )
     session.commit()
     for item, _j, _s, _t in rows:
@@ -272,6 +276,7 @@ def resume_worker(
                 ScoringQueueItem.status == "queued",
             )
             .values(next_attempt_at=None, updated_at=ref)
+            .execution_options(synchronize_session=False)
         )
     if ws.status == "paused":
         ws.status = "idle"

@@ -56,9 +56,11 @@ def acquire_or_renew_lease(
             heartbeat_at=ref,
             expires_at=expires_at,
         )
+        .execution_options(synchronize_session=False)
     )
     res = session.execute(stmt)
     session.commit()
+    session.expire_all()
     return int(res.rowcount or 0) > 0
 
 

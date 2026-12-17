@@ -119,6 +119,7 @@ class ExpeditionScheduler:
                     last_error="Recovered stale schedule lock after restart",
                     updated_at=ref,
                 )
+                .execution_options(synchronize_session=False)
             )
             session.execute(
                 update(Expedition)
@@ -128,8 +129,10 @@ class ExpeditionScheduler:
                     Expedition.started_at < cutoff,
                 )
                 .values(status="failed", finished_at=ref)
+                .execution_options(synchronize_session=False)
             )
             session.commit()
+            session.expire_all()
             return int(sched_res.rowcount or 0)
 
     def tick(self, *, now: datetime | None = None) -> int:
@@ -179,8 +182,10 @@ class ExpeditionScheduler:
                         running_lock_acquired_at=ref,
                         updated_at=ref,
                     )
+                    .execution_options(synchronize_session=False)
                 )
                 session.commit()
+                session.expire_all()
 
                 if int(lock_res.rowcount or 0) == 0:
                     sched = session.get(UserSchedule, schedule_id)
