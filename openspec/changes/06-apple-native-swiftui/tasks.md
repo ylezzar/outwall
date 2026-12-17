@@ -12,8 +12,8 @@
 
 ## 3. Core ViewModels, Salary Formatting & Notification Pipeline
 
-- [ ] 3.1 Implement `SalaryFormatter` (explicitly preserving `"Salary unlisted"` vs. regional `min_base_floor`), `FlareInboxViewModel` (bucket query mapping for Green/Amber/Saved/Applied/Red, Territory/Company/Salary Status/debounced search filters, pagination reset, and optimistic triage update + rollback), `JobDetailViewModel` (JD + gap loading and notes save), and `ExpeditionViewModel` (duplicate-launch guard, funnel telemetry state, adaptive queue polling, `"Score All Pending"`, pause/resume).
-- [ ] 3.2 Implement `GreenFlareNotificationCoordinator` (injectable `NotificationCenterClient` and `SeenGreenFlareStore` partitioned by `(serverURL, defaultUserId)`, baseline seeding on first sync, atomic seen-ID commit after delivery succeeds, `<= 3` individual vs. `> 3` summary coalescing, `Save`/`Open Posting` actions), `DeepLinkRouter` (`outwall://job/<id>` and APNs `userInfo["job_id"]`), and optional `NtfyRemoteNotificationSubscriber` over an injectable stream transport.
+- [x] 3.1 Implement `SalaryFormatter` (explicitly preserving `"Salary unlisted"` vs. regional `min_base_floor`), `FlareInboxViewModel` (bucket query mapping for Green/Amber/Saved/Applied/Red, Territory/Company/Salary Status/debounced search filters, pagination reset, and optimistic triage update + rollback), `JobDetailViewModel` (JD + gap loading and notes save), and `ExpeditionViewModel` (duplicate-launch guard, funnel telemetry state, adaptive queue polling, `"Score All Pending"`, pause/resume).
+- [x] 3.2 Implement `GreenFlareNotificationCoordinator` (injectable `NotificationCenterClient` and `SeenGreenFlareStore` partitioned by `(serverURL, defaultUserId)`, baseline seeding on first sync, atomic seen-ID commit after delivery succeeds, `<= 3` individual vs. `> 3` summary coalescing, `Save`/`Open Posting` actions), `DeepLinkRouter` (`outwall://job/<id>` and APNs `userInfo["job_id"]`), and optional `NtfyRemoteNotificationSubscriber` over an injectable stream transport.
 
 ## 4. Shared Multiplatform SwiftUI Views & Platform Integrations
 
