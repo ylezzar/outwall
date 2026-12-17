@@ -7,8 +7,8 @@
 
 ## 2. Typed REST Client & Configurable Server Connection
 
-- [ ] 2.1 Implement `HTTPTransport`, `URLSessionTransport`, `MockHTTPTransport`, `OutwallAPIError` (decoding FastAPI `detail` strings and validation error arrays for `400`/`404`/`422`/`5xx`), ISO-8601 fractional-second date decoding, and the `OutwallAPIClient` actor covering `/health`, `/api/v1/jobs`, `/api/v1/jobs/{job_id}`, `/api/v1/jobs/{job_id}/status`, `/api/v1/expeditions`, `/api/v1/companies`, `/api/v1/territories`, `/api/v1/scoring/queue`, `/api/v1/scoring/score-all`, `/api/v1/scoring/queue/{pause,resume}`, `/api/v1/schedule`, and `/api/v1/notifications/test`.
-- [ ] 2.2 Implement `ServerConfigurationStore` (presets and validation/normalization for `localhost`, Tailscale MagicDNS/CGNAT `100.64.0.0/10`, and HTTPS VPS URLs; non-local cleartext warning), `SecretStore` protocol + `KeychainSecretStore` for optional reverse-proxy bearer tokens, and `"Test Connection"` via `GET /health`.
+- [x] 2.1 Implement `HTTPTransport`, `URLSessionTransport`, `MockHTTPTransport`, `OutwallAPIError` (decoding FastAPI `detail` strings and validation error arrays for `400`/`404`/`422`/`5xx`), ISO-8601 fractional-second date decoding, and the `OutwallAPIClient` actor covering `/health`, `/api/v1/jobs`, `/api/v1/jobs/{job_id}`, `/api/v1/jobs/{job_id}/status`, `/api/v1/expeditions`, `/api/v1/companies`, `/api/v1/territories`, `/api/v1/scoring/queue`, `/api/v1/scoring/score-all`, `/api/v1/scoring/queue/{pause,resume}`, `/api/v1/schedule`, and `/api/v1/notifications/test`.
+- [x] 2.2 Implement `ServerConfigurationStore` (presets and validation/normalization for `localhost`, Tailscale MagicDNS/CGNAT `100.64.0.0/10`, and HTTPS VPS URLs; non-local cleartext warning), `SecretStore` protocol + `KeychainSecretStore` for optional reverse-proxy bearer tokens, and `"Test Connection"` via `GET /health`.
 
 ## 3. Core ViewModels, Salary Formatting & Notification Pipeline
 
