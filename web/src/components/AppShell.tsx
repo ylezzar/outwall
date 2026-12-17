@@ -1,7 +1,8 @@
-import { Compass, FileUser, Flame, Keyboard, MapPin } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Compass, FileUser, Flame, Keyboard, Loader2, MapPin, Settings } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { useHealth } from "../api/queries";
+import { queryKeys, useHealth, useScoringQueue } from "../api/queries";
 import { OfflineBanner } from "./OfflineBanner";
 import { ScoutWingMark } from "./ScoutWingMark";
 import { ShortcutsModal } from "./ShortcutsModal";
@@ -15,11 +16,35 @@ const NAV_ITEMS = [
   { to: "/expeditions", label: "Expeditions", icon: Compass },
   { to: "/territories", label: "Territories", icon: MapPin },
   { to: "/dossier", label: "Dossier", icon: FileUser },
+  { to: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: AppShellProps) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const health = useHealth();
+  const scoringQueue = useScoringQueue();
+  const qc = useQueryClient();
+  const prevCompletedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const completed = scoringQueue.data?.completed_in_run;
+    if (typeof completed !== "number") return;
+    if (prevCompletedRef.current !== null && completed > prevCompletedRef.current) {
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+      void qc.invalidateQueries({ queryKey: ["jobDetail"] });
+      void qc.invalidateQueries({ queryKey: ["expeditions"] });
+    }
+    prevCompletedRef.current = completed;
+  }, [scoringQueue.data?.completed_in_run, qc]);
+
+  const queueData = scoringQueue.data;
+  const showQueuePill =
+    queueData !== undefined &&
+    (queueData.status === "running" ||
+      queueData.status === "cooling_down" ||
+      queueData.queued_count > 0 ||
+      queueData.in_flight_count > 0 ||
+      queueData.paused);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -83,6 +108,29 @@ export function AppShell({ children }: AppShellProps) {
         </nav>
 
         <div className="space-y-2 border-t border-slate-800/80 p-3">
+          {showQueuePill && queueData && (
+            <NavLink
+              to="/expeditions"
+              className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-[11px] font-medium text-emerald-200 transition hover:border-emerald-500/50"
+            >
+              <span className="flex items-center gap-1.5">
+                {queueData.status === "running" && (
+                  <Loader2 className="h-3 w-3 animate-spin text-emerald-400" />
+                )}
+                <span>
+                  {queueData.paused
+                    ? "Queue Paused"
+                    : queueData.status === "cooling_down"
+                      ? "Cooling Down"
+                      : "Scoring Active"}
+                </span>
+              </span>
+              <span className="font-mono-tabular text-emerald-300">
+                {queueData.queued_count + queueData.in_flight_count} left
+              </span>
+            </NavLink>
+          )}
+
           <button
             type="button"
             onClick={() => setShortcutsOpen(true)}
@@ -154,7 +202,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-800 bg-[#0c1220]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-800 bg-[#0c1220]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <NavLink

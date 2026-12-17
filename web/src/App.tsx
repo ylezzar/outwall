@@ -4,6 +4,7 @@ import { AppShell } from "./components/AppShell";
 import { DossierPage } from "./features/dossier/DossierPage";
 import { ExpeditionsPage } from "./features/expeditions/ExpeditionsPage";
 import { FlareFeedPage } from "./features/flare-feed/FlareFeedPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { TerritoriesPage } from "./features/territories/TerritoriesPage";
 
 const queryClient = new QueryClient({
@@ -23,6 +24,7 @@ export function AppRoutes() {
         <Route path="/expeditions" element={<ExpeditionsPage />} />
         <Route path="/territories" element={<TerritoriesPage />} />
         <Route path="/dossier" element={<DossierPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>

@@ -56,4 +56,15 @@ export type TailorSessionCreateRequest = Schemas["TailorSessionCreateRequest"];
 export type TailorSessionConfirmRequest = Schemas["TailorSessionConfirmRequest"];
 export type TailorSessionResponse = Schemas["TailorSessionResponse"];
 
+export type FallbackTargetStatus = Schemas["FallbackTargetStatus"];
+export type ScoringQueueStatusResponse = Schemas["ScoringQueueStatusResponse"];
+export type ScoreAllResponse = Schemas["ScoreAllResponse"];
+export type ScoringQueueResumeRequest = Schemas["ScoringQueueResumeRequest"];
+export type ScoringQueueRetryResponse = Schemas["ScoringQueueRetryResponse"];
+export type NotificationChannelsStatus = Schemas["NotificationChannelsStatus"];
+export type ScheduleUpdateRequest = Schemas["ScheduleUpdateRequest"];
+export type ScheduleResponse = Schemas["ScheduleResponse"];
+export type NotificationChannelResult = Schemas["NotificationChannelResult"];
+export type TestNotificationResponse = Schemas["TestNotificationResponse"];
+
 export type HTTPValidationError = Schemas["HTTPValidationError"];

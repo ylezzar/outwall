@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Layers,
   Play,
   RefreshCw,
   Sparkles,
@@ -15,7 +16,9 @@ import {
   useCompanies,
   useExpeditions,
   useJobs,
+  useScoreAllPending,
   useScoreExpedition,
+  useScoringQueue,
   useTriggerExpedition,
   useUpdateCompany,
 } from "../../api/queries";
@@ -25,6 +28,7 @@ import type {
   ExpeditionScoreResponse,
   ScorerProviderName,
 } from "../../api/types";
+import { ScoringQueueBanner } from "./ScoringQueueBanner";
 
 const SCORER_PROVIDERS: Array<{ value: ScorerProviderName; label: string }> = [
   { value: "manual_batch", label: "Manual Batch (Export IDs)" },
@@ -51,13 +55,16 @@ export function ExpeditionsPage() {
   const [expandedRunErrors, setExpandedRunErrors] = useState<
     Record<string, boolean>
   >({});
+  const [scoreAllNotice, setScoreAllNotice] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const companiesQuery = useCompanies();
   const expeditionsQuery = useExpeditions(20);
   const pendingJobsQuery = useJobs({ triage_status: "pending_flare", limit: 1 });
+  const scoringQueueQuery = useScoringQueue();
   const triggerMutation = useTriggerExpedition();
   const scoreMutation = useScoreExpedition();
+  const scoreAllMutation = useScoreAllPending();
   const checkMutation = useCheckCompanies();
   const updateCompanyMutation = useUpdateCompany();
 
@@ -93,6 +100,7 @@ export function ExpeditionsPage() {
       const created = await triggerMutation.mutateAsync({
         company_ids: companyIds,
         max_batch: Math.max(1, Math.min(500, maxBatch || 50)),
+        auto_score: true,
       });
       setActiveExpeditionId(created.id);
     } catch (err) {
@@ -124,6 +132,21 @@ export function ExpeditionsPage() {
     } catch (err) {
       setErrorBanner(
         err instanceof ApiError ? err.detail : "Failed to score pending flares.",
+      );
+    }
+  };
+
+  const handleScoreAllPending = async () => {
+    setErrorBanner(null);
+    setScoreAllNotice(null);
+    try {
+      const res = await scoreAllMutation.mutateAsync();
+      setScoreAllNotice(
+        `Queued ${res.enqueued_count} newly added (${res.total_pending_backlog} total pending backlog).`,
+      );
+    } catch (err) {
+      setErrorBanner(
+        err instanceof ApiError ? err.detail : "Failed to enqueue pending backlog.",
       );
     }
   };
@@ -205,6 +228,10 @@ export function ExpeditionsPage() {
         >
           {errorBanner}
         </div>
+      )}
+
+      {scoringQueueQuery.data && (
+        <ScoringQueueBanner queue={scoringQueueQuery.data} />
       )}
 
       {/* Launch + Live Funnel Telemetry */}
@@ -375,6 +402,14 @@ export function ExpeditionsPage() {
                       </strong>
                     </span>
                   )}
+                  {(activeExpedition.queued_for_scoring ?? 0) > 0 && (
+                    <span className="text-slate-400">
+                      Auto-Queued:{" "}
+                      <strong className="font-mono-tabular text-emerald-300">
+                        {activeExpedition.queued_for_scoring}
+                      </strong>
+                    </span>
+                  )}
                 </div>
                 {scoringSummary && (
                   <div className="font-mono-tabular flex flex-wrap items-center gap-3">
@@ -446,6 +481,22 @@ export function ExpeditionsPage() {
                     ? "Scoring..."
                     : "Score Pending Flares"}
                 </button>
+
+                <button
+                  type="button"
+                  disabled={scoreAllMutation.isPending || pendingToScore === 0}
+                  onClick={() => void handleScoreAllPending()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  {scoreAllMutation.isPending ? "Queueing..." : "Score All Pending"}
+                </button>
+
+                {scoreAllNotice && (
+                  <span className="font-mono-tabular text-xs text-emerald-300">
+                    {scoreAllNotice}
+                  </span>
+                )}
 
                 {lastScoreResult && (
                   <span
