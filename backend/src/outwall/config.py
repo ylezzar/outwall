@@ -55,6 +55,35 @@ class Settings(BaseSettings):
     scoring_backoff_base_seconds: float = 1.0
     scoring_timeout_seconds: float = 60.0
 
+    # Slice 5 Background Scoring Queue, Scheduler, Notifications & Static SPA
+    workers_enabled: bool = True
+    scoring_rpm: int = 12
+    scoring_min_interval_seconds: float = 0.0
+    scoring_fallback_chain: str = ""
+    scoring_fallback_failure_threshold: int = 3
+    scoring_default_cooldown_seconds: float = 60.0
+    scoring_quota_cooldown_seconds: float = 3600.0
+    scoring_lease_ttl_seconds: int = 120
+    scoring_stale_item_ttl_seconds: int = 300
+    schedule_lock_ttl_seconds: int = 1800
+    scheduler_poll_seconds: float = 15.0
+    static_dir: Path | None = None
+    public_url: str = "http://localhost:8000"
+
+    # Digest Notifications (.env / environment only; never stored in DB or exposed by API)
+    notify_webhook_url: str | None = None
+    notify_webhook_bearer_token: str | None = None
+    notify_ntfy_url: str | None = None
+    notify_ntfy_token: str | None = None
+    notify_ntfy_priority: str = "default"
+    notify_smtp_host: str | None = None
+    notify_smtp_port: int = 587
+    notify_smtp_username: str | None = None
+    notify_smtp_password: str | None = None
+    notify_smtp_from: str | None = None
+    notify_smtp_to: str | None = None
+    notify_smtp_use_tls: bool = True
+
     # Slice 4 Resume Tailoring Studio & local-only candidate header
     # (never stored in Dossier or sent to LLM)
     tailor_provider: str | None = None

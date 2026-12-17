@@ -10,7 +10,17 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from outwall.database import Base, create_db_engine, create_session_factory
-from outwall.models import Company, Dossier, Job, Territory, User, UserJobState
+from outwall.models import (
+    Company,
+    Dossier,
+    Job,
+    ScoringQueueItem,
+    ScoringWorkerState,
+    Territory,
+    User,
+    UserJobState,
+    UserSchedule,
+)
 from outwall.seed import seed_defaults
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -37,6 +47,10 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "user_job_states",
         "dossiers",
         "tailor_sessions",
+        "worker_leases",
+        "scoring_queue_items",
+        "scoring_worker_state",
+        "user_schedules",
     }.issubset(tables)
     ujs_cols = {col["name"] for col in insp.get_columns("user_job_states")}
     assert {
@@ -45,10 +59,13 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "scoring_provider",
         "scoring_model",
         "scored_at",
+        "notified_at",
         "status_updated_at",
         "last_expedition_id",
         "applied_tailor_session_id",
     }.issubset(ujs_cols)
+    exp_cols = {col["name"] for col in insp.get_columns("expeditions")}
+    assert "trigger_source" in exp_cols
     tailor_cols = {col["name"] for col in insp.get_columns("tailor_sessions")}
     assert {
         "user_id",
@@ -72,6 +89,16 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "experience_highlights_json",
         "non_experience_guardrails_json",
     }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0004_dossier_education_publications")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "scoring_queue_items" not in set(insp.get_table_names())
+    assert "user_schedules" not in set(insp.get_table_names())
+    assert "worker_leases" not in set(insp.get_table_names())
+    assert "notified_at" not in {col["name"] for col in insp.get_columns("user_job_states")}
+    assert "trigger_source" not in {col["name"] for col in insp.get_columns("expeditions")}
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0003_tailor_sessions")
@@ -113,6 +140,13 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
     with session_factory() as session:
         seed_defaults(session)
         assert session.get(User, "local-default") is not None
+        assert session.get(ScoringWorkerState, "local-default") is not None
+        assert (
+            session.scalar(
+                select(UserSchedule).where(UserSchedule.user_id == "local-default")
+            )
+            is not None
+        )
     engine.dispose()
 
 
@@ -274,3 +308,38 @@ def test_migration_0004_handles_precreated_dossier_columns(tmp_path: Path) -> No
     dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
     assert {"education_json", "publications_json"}.issubset(dossier_cols)
     engine.dispose()
+
+
+def test_sqlite_file_engine_enables_wal_and_busy_timeout(tmp_path: Path) -> None:
+    db_path = tmp_path / "wal_check.db"
+    engine = create_db_engine(f"sqlite+pysqlite:///{db_path}")
+    with engine.connect() as conn:
+        journal_mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar_one()
+        busy_timeout = conn.exec_driver_sql("PRAGMA busy_timeout").scalar_one()
+        foreign_keys = conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one()
+    assert str(journal_mode).lower() == "wal"
+    assert int(busy_timeout) == 5000
+    assert int(foreign_keys) == 1
+    engine.dispose()
+
+
+def test_scoring_queue_unique_constraint_enforced(db_session: Session) -> None:
+    seed_defaults(db_session)
+    job = Job(
+        company_id="apple",
+        external_id="queue-dup-1",
+        title="Systems Engineer",
+        location_raw="Cupertino, CA",
+        locations_json=["Cupertino, CA"],
+        url="https://jobs.apple.com/en-us/details/queue-dup-1",
+    )
+    db_session.add(job)
+    db_session.flush()
+
+    db_session.add(ScoringQueueItem(user_id="local-default", job_id=job.id, priority_score=80))
+    db_session.commit()
+
+    db_session.add(ScoringQueueItem(user_id="local-default", job_id=job.id, priority_score=90))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()

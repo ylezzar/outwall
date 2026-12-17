@@ -8,7 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from outwall.config import get_settings
-from outwall.models import Company, Territory, User
+from outwall.models import (
+    Company,
+    ScoringWorkerState,
+    Territory,
+    User,
+    UserSchedule,
+)
 
 
 def load_defaults_config(seed_path: Path | None = None) -> dict[str, Any]:
@@ -71,5 +77,26 @@ def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
                     enabled=comp.get("enabled", True),
                 )
             )
+
+    if session.get(ScoringWorkerState, user_id) is None:
+        session.add(ScoringWorkerState(user_id=user_id))
+
+    existing_schedule = session.scalar(
+        select(UserSchedule).where(UserSchedule.user_id == user_id)
+    )
+    if existing_schedule is None:
+        session.add(
+            UserSchedule(
+                user_id=user_id,
+                enabled=False,
+                cron_expression="0 8 * * *",
+                timezone="America/Toronto",
+                company_ids_json=None,
+                max_batch=50,
+                auto_score=True,
+                notify_enabled=True,
+                notify_min_flare="green",
+            )
+        )
 
     session.commit()
