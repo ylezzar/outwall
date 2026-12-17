@@ -58,6 +58,10 @@ public struct SystemNotificationCenterClient: NotificationCenterClient {
             return .denied
         case .provisional:
             return .provisional
+        #if os(iOS)
+        case .ephemeral:
+            return .provisional
+        #endif
         case .notDetermined:
             return .notDetermined
         @unknown default:
