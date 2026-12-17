@@ -10,7 +10,8 @@ packages:
 targets:
   Outwall:
     type: application
-    platform: [iOS, macOS]
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources:
       - path: OutwallApp
     settings:
@@ -18,7 +19,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.outwall.app
         SWIFT_VERSION: "6.0"
         INFOPLIST_FILE: OutwallApp/Info.plist
-        CODE_SIGN_ENTITLEMENTS: OutwallApp/OutwallApp.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": OutwallApp/OutwallApp.entitlements
+        CODE_SIGN_STYLE: Automatic
     dependencies:
       - package: OutwallKit
         product: OutwallAPI
