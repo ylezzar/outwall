@@ -30,5 +30,5 @@
 
 ## 6. Makefile, CI Integration & Verification
 
-- [ ] 6.1 Add `apple-types`, `apple-types-check`, `apple-test`, `apple-build`, and `apple-check` targets to `Makefile`, and wire a new `apple-checks` job (`runs-on: macos-15`) executing `make apple-check` into `.github/workflows/ci.yml` so all new SwiftPM tests and OpenAPI drift checks run automatically in CI.
-- [ ] 6.2 Run `make apple-check`, `make check`, and `make web-check` locally to verify zero OpenAPI drift, zero modifications to `docs/openapi.json` / `backend/` / `web/`, and 100% passing offline test suites.
+- [x] 6.1 Add `apple-types`, `apple-types-check`, `apple-test`, `apple-build`, and `apple-check` targets to `Makefile`, and wire a new `apple-checks` job (`runs-on: macos-15`) executing `make apple-check` into `.github/workflows/ci.yml` so all new SwiftPM tests and OpenAPI drift checks run automatically in CI.
+- [x] 6.2 Run `make apple-check`, `make check`, and `make web-check` locally to verify zero OpenAPI drift, zero modifications to `docs/openapi.json` / `backend/` / `web/`, and 100% passing offline test suites.

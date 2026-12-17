@@ -5,7 +5,7 @@ BASE_URL ?= http://localhost:8000
 DOSSIER_YAML ?= master_experience.yaml
 PROVIDER ?= manual_batch
 
-.PHONY: help install lint test migrate migrate-check openapi openapi-check check dev smoke-live smoke-scoring web-install web-types web-types-check web-lint web-typecheck web-test web-build web-e2e web-check web-dev
+.PHONY: help install lint test migrate migrate-check openapi openapi-check check dev smoke-live smoke-scoring web-install web-types web-types-check web-lint web-typecheck web-test web-build web-e2e web-check web-dev apple-types apple-types-check apple-build apple-test apple-check
 
 help:
 	@echo "Outwall development targets:"
@@ -22,6 +22,8 @@ help:
 	@echo "  make web-install    Install web/ npm dependencies"
 	@echo "  make web-check      Run all frontend CI checks (types, lint, typecheck, Vitest, build, Playwright)"
 	@echo "  make web-dev        Start Vite dev server for web/ on port 5173"
+	@echo "  make apple-types    Regenerate Swift OpenAPI DTOs from docs/openapi.json"
+	@echo "  make apple-check    Run all Apple CI checks (OpenAPI Swift drift, build, Swift tests)"
 
 install:
 	@test -d $(VENV) || $(PYTHON) -m venv $(VENV)
@@ -103,3 +105,26 @@ web-check: web-types-check web-lint web-typecheck web-test web-build web-e2e
 
 web-dev:
 	cd web && npm run dev
+
+apple-types:
+	$(PYTHON) apple/scripts/gen_openapi_swift.py
+
+apple-types-check: apple-types
+	git diff --exit-code apple/Packages/OutwallKit/Sources/OutwallAPI/Generated
+
+apple-build:
+	cd apple/Packages/OutwallKit && swift build --disable-sandbox
+
+apple-test:
+	@DEV_DIR=$$(xcode-select -p); \
+	if [ -d "$$DEV_DIR/Library/Developer/Frameworks/Testing.framework" ]; then \
+		cd apple/Packages/OutwallKit && swift test --disable-sandbox \
+			-Xswiftc -F -Xswiftc "$$DEV_DIR/Library/Developer/Frameworks" \
+			-Xlinker -F -Xlinker "$$DEV_DIR/Library/Developer/Frameworks" \
+			-Xlinker -rpath -Xlinker "$$DEV_DIR/Library/Developer/Frameworks" \
+			-Xlinker -rpath -Xlinker "$$DEV_DIR/Library/Developer/usr/lib"; \
+	else \
+		cd apple/Packages/OutwallKit && swift test --disable-sandbox; \
+	fi
+
+apple-check: apple-types-check apple-build apple-test
