@@ -16,7 +16,6 @@ See `proposal.md` for motivation and the three `specs/*/spec.md` files for behav
 
 **Non-Goals:**
 - Adding server-side APNs device-token registration endpoints (`POST /api/v1/devices/apns`) or `.p8` push relay services to `backend/`.
-- Re-implementing Dossier YAML import, Territory floor CRUD, or Typst PDF Resume Tailoring editors inside the native Apple client.
 - Supporting watchOS, visionOS, Home Screen widgets, or offline queued write mutations.
 
 ## Decisions
@@ -69,20 +68,29 @@ apple/
     │   │   ├── ServerConfigurationStore.swift  # URL validation/normalization, presets, Keychain SecretStore
     │   │   ├── FlareInboxViewModel.swift       # Buckets, filters, pagination, optimistic swipe + rollback
     │   │   ├── JobDetailViewModel.swift        # JD + gap loader, notes persistence
-    │   │   ├── ExpeditionViewModel.swift       # Launch Expedition guard, funnel telemetry, queue polling
+    │   │   ├── ExpeditionViewModel.swift       # Launch Expedition guard, funnel telemetry, sources & queue
+    │   │   ├── TerritoriesViewModel.swift      # Territories CRUD + inline validation + bulk PUT
+    │   │   ├── DossierViewModel.swift          # Dossier 404 onboarding, PUT/PATCH & YAML import
+    │   │   ├── ScheduleViewModel.swift         # Recurring schedule GET/PUT + test notification
+    │   │   ├── TailorResumeViewModel.swift     # 3-step Skill Check -> Generating -> PDF Review & Apply
     │   │   ├── GreenFlareNotificationCoordinator.swift # Baseline seed, dedupe, coalescing, actions
     │   │   ├── NtfyRemoteNotificationSubscriber.swift  # Optional self-hosted ntfy JSON/SSE listener
     │   │   ├── DeepLinkRouter.swift            # outwall://job/<id> + APNs userInfo["job_id"]
     │   │   └── SalaryFormatter.swift           # Floor comparison preserving "Salary unlisted"
     │   └── OutwallUI/
     │       ├── Theme/OutwallTheme.swift        # Slate Scout Regiment palette, FlareBadge, tabular metrics
-    │       ├── Views/RootSplitView.swift       # NavigationSplitView + sidebar + searchable list
+    │       ├── Views/RootSplitView.swift       # Adaptive TabView (iOS compact) & NavigationSplitView (macOS/iPadOS)
     │       ├── Views/FlareListView.swift       # List, iOS swipeActions, filter bar, empty/error states
-    │       ├── Views/JobDetailView.swift       # Split-pane inspector + inline JD & gap summary
+    │       ├── Views/JobDetailView.swift       # Split-pane inspector, symmetrical actions & Tailor Resume launch
     │       ├── Views/JobGapSheetView.swift     # Dedicated JD + Gap modal sheet
     │       ├── Views/LaunchExpeditionSheet.swift # Company picker, max_batch, funnel telemetry, queue bar
+    │       ├── Views/ExpeditionsView.swift     # Full Expeditions history, source checks & company CRUD
+    │       ├── Views/TerritoriesView.swift     # Territories & comp floor editor
+    │       ├── Views/DossierView.swift         # Dossier editor, guardrails, Quick-Add & YAML importer
+    │       ├── Views/TailorResumeSheet.swift   # 3-step Tailor Studio, PDFKit preview & ShareLink export
+    │       ├── Views/PDFPreviewView.swift      # Multiplatform PDFKit PDFView wrapper
     │       ├── Views/MenuBarQuickCheckView.swift # macOS MenuBarExtra popover
-    │       └── Views/ServerSettingsView.swift  # Server URL, Keychain token, notifications, ntfy topic
+    │       └── Views/ServerSettingsView.swift  # Server URL, Keychain token, schedule & notifications
     └── Tests/
         └── OutwallKitTests/                    # 100% offline Swift Testing / XCTest suite + JSON fixtures
 ```
@@ -108,7 +116,10 @@ apple/
   - `Applied` -> `triage_status=applied`
   - `Red Flares` -> `flare=red`
 - **Adaptive Layout:**
-  - Uses 3-column/2-column `NavigationSplitView`: Sidebar (Buckets + Queue status + Settings link) -> Content (`FlareListView` with `.searchable` and Filter chips for Territory, Company, Salary Status) -> Detail (`JobDetailView` with toolbar trigger for `JobGapSheetView`).
+  - Compact iOS (`horizontalSizeClass == .compact`): renders a native 5-tab `TabView` (`Flares`, `Expeditions`, `Territories`, `Dossier`, `Settings`) so every Scout HQ feature is reachable in one tap on iPhone, with a bucket switcher inside `Flares`.
+  - macOS & iPadOS regular width: uses `NavigationSplitView` with Sidebar sections for **Flare Inbox** (`Green Flares`, `Amber Flares`, `Saved`, `Applied`, `Red Flares`) and **Command Center** (`Expeditions`, `Territories`, `Dossier`, `Settings`).
+- **Symmetrical Job Detail Actions:**
+  - `JobDetailView` renders a full-width primary `"Tailor Resume"` button, an equal-width 3-column grid for `Save`, `Applied`, and `Dismiss` with `.lineLimit(1)` and `.minimumScaleFactor(0.85)`, and an equal-width 2-column row for `JD + Gap` and `Open Posting` so buttons never wrap mid-word on narrow iPhones.
 - **iOS Swipe Actions (`#if os(iOS)`):**
   - `.swipeActions(edge: .leading, allowsFullSwipe: true)`: `Save` (`triage_status="saved"`) and `Mark Applied` (`triage_status="applied"`).
   - `.swipeActions(edge: .trailing, allowsFullSwipe: true)`: `Dismiss` (`triage_status="dismissed"`).

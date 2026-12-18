@@ -55,6 +55,14 @@ Selecting a job or opening the JD + Gap sheet SHALL fetch `GET /api/v1/jobs/{id}
 - **WHEN** the user edits job notes in the inspector or JD + Gap sheet and saves
 - **THEN** the client MUST send `PATCH /api/v1/jobs/{id}/status` with the updated `notes` string without overwriting `triage_status`
 
+#### Scenario: Job detail renders symmetrical single-line action buttons and Tailor Resume launch
+- **WHEN** a job is opened in the inspector on compact iOS or macOS viewports
+- **THEN** the action controls MUST render a full-width primary `"Tailor Resume"` action plus equal-width, single-line triage buttons (`Save`, `Applied`, `Dismiss`) and secondary controls (`JD + Gap`, `Open Posting`) without wrapping labels onto multiple lines
+
+#### Scenario: Compact iOS renders 5-tab navigation while macOS and iPadOS render split-view sidebar
+- **WHEN** the app renders in compact horizontal size class on iPhone vs. regular width on macOS or iPadOS
+- **THEN** compact iOS MUST present bottom tabs for `Flares`, `Expeditions`, `Territories`, `Dossier`, and `Settings`, while regular width presents `NavigationSplitView` sidebar sections for `Flare Inbox` and `Command Center`
+
 ### Requirement: Launch Expedition Action and Live Queue Telemetry
 The app SHALL provide a `"Launch Expedition"` sheet/command allowing selection of all enabled companies or a subset (`GET /api/v1/companies`), `max_batch`, and `auto_score`, calling `POST /api/v1/expeditions`, rendering funnel telemetry, and surfacing live scoring queue controls.
 

@@ -32,3 +32,20 @@
 
 - [x] 6.1 Add `apple-types`, `apple-types-check`, `apple-test`, `apple-build`, and `apple-check` targets to `Makefile`, and wire a new `apple-checks` job (`runs-on: macos-15`) executing `make apple-check` into `.github/workflows/ci.yml` so all new SwiftPM tests and OpenAPI drift checks run automatically in CI.
 - [x] 6.2 Run `make apple-check`, `make check`, and `make web-check` locally to verify zero OpenAPI drift, zero modifications to `docs/openapi.json` / `backend/` / `web/`, and 100% passing offline test suites.
+
+## 7. Full Parity API Client & Core ViewModels
+
+- [ ] 7.1 Extend `OutwallAPIClient` with Company CRUD + health check (`POST /api/v1/companies`, `PATCH/DELETE /api/v1/companies/{id}`, `POST /api/v1/companies/check`), Expedition score (`POST /api/v1/expeditions/{id}/score`), Queue retry-failed (`POST /api/v1/scoring/queue/retry-failed`), Territories replace (`PUT /api/v1/territories`), Dossier (`GET/PUT/PATCH /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`), Schedule update (`PUT /api/v1/schedule`), and Resume Tailoring Sessions + PDF download (`/api/v1/**/tailor/sessions*`).
+- [ ] 7.2 Extend `ExpeditionViewModel` (source checks, company toggles, add/delete, score pending, retry failed) and implement `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` wired into `AppEnvironment`.
+
+## 8. Symmetrical Job Detail UI & Full Parity SwiftUI Views
+
+- [ ] 8.1 Fix `JobDetailView` action button layout to use symmetrical single-line equal-width buttons (`Tailor Resume`, 3-column `Save`/`Applied`/`Dismiss`, 2-column `JD + Gap`/`Open Posting`) and update `RootSplitView` to provide a 5-tab `TabView` on compact iOS and `Command Center` sidebar navigation on macOS/iPadOS.
+- [ ] 8.2 Implement `ExpeditionsView` (history, `"Score Pending"`, full `ScoringQueueBannerView` with `"Retry Failed"`, Company Sources health checks, toggles, add/delete) and `TerritoriesView` (inline salary validation, add/edit/delete, `PUT /api/v1/territories`).
+- [ ] 8.3 Implement `DossierView` (404 onboarding, full editor including `non_experience_guardrails`, Quick-Add `PATCH`, and YAML import via paste or `.fileImporter`) and extend `ServerSettingsView` with the `ScheduleViewModel` recurring expedition schedule editor.
+- [ ] 8.4 Implement `PDFPreviewView` (`PDFKit`) and `TailorResumeSheet` (session history, 3-step `Skill Check` -> `Generating` -> `Review & Apply`, PDF preview, `ShareLink` export, Interview Prep talking points, and `"Mark Applied with This Resume"`).
+
+## 9. Parity Offline Tests & Final Verification
+
+- [ ] 9.1 Add `ScoutHQParityTests.swift` covering all new `OutwallAPIClient` endpoints and `ExpeditionViewModel`, `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` workflows offline over `MockHTTPTransport`.
+- [ ] 9.2 Re-run `openspec validate "06-apple-native-swiftui" --strict`, `make apple-check`, full `iPhoneOS` SDK Swift 6 typecheck, and `make check`, confirming `100%` pass and zero changes to `docs/openapi.json`/`backend/`/`web/`.
