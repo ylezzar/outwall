@@ -4,7 +4,7 @@
 
 Provide a deterministic Swift 6 OpenAPI 3.1 contract layer and configurable HTTP client under `apple/` so macOS and iOS views communicate with any self-hosted Outwall server against the frozen `docs/openapi.json` specification without drift.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: OpenAPI 3.1 Swift Contract Codegen and Drift Verification
 The Apple client SHALL generate Swift `Sendable` and `Codable` request, response, and operation types directly from `docs/openapi.json` without hand-written duplicate API DTOs, and SHALL provide a drift check that fails if generated Swift sources differ from `docs/openapi.json`.
@@ -36,8 +36,8 @@ The Apple client SHALL support configuring and persisting an Outwall server URL 
 The REST client SHALL execute all Apple client operations against the frozen `docs/openapi.json` endpoints over an injectable transport so production calls use `URLSession` and automated tests run 100% offline with recorded fixtures, surfacing structured HTTP and transport errors.
 
 #### Scenario: Client covers required frozen Outwall endpoints over mocked transport
-- **WHEN** automated tests exercise `GET /health`, `GET /api/v1/jobs`, `GET /api/v1/jobs/{job_id}`, `PATCH /api/v1/jobs/{job_id}/status`, `POST /api/v1/expeditions`, `GET /api/v1/expeditions`, `GET /api/v1/companies`, `GET /api/v1/territories`, `GET /api/v1/scoring/queue`, `POST /api/v1/scoring/score-all`, `POST /api/v1/scoring/queue/{pause,resume}`, `GET /api/v1/schedule`, and `POST /api/v1/notifications/test`
-- **THEN** each call MUST issue the exact HTTP method, path, query parameters, and JSON body declared in `docs/openapi.json` with zero live network calls
+- **WHEN** automated tests exercise `GET /health`, `GET/POST /api/v1/jobs`, `GET /api/v1/jobs/{job_id}`, `PATCH /api/v1/jobs/{job_id}/status`, `POST/GET /api/v1/expeditions`, `POST /api/v1/expeditions/{id}/score`, `GET/POST/PATCH/DELETE /api/v1/companies`, `POST /api/v1/companies/check`, `GET/PUT /api/v1/territories`, `GET/PUT/PATCH /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`, `GET/POST /api/v1/scoring/queue*`, `GET/PUT /api/v1/schedule`, `POST /api/v1/notifications/test`, and `/api/v1/**/tailor/sessions*` (including PDF download)
+- **THEN** each call MUST issue the exact HTTP method, path, query parameters, and JSON/PDF body declared in `docs/openapi.json` with zero live network calls
 
 #### Scenario: HTTP error responses surface structured status code and detail message
 - **WHEN** any Outwall endpoint returns HTTP `400`, `404`, `422`, or `500` JSON or the transport encounters an unreachable host or timeout

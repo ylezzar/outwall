@@ -10,7 +10,7 @@ context: |
   - 03-scout-hq-web-pwa (complete)
   - 04-resume-tailoring-studio (complete)
   - 05-scheduled-expeditions (complete)
-  - 06-apple-native-swiftui (planned)
+  - 06-apple-native-swiftui (complete)
 
   Domain Language (Tasteful Scout Regiment Theme — trademark-safe, no copyrighted art or character names):
   - Expeditions: Manual or scheduled ATS fetch + deterministic filter runs with funnel telemetry (Fetched -> Unseen -> Territory Match -> Pre-Filtered -> Ready for Flare).

@@ -93,3 +93,24 @@ jobs:
 
       - name: Run offline Playwright E2E smoke tests
         run: npm run test:e2e
+
+  apple-checks:
+    name: apple-checks
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify Apple OpenAPI Swift contract has no drift
+        run: make apple-types-check
+
+      - name: Build OutwallKit SwiftPM package
+        run: make apple-build
+
+      - name: Run offline OutwallKit Swift Testing suite
+        run: make apple-test

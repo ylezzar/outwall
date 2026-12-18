@@ -1,0 +1,46 @@
+# apple-scout-hq-parity Specification
+
+## Purpose
+
+Provide full Scout HQ Web parity inside the native Apple app across Expeditions and Company sources, Territories and compensation floors, Candidate Dossier and YAML import, recurring schedule settings, and the 3-step Resume Tailoring Studio with PDF preview and export.
+
+## Requirements
+
+### Requirement: Expeditions History, Source Health Checks, Company CRUD, and Queue Retry
+The Expeditions workspace SHALL display run history with `"Score Pending"` triggers, full company source management (live health checks, enable/disable toggles, add, and delete), and scoring queue `"Retry Failed"` alongside `"Score All Pending"`, `"Pause"`, and `"Resume"`.
+
+#### Scenario: User checks company sources, toggles status, adds, or deletes a company
+- **WHEN** the user triggers `"Check All Sources"`, toggles a company's enabled state, adds a new company, or deletes a company
+- **THEN** the client MUST invoke `POST /api/v1/companies/check`, `PATCH /api/v1/companies/{id}`, `POST /api/v1/companies`, or `DELETE /api/v1/companies/{id}` and refresh the displayed source list and health status
+
+#### Scenario: User scores pending expedition roles or retries failed queue items
+- **WHEN** an expedition has pending roles or the queue reports `failed_count > 0`
+- **THEN** triggering `"Score Pending"` or `"Retry Failed"` MUST call `POST /api/v1/expeditions/{id}/score` or `POST /api/v1/scoring/queue/retry-failed` and refresh queue telemetry
+
+### Requirement: Territories and Compensation Floors Editor
+The Territories view SHALL display target territories with currency, `min_base_salary`, priority, and match/exclude patterns, validating non-empty slugs/labels and positive salary floors before saving via `PUT /api/v1/territories`.
+
+#### Scenario: Territories validation blocks invalid floors and persists valid edits
+- **WHEN** a user submits a territory with `min_base_salary <= 0` vs. valid updated territories
+- **THEN** invalid input MUST fail inline before issuing a request, and valid edits MUST persist via `PUT /api/v1/territories`
+
+### Requirement: Candidate Dossier Editor, Guardrails, and YAML Import
+The Dossier view SHALL handle HTTP `404` as an onboarding prompt, support editing Dossier sections and `non_experience_guardrails` (`PUT /api/v1/dossier`), Quick-Add (`PATCH /api/v1/dossier`), and YAML import (`POST /api/v1/dossier/import-yaml`) while preserving drafts on `422` errors.
+
+#### Scenario: Missing Dossier shows onboarding and invalid YAML preserves draft on 422
+- **WHEN** `GET /api/v1/dossier` returns `404` or `POST /api/v1/dossier/import-yaml` returns `422`
+- **THEN** `404` MUST render an onboarding state inviting YAML import or manual setup, and `422` MUST display the server detail error while keeping the user's pasted YAML intact
+
+### Requirement: Recurring Expedition Schedule Editor in Settings
+Settings SHALL allow viewing and updating the user's recurring expedition schedule (`enabled`, 5-field `cron_expression`, IANA `timezone`, company scope, `max_batch`, `auto_score`, `notify_enabled`, `notify_min_flare`) via `GET` and `PUT /api/v1/schedule`.
+
+#### Scenario: Saving schedule updates next_run_at or surfaces 422 validation errors
+- **WHEN** the user saves schedule settings via `PUT /api/v1/schedule`
+- **THEN** `200 OK` MUST update displayed `next_run_at` and settings, while `422` MUST surface the validation detail without discarding edits
+
+### Requirement: Three-Step Resume Tailoring Studio with PDF Preview and Export
+Opening `"Tailor Resume"` from a job SHALL present session history and the 3-step tailoring workflow (`Skill Check` for 0–5 gap questions with Dossier learning toggles, `Generating`, and `Review & Apply` with native PDF preview, share export, interview prep, and `"Mark Applied with This Resume"`).
+
+#### Scenario: User completes gap questions, previews tailored PDF, and marks job applied
+- **WHEN** the user starts a session via `POST /api/v1/jobs/{id}/tailor/sessions`, confirms answers via `POST /api/v1/tailor/sessions/{sid}/confirm`, views the compiled PDF from `GET /api/v1/tailor/sessions/{sid}/pdf`, and taps `"Mark Applied with This Resume"`
+- **THEN** the client MUST display the PDF preview and share export, and send `PATCH /api/v1/jobs/{id}/status` with `triage_status="applied"` and `applied_tailor_session_id == <sid>`
