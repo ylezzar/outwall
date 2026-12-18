@@ -47,14 +47,31 @@ public protocol OutwallAPIClientProtocol: Sendable {
     func updateJobStatus(id: String, request: JobStatusUpdateRequest) async throws -> JobDetailResponse
     func launchExpedition(_ request: ExpeditionCreateRequest) async throws -> ExpeditionResponse
     func listExpeditions(limit: Int) async throws -> [ExpeditionResponse]
+    func scoreExpedition(id: String, request: ExpeditionScoreRequest) async throws -> ExpeditionScoreResponse
     func listCompanies(enabled: Bool?) async throws -> [CompanyResponse]
+    func createCompany(_ request: CompanyCreate) async throws -> CompanyResponse
+    func updateCompany(id: String, request: CompanyUpdate) async throws -> CompanyResponse
+    func deleteCompany(id: String) async throws
+    func checkCompanies(companyIds: [String]?) async throws -> CompanyCheckResponse
     func listTerritories() async throws -> [TerritoryResponse]
+    func replaceTerritories(_ request: TerritoryBulkUpdateRequest) async throws -> [TerritoryResponse]
+    func getDossier() async throws -> DossierResponse
+    func putDossier(_ request: DossierUpsertRequest) async throws -> DossierResponse
+    func patchDossier(_ request: DossierAppendRequest) async throws -> DossierResponse
+    func importDossierYAML(_ yamlContent: String) async throws -> DossierResponse
     func getScoringQueue() async throws -> ScoringQueueStatusResponse
     func scoreAllPending() async throws -> ScoreAllResponse
     func pauseScoringQueue() async throws -> ScoringQueueStatusResponse
     func resumeScoringQueue(resetCooldown: Bool) async throws -> ScoringQueueStatusResponse
+    func retryFailedScoringQueue() async throws -> ScoringQueueRetryResponse
     func getSchedule() async throws -> ScheduleResponse
+    func updateSchedule(_ request: ScheduleUpdateRequest) async throws -> ScheduleResponse
     func sendTestNotification() async throws -> TestNotificationResponse
+    func createTailorSession(jobId: String, request: TailorSessionCreateRequest) async throws -> TailorSessionResponse
+    func listTailorSessions(jobId: String) async throws -> [TailorSessionResponse]
+    func getTailorSession(sessionId: String) async throws -> TailorSessionResponse
+    func confirmTailorSession(sessionId: String, request: TailorSessionConfirmRequest) async throws -> TailorSessionResponse
+    func downloadTailorSessionPDF(sessionId: String, download: Bool) async throws -> Data
 }
 
 /// Actor-isolated REST client wired to Outwall's frozen `docs/openapi.json` contract.
@@ -138,6 +155,14 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
         )
     }
 
+    public func scoreExpedition(
+        id: String,
+        request: ExpeditionScoreRequest = ExpeditionScoreRequest()
+    ) async throws -> ExpeditionScoreResponse {
+        let encoded = encodePathSegment(id)
+        return try await send(method: "POST", path: "/api/v1/expeditions/\(encoded)/score", body: request)
+    }
+
     public func listCompanies(enabled: Bool? = nil) async throws -> [CompanyResponse] {
         var queryItems: [URLQueryItem] = []
         if let enabled {
@@ -146,8 +171,60 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
         return try await send(method: "GET", path: "/api/v1/companies", queryItems: queryItems)
     }
 
+    public func createCompany(_ request: CompanyCreate) async throws -> CompanyResponse {
+        try await send(method: "POST", path: "/api/v1/companies", body: request)
+    }
+
+    public func updateCompany(id: String, request: CompanyUpdate) async throws -> CompanyResponse {
+        let encoded = encodePathSegment(id)
+        return try await send(method: "PATCH", path: "/api/v1/companies/\(encoded)", body: request)
+    }
+
+    public func deleteCompany(id: String) async throws {
+        let encoded = encodePathSegment(id)
+        _ = try await executeRaw(
+            method: "DELETE",
+            path: "/api/v1/companies/\(encoded)",
+            queryItems: [],
+            bodyData: nil,
+            accept: "application/json"
+        )
+    }
+
+    public func checkCompanies(companyIds: [String]? = nil) async throws -> CompanyCheckResponse {
+        try await send(
+            method: "POST",
+            path: "/api/v1/companies/check",
+            body: CompanyCheckRequest(companyIds: companyIds)
+        )
+    }
+
     public func listTerritories() async throws -> [TerritoryResponse] {
         try await send(method: "GET", path: "/api/v1/territories")
+    }
+
+    public func replaceTerritories(_ request: TerritoryBulkUpdateRequest) async throws -> [TerritoryResponse] {
+        try await send(method: "PUT", path: "/api/v1/territories", body: request)
+    }
+
+    public func getDossier() async throws -> DossierResponse {
+        try await send(method: "GET", path: "/api/v1/dossier")
+    }
+
+    public func putDossier(_ request: DossierUpsertRequest) async throws -> DossierResponse {
+        try await send(method: "PUT", path: "/api/v1/dossier", body: request)
+    }
+
+    public func patchDossier(_ request: DossierAppendRequest) async throws -> DossierResponse {
+        try await send(method: "PATCH", path: "/api/v1/dossier", body: request)
+    }
+
+    public func importDossierYAML(_ yamlContent: String) async throws -> DossierResponse {
+        try await send(
+            method: "POST",
+            path: "/api/v1/dossier/import-yaml",
+            body: DossierYamlImportRequest(yamlContent: yamlContent)
+        )
     }
 
     public func getScoringQueue() async throws -> ScoringQueueStatusResponse {
@@ -170,12 +247,58 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
         )
     }
 
+    public func retryFailedScoringQueue() async throws -> ScoringQueueRetryResponse {
+        try await send(method: "POST", path: "/api/v1/scoring/queue/retry-failed")
+    }
+
     public func getSchedule() async throws -> ScheduleResponse {
         try await send(method: "GET", path: "/api/v1/schedule")
     }
 
+    public func updateSchedule(_ request: ScheduleUpdateRequest) async throws -> ScheduleResponse {
+        try await send(method: "PUT", path: "/api/v1/schedule", body: request)
+    }
+
     public func sendTestNotification() async throws -> TestNotificationResponse {
         try await send(method: "POST", path: "/api/v1/notifications/test")
+    }
+
+    public func createTailorSession(
+        jobId: String,
+        request: TailorSessionCreateRequest = TailorSessionCreateRequest()
+    ) async throws -> TailorSessionResponse {
+        let encoded = encodePathSegment(jobId)
+        return try await send(method: "POST", path: "/api/v1/jobs/\(encoded)/tailor/sessions", body: request)
+    }
+
+    public func listTailorSessions(jobId: String) async throws -> [TailorSessionResponse] {
+        let encoded = encodePathSegment(jobId)
+        return try await send(method: "GET", path: "/api/v1/jobs/\(encoded)/tailor/sessions")
+    }
+
+    public func getTailorSession(sessionId: String) async throws -> TailorSessionResponse {
+        let encoded = encodePathSegment(sessionId)
+        return try await send(method: "GET", path: "/api/v1/tailor/sessions/\(encoded)")
+    }
+
+    public func confirmTailorSession(
+        sessionId: String,
+        request: TailorSessionConfirmRequest
+    ) async throws -> TailorSessionResponse {
+        let encoded = encodePathSegment(sessionId)
+        return try await send(method: "POST", path: "/api/v1/tailor/sessions/\(encoded)/confirm", body: request)
+    }
+
+    public func downloadTailorSessionPDF(sessionId: String, download: Bool = false) async throws -> Data {
+        let encoded = encodePathSegment(sessionId)
+        let response = try await executeRaw(
+            method: "GET",
+            path: "/api/v1/tailor/sessions/\(encoded)/pdf",
+            queryItems: [URLQueryItem(name: "download", value: download ? "true" : "false")],
+            bodyData: nil,
+            accept: "application/pdf"
+        )
+        return response.body
     }
 
     private func send<Response: Decodable>(
@@ -208,8 +331,30 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
         queryItems: [URLQueryItem],
         bodyData: Data?
     ) async throws -> Response {
+        let response = try await executeRaw(
+            method: method,
+            path: path,
+            queryItems: queryItems,
+            bodyData: bodyData,
+            accept: "application/json"
+        )
+        let decoder = OutwallJSONCoding.makeDecoder()
+        do {
+            return try decoder.decode(Response.self, from: response.body)
+        } catch {
+            throw OutwallAPIError.decodingError("\(error)")
+        }
+    }
+
+    private func executeRaw(
+        method: String,
+        path: String,
+        queryItems: [URLQueryItem],
+        bodyData: Data?,
+        accept: String
+    ) async throws -> HTTPResponse {
         let url = try buildURL(path: path, queryItems: queryItems)
-        var headers: [String: String] = ["Accept": "application/json"]
+        var headers: [String: String] = ["Accept": accept]
         if bodyData != nil {
             headers["Content-Type"] = "application/json"
         }
@@ -232,12 +377,7 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
             throw OutwallAPIError.httpError(statusCode: response.statusCode, detail: detail)
         }
 
-        let decoder = OutwallJSONCoding.makeDecoder()
-        do {
-            return try decoder.decode(Response.self, from: response.body)
-        } catch {
-            throw OutwallAPIError.decodingError("\(error)")
-        }
+        return response
     }
 
     private func buildURL(path: String, queryItems: [URLQueryItem]) throws -> URL {

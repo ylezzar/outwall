@@ -35,8 +35,8 @@
 
 ## 7. Full Parity API Client & Core ViewModels
 
-- [ ] 7.1 Extend `OutwallAPIClient` with Company CRUD + health check (`POST /api/v1/companies`, `PATCH/DELETE /api/v1/companies/{id}`, `POST /api/v1/companies/check`), Expedition score (`POST /api/v1/expeditions/{id}/score`), Queue retry-failed (`POST /api/v1/scoring/queue/retry-failed`), Territories replace (`PUT /api/v1/territories`), Dossier (`GET/PUT/PATCH /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`), Schedule update (`PUT /api/v1/schedule`), and Resume Tailoring Sessions + PDF download (`/api/v1/**/tailor/sessions*`).
-- [ ] 7.2 Extend `ExpeditionViewModel` (source checks, company toggles, add/delete, score pending, retry failed) and implement `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` wired into `AppEnvironment`.
+- [x] 7.1 Extend `OutwallAPIClient` with Company CRUD + health check (`POST /api/v1/companies`, `PATCH/DELETE /api/v1/companies/{id}`, `POST /api/v1/companies/check`), Expedition score (`POST /api/v1/expeditions/{id}/score`), Queue retry-failed (`POST /api/v1/scoring/queue/retry-failed`), Territories replace (`PUT /api/v1/territories`), Dossier (`GET/PUT/PATCH /api/v1/dossier`, `POST /api/v1/dossier/import-yaml`), Schedule update (`PUT /api/v1/schedule`), and Resume Tailoring Sessions + PDF download (`/api/v1/**/tailor/sessions*`).
+- [x] 7.2 Extend `ExpeditionViewModel` (source checks, company toggles, add/delete, score pending, retry failed) and implement `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` wired into `AppEnvironment`.
 
 ## 8. Symmetrical Job Detail UI & Full Parity SwiftUI Views
 

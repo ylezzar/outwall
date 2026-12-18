@@ -13,12 +13,19 @@ public final class ExpeditionViewModel {
 
     public private(set) var isLaunching: Bool = false
     public private(set) var isMutatingQueue: Bool = false
+    public private(set) var isCheckingSources: Bool = false
+    public private(set) var isScoringExpedition: Bool = false
+    public private(set) var isMutatingCompanies: Bool = false
     public private(set) var latestExpedition: ExpeditionResponse?
+    public private(set) var lastScoreResponse: ExpeditionScoreResponse?
     public private(set) var recentExpeditions: [ExpeditionResponse] = []
+    public private(set) var companies: [CompanyResponse] = []
+    public private(set) var companyChecks: [String: CompanyCheckItem] = [:]
     public private(set) var queueStatus: ScoringQueueStatusResponse?
     public var errorMessage: String?
 
     public var onCompletedScoresAdvanced: (@MainActor () async -> Void)?
+    public var onCompaniesChanged: (@MainActor () async -> Void)?
 
     private let client: any OutwallAPIClientProtocol
     private var lastCompletedInRun: Int = 0
@@ -59,17 +66,125 @@ public final class ExpeditionViewModel {
         }
     }
 
-    /// Refresh recent expeditions and scoring queue status.
+    /// Refresh recent expeditions, companies, and scoring queue status.
     public func refreshOverview() async {
         do {
-            async let history = client.listExpeditions(limit: 10)
+            async let history = client.listExpeditions(limit: 15)
             async let queue = client.getScoringQueue()
-            let (expeditions, queueState) = try await (history, queue)
+            async let comps = client.listCompanies(enabled: nil)
+            let (expeditions, queueState, companyList) = try await (history, queue, comps)
             self.recentExpeditions = expeditions
             if self.latestExpedition == nil {
                 self.latestExpedition = expeditions.first
             }
+            self.companies = companyList
             applyQueueUpdate(queueState)
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Run live source health checks (`POST /api/v1/companies/check`).
+    public func checkSources(companyIds: [String]? = nil) async {
+        guard !isCheckingSources else { return }
+        isCheckingSources = true
+        errorMessage = nil
+        defer { isCheckingSources = false }
+        do {
+            let response = try await client.checkCompanies(companyIds: companyIds)
+            var map = companyChecks
+            for item in response.results {
+                map[item.companyId] = item
+            }
+            self.companyChecks = map
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Toggle a company's enabled state (`PATCH /api/v1/companies/{id}`).
+    public func toggleCompanyEnabled(_ company: CompanyResponse) async {
+        guard !isMutatingCompanies else { return }
+        isMutatingCompanies = true
+        errorMessage = nil
+        defer { isMutatingCompanies = false }
+        do {
+            let updated = try await client.updateCompany(
+                id: company.id,
+                request: CompanyUpdate(enabled: !company.enabled)
+            )
+            if let idx = companies.firstIndex(where: { $0.id == updated.id }) {
+                companies[idx] = updated
+            }
+            await onCompaniesChanged?()
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Add a tracked ATS company source (`POST /api/v1/companies`).
+    @discardableResult
+    public func addCompany(_ request: CompanyCreate) async -> Bool {
+        guard !isMutatingCompanies else { return false }
+        isMutatingCompanies = true
+        errorMessage = nil
+        defer { isMutatingCompanies = false }
+        do {
+            let created = try await client.createCompany(request)
+            companies.append(created)
+            companies.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            await onCompaniesChanged?()
+            return true
+        } catch {
+            self.errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Delete a tracked ATS company (`DELETE /api/v1/companies/{id}`).
+    public func deleteCompany(id: String) async {
+        guard !isMutatingCompanies else { return }
+        isMutatingCompanies = true
+        errorMessage = nil
+        defer { isMutatingCompanies = false }
+        do {
+            try await client.deleteCompany(id: id)
+            companies.removeAll { $0.id == id }
+            selectedCompanyIds.remove(id)
+            await onCompaniesChanged?()
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Trigger synchronous chunked scoring for an expedition (`POST /api/v1/expeditions/{id}/score`).
+    public func scoreExpedition(id: String, maxJobs: Int = 25) async {
+        guard !isScoringExpedition else { return }
+        isScoringExpedition = true
+        errorMessage = nil
+        defer { isScoringExpedition = false }
+        do {
+            let response = try await client.scoreExpedition(
+                id: id,
+                request: ExpeditionScoreRequest(maxJobs: maxJobs)
+            )
+            self.lastScoreResponse = response
+            await refreshQueue()
+            await onCompletedScoresAdvanced?()
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Retry failed queue items (`POST /api/v1/scoring/queue/retry-failed`).
+    public func retryFailedQueue() async {
+        guard !isMutatingQueue else { return }
+        isMutatingQueue = true
+        errorMessage = nil
+        defer { isMutatingQueue = false }
+        do {
+            let response = try await client.retryFailedScoringQueue()
+            applyQueueUpdate(response.queue)
         } catch {
             self.errorMessage = error.localizedDescription
         }
