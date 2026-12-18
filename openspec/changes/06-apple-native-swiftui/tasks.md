@@ -47,5 +47,5 @@
 
 ## 9. Parity Offline Tests & Final Verification
 
-- [ ] 9.1 Add `ScoutHQParityTests.swift` covering all new `OutwallAPIClient` endpoints and `ExpeditionViewModel`, `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` workflows offline over `MockHTTPTransport`.
-- [ ] 9.2 Re-run `openspec validate "06-apple-native-swiftui" --strict`, `make apple-check`, full `iPhoneOS` SDK Swift 6 typecheck, and `make check`, confirming `100%` pass and zero changes to `docs/openapi.json`/`backend/`/`web/`.
+- [x] 9.1 Add `ScoutHQParityTests.swift` covering all new `OutwallAPIClient` endpoints and `ExpeditionViewModel`, `TerritoriesViewModel`, `DossierViewModel`, `ScheduleViewModel`, and `TailorResumeViewModel` workflows offline over `MockHTTPTransport`.
+- [x] 9.2 Re-run `openspec validate "06-apple-native-swiftui" --strict`, `make apple-check`, full `iPhoneOS` SDK Swift 6 typecheck, and `make check`, confirming `100%` pass and zero changes to `docs/openapi.json`/`backend/`/`web/`.
