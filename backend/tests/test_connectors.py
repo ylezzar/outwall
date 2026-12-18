@@ -181,6 +181,36 @@ def test_workday_connector_resolves_placeholder_locations_on_detail() -> None:
         client.close()
 
 
+def test_workday_connector_clamps_limit_to_20() -> None:
+    seen_limits: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            body = json.loads(request.content.decode("utf-8"))
+            seen_limits.append(body["limit"])
+            return httpx.Response(200, json={"total": 0, "jobPostings": []})
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "ciena",
+            {
+                "tenant": "ciena",
+                "wd_instance": "wd5",
+                "site": "Careers",
+                "limit": 50,
+                "max_pages": 5,
+            },
+            client,
+        )
+        assert connector.list_jobs() == []
+        assert seen_limits == [20]
+    finally:
+        client.close()
+
+
 def test_greenhouse_connector_decodes_double_escaped_html_and_detail() -> None:
     list_payload = _load_json("greenhouse_list.json")
     detail_payload = _load_json("greenhouse_detail.json")

@@ -203,7 +203,7 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
                 "site": site,
                 "search_text": "",
                 "limit": 20,
-                "max_pages": 2,
+                "max_pages": 5,
             },
             broad_portal=False,
         )
@@ -223,7 +223,7 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
             connector_config_json={
                 "locale": locale,
                 "queries": queries,
-                "max_pages": 2,
+                "max_pages": 3,
             },
             broad_portal=True,
         )
@@ -236,7 +236,7 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
             connector_type="amazon",
             connector_config_json={
                 "query": base_query,
-                "max_pages": 2,
+                "max_pages": 3,
                 "result_limit": 100,
             },
             broad_portal=True,

@@ -876,13 +876,18 @@ function GuidedConnectorFields({
               id="field-wd-limit"
               type="number"
               min={1}
-              max={100}
+              max={20}
               value={getNumberConfigValue(config, "limit", 20)}
               onChange={(e) =>
-                onUpdateField({ limit: Math.max(1, Number(e.target.value) || 20) })
+                onUpdateField({
+                  limit: Math.min(20, Math.max(1, Number(e.target.value) || 20)),
+                })
               }
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Max 20 (Workday API ceiling)
+            </p>
           </div>
 
           <div>
@@ -896,15 +901,18 @@ function GuidedConnectorFields({
               id="field-wd-max-pages"
               type="number"
               min={1}
-              max={20}
-              value={getNumberConfigValue(config, "max_pages", 2)}
+              max={10}
+              value={getNumberConfigValue(config, "max_pages", 5)}
               onChange={(e) =>
                 onUpdateField({
-                  max_pages: Math.max(1, Number(e.target.value) || 2),
+                  max_pages: Math.min(10, Math.max(1, Number(e.target.value) || 5)),
                 })
               }
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
             />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Recommended 5–8 (max 10)
+            </p>
           </div>
         </div>
       );
@@ -941,10 +949,10 @@ function GuidedConnectorFields({
               type="number"
               min={1}
               max={20}
-              value={getNumberConfigValue(config, "max_pages", 2)}
+              value={getNumberConfigValue(config, "max_pages", 3)}
               onChange={(e) =>
                 onUpdateField({
-                  max_pages: Math.max(1, Number(e.target.value) || 2),
+                  max_pages: Math.max(1, Number(e.target.value) || 3),
                 })
               }
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
@@ -1002,10 +1010,10 @@ function GuidedConnectorFields({
               type="number"
               min={1}
               max={20}
-              value={getNumberConfigValue(config, "max_pages", 2)}
+              value={getNumberConfigValue(config, "max_pages", 3)}
               onChange={(e) =>
                 onUpdateField({
-                  max_pages: Math.max(1, Number(e.target.value) || 2),
+                  max_pages: Math.max(1, Number(e.target.value) || 3),
                 })
               }
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"

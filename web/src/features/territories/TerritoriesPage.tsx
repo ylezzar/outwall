@@ -21,14 +21,14 @@ function toDraft(t: TerritoryUpsert): TerritoryDraft {
     exclude_patterns_json: t.exclude_patterns_json ?? [],
     ambiguous_city_json: t.ambiguous_city_json ?? {},
     state_abbrev: t.state_abbrev ?? "",
-    patternsText: (t.patterns_json ?? []).join(", "),
-    excludePatternsText: (t.exclude_patterns_json ?? []).join(", "),
+    patternsText: (t.patterns_json ?? []).join("\n"),
+    excludePatternsText: (t.exclude_patterns_json ?? []).join("\n"),
   };
 }
 
-function parseCsvList(raw: string): string[] {
+function parseLineList(raw: string): string[] {
   return raw
-    .split(",")
+    .split(/\r?\n/)
     .map((item) => item.trim())
     .filter(Boolean);
 }
@@ -137,8 +137,8 @@ export function TerritoriesPage() {
       currency: d.currency.trim().toUpperCase(),
       min_base_salary: Number(d.min_base_salary),
       priority: Number(d.priority),
-      patterns_json: parseCsvList(d.patternsText),
-      exclude_patterns_json: parseCsvList(d.excludePatternsText),
+      patterns_json: parseLineList(d.patternsText),
+      exclude_patterns_json: parseLineList(d.excludePatternsText),
       ambiguous_city_json: d.ambiguous_city_json ?? {},
       state_abbrev: d.state_abbrev?.trim() || null,
     }));
@@ -366,15 +366,16 @@ export function TerritoriesPage() {
                     htmlFor={`terr-patterns-${idx}`}
                     className="block text-xs font-medium text-slate-400"
                   >
-                    Match Patterns (comma-separated)
+                    Match Patterns (one per line)
                   </label>
-                  <input
+                  <textarea
                     id={`terr-patterns-${idx}`}
+                    rows={3}
                     value={row.patternsText}
                     onChange={(e) =>
                       updateField(idx, "patternsText", e.target.value)
                     }
-                    placeholder="Toronto, Markham, Ottawa"
+                    placeholder={"Toronto\nMarkham\nOttawa"}
                     className="mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
                   />
                 </div>
@@ -384,10 +385,11 @@ export function TerritoriesPage() {
                     htmlFor={`terr-exclude-${idx}`}
                     className="block text-xs font-medium text-slate-400"
                   >
-                    Exclude Patterns (comma-separated)
+                    Exclude Patterns (one per line)
                   </label>
-                  <input
+                  <textarea
                     id={`terr-exclude-${idx}`}
+                    rows={3}
                     value={row.excludePatternsText}
                     onChange={(e) =>
                       updateField(idx, "excludePatternsText", e.target.value)

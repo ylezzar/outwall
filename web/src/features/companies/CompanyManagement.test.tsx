@@ -343,6 +343,8 @@ describe("Company Management UI on ExpeditionsPage", () => {
     expect(within(dialog).getByLabelText("Tenant")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Workday Instance")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Search Text")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Limit")).toHaveValue(20);
+    expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(5);
 
     await user.selectOptions(typeSelect, "apple");
     expect(within(dialog).getByLabelText("Locale")).toBeInTheDocument();

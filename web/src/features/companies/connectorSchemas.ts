@@ -60,18 +60,18 @@ export function getDefaultConnectorConfig(
         site: "",
         search_text: "",
         limit: 20,
-        max_pages: 2,
+        max_pages: 5,
       };
     case "apple":
       return {
         locale: "en-us",
         queries: [],
-        max_pages: 2,
+        max_pages: 3,
       };
     case "amazon":
       return {
         query: "",
-        max_pages: 2,
+        max_pages: 3,
         result_limit: 100,
       };
   }

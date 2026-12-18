@@ -151,7 +151,7 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert territories[0]["slug"] == "bay_area"
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 9
+        assert len(companies) == 34
         assert "ciena" in {c["id"] for c in companies}
 
 
@@ -613,16 +613,13 @@ def test_workday_circuit_breaker_and_detail_abort_and_single_company_probe(
     )
     try:
         with TestClient(app) as client:
-            for cid, name, tenant, wd, site in (
-                ("blackberry", "BlackBerry", "bb", "wd3", "BlackBerry"),
-                ("broadcom", "Broadcom", "broadcom", "wd1", "External_Career"),
+            for cid, tenant, wd, site in (
+                ("blackberry", "bb", "wd3", "BlackBerry"),
+                ("broadcom", "broadcom", "wd1", "External_Career"),
             ):
-                reg = client.post(
-                    "/api/v1/companies",
+                upd = client.patch(
+                    f"/api/v1/companies/{cid}",
                     json={
-                        "id": cid,
-                        "name": name,
-                        "connector_type": "workday",
                         "connector_config_json": {
                             "tenant": tenant,
                             "wd_instance": wd,
@@ -632,7 +629,7 @@ def test_workday_circuit_breaker_and_detail_abort_and_single_company_probe(
                         },
                     },
                 )
-                assert reg.status_code == 201
+                assert upd.status_code == 200
 
             # Tier 1 + serialized detail abort: bb.wd3 fails, ciena still lists
             # and aborts after 1st detail 429 (not 3 detail calls).
@@ -717,20 +714,20 @@ def test_company_parse_url_endpoint_all_supported_and_invalid(tmp_path: Path) ->
                 "site": "NVIDIAExternalCareerSite",
                 "search_text": "",
                 "limit": 20,
-                "max_pages": 2,
+                "max_pages": 5,
             },
             False,
         ),
         (
             "https://jobs.apple.com/en-us/search?search=kernel",
             "apple",
-            {"locale": "en-us", "queries": ["kernel"], "max_pages": 2},
+            {"locale": "en-us", "queries": ["kernel"], "max_pages": 3},
             True,
         ),
         (
             "https://www.amazon.jobs/en/search?base_query=networking",
             "amazon",
-            {"query": "networking", "max_pages": 2, "result_limit": 100},
+            {"query": "networking", "max_pages": 3, "result_limit": 100},
             True,
         ),
     ]
