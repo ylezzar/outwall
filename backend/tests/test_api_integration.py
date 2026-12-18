@@ -690,3 +690,139 @@ def test_workday_circuit_breaker_and_detail_abort_and_single_company_probe(
             assert calls_by_host["ciena.wd5.myworkdayjobs.com"] == ciena_calls_before + 1
     finally:
         http_client.close()
+
+
+def test_company_parse_url_endpoint_all_supported_and_invalid(tmp_path: Path) -> None:
+    cases = [
+        (
+            "https://boards.greenhouse.io/cloudflare",
+            "greenhouse",
+            {"board_token": "cloudflare"},
+            False,
+        ),
+        ("https://jobs.lever.co/palantir", "lever", {"site": "palantir"}, False),
+        ("https://jobs.ashbyhq.com/anthropic", "ashby", {"job_board_name": "anthropic"}, False),
+        (
+            "https://jobs.smartrecruiters.com/AristaNetworks",
+            "smartrecruiters",
+            {"company_identifier": "AristaNetworks"},
+            False,
+        ),
+        (
+            "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite",
+            "workday",
+            {
+                "tenant": "nvidia",
+                "wd_instance": "wd5",
+                "site": "NVIDIAExternalCareerSite",
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 2,
+            },
+            False,
+        ),
+        (
+            "https://jobs.apple.com/en-us/search?search=kernel",
+            "apple",
+            {"locale": "en-us", "queries": ["kernel"], "max_pages": 2},
+            True,
+        ),
+        (
+            "https://www.amazon.jobs/en/search?base_query=networking",
+            "amazon",
+            {"query": "networking", "max_pages": 2, "result_limit": 100},
+            True,
+        ),
+    ]
+    for client in _create_test_client(tmp_path):
+        for url, expected_type, expected_cfg, expected_broad in cases:
+            resp = client.post("/api/v1/companies/parse-url", json={"url": url})
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["connector_type"] == expected_type
+            assert body["connector_config_json"] == expected_cfg
+            assert body["broad_portal"] is expected_broad
+            assert body["id"]
+            assert body["name"]
+
+        invalid = client.post(
+            "/api/v1/companies/parse-url",
+            json={"url": "https://example.com/careers"},
+        )
+        assert invalid.status_code == 422
+        assert "Unsupported career URL host" in invalid.json()["detail"]
+
+
+def test_company_test_endpoint_stateless_and_error_handling(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path, apple_forbidden=True):
+        before_companies = client.get("/api/v1/companies").json()
+
+        ok_resp = client.post(
+            "/api/v1/companies/test",
+            json={
+                "connector_type": "greenhouse",
+                "connector_config_json": {"board_token": "cloudflare"},
+            },
+        )
+        assert ok_resp.status_code == 200
+        ok_body = ok_resp.json()
+        assert ok_body["ok"] is True
+        assert ok_body["sample_count"] == 2
+        assert "Greenhouse" in ok_body["note"]
+        assert ok_body["error"] is None
+
+        fail_resp = client.post(
+            "/api/v1/companies/test",
+            json={
+                "connector_type": "apple",
+                "connector_config_json": {"locale": "en-us", "queries": ["systems"]},
+            },
+        )
+        assert fail_resp.status_code == 200
+        fail_body = fail_resp.json()
+        assert fail_body["ok"] is False
+        assert fail_body["sample_count"] == 0
+        assert "403" in (fail_body["error"] or "")
+
+        missing_cfg_resp = client.post(
+            "/api/v1/companies/test",
+            json={"connector_type": "greenhouse", "connector_config_json": {}},
+        )
+        assert missing_cfg_resp.status_code == 200
+        missing_body = missing_cfg_resp.json()
+        assert missing_body["ok"] is False
+        assert "board_token" in (missing_body["error"] or "")
+
+        unsupported_resp = client.post(
+            "/api/v1/companies/test",
+            json={"connector_type": "eightfold", "connector_config_json": {}},
+        )
+        assert unsupported_resp.status_code == 422
+
+        after_companies = client.get("/api/v1/companies").json()
+        assert after_companies == before_companies
+
+
+def test_delete_company_cascades_ingested_jobs(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        exp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["apple"], "max_batch": 25},
+        )
+        assert exp.status_code == 201
+        assert exp.json()["ready_for_flare"] == 2
+
+        apple_jobs_before = client.get("/api/v1/jobs?company_id=apple").json()
+        assert apple_jobs_before["total"] >= 2
+
+        deleted = client.delete("/api/v1/companies/apple")
+        assert deleted.status_code == 204
+
+        companies_after = client.get("/api/v1/companies").json()
+        assert "apple" not in {c["id"] for c in companies_after}
+
+        apple_jobs_after = client.get("/api/v1/jobs?company_id=apple").json()
+        assert apple_jobs_after["total"] == 0
+
+        missing_again = client.delete("/api/v1/companies/apple")
+        assert missing_again.status_code == 404

@@ -377,6 +377,72 @@ public struct CompanyResponse: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
+/// Stateless pre-save ATS connector test payload.
+public struct CompanyTestRequest: Sendable, Codable, Equatable {
+    public var connectorType: String
+    public var connectorConfigJson: [String: JSONValue]
+
+    public init(connectorType: String, connectorConfigJson: [String: JSONValue] = [:]) {
+        self.connectorType = connectorType
+        self.connectorConfigJson = connectorConfigJson
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case connectorType = "connector_type"
+        case connectorConfigJson = "connector_config_json"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.connectorType = try container.decode(String.self, forKey: .connectorType)
+        self.connectorConfigJson = try container.decodeIfPresent([String: JSONValue].self, forKey: .connectorConfigJson) ?? [:]
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(connectorType, forKey: .connectorType)
+        try container.encode(connectorConfigJson, forKey: .connectorConfigJson)
+    }
+}
+
+/// Stateless pre-save ATS connector test result.
+public struct CompanyTestResponse: Sendable, Codable, Equatable {
+    public var ok: Bool
+    public var sampleCount: Int
+    public var note: String
+    public var error: String?
+
+    public init(ok: Bool, sampleCount: Int = 0, note: String = "", error: String? = nil) {
+        self.ok = ok
+        self.sampleCount = sampleCount
+        self.note = note
+        self.error = error
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case ok
+        case sampleCount = "sample_count"
+        case note
+        case error
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.ok = try container.decode(Bool.self, forKey: .ok)
+        self.sampleCount = try container.decodeIfPresent(Int.self, forKey: .sampleCount) ?? 0
+        self.note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
+        self.error = try container.decodeIfPresent(String.self, forKey: .error)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ok, forKey: .ok)
+        try container.encode(sampleCount, forKey: .sampleCount)
+        try container.encode(note, forKey: .note)
+        try container.encodeIfPresent(error, forKey: .error)
+    }
+}
+
 /// Request payload to update an existing tracked company.
 public struct CompanyUpdate: Sendable, Codable, Equatable {
     public var name: String?
@@ -417,6 +483,72 @@ public struct CompanyUpdate: Sendable, Codable, Equatable {
         try container.encodeIfPresent(connectorConfigJson, forKey: .connectorConfigJson)
         try container.encodeIfPresent(broadPortal, forKey: .broadPortal)
         try container.encodeIfPresent(enabled, forKey: .enabled)
+    }
+}
+
+/// Request payload containing a career portal URL to parse.
+public struct CompanyUrlParseRequest: Sendable, Codable, Equatable {
+    public var url: String
+
+    public init(url: String) {
+        self.url = url
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.url = try container.decode(String.self, forKey: .url)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(url, forKey: .url)
+    }
+}
+
+/// Pre-filled company draft parsed from a public ATS career URL.
+public struct CompanyUrlParseResponse: Sendable, Codable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var connectorType: String
+    public var connectorConfigJson: [String: JSONValue]
+    public var broadPortal: Bool
+
+    public init(id: String, name: String, connectorType: String, connectorConfigJson: [String: JSONValue] = [:], broadPortal: Bool = false) {
+        self.id = id
+        self.name = name
+        self.connectorType = connectorType
+        self.connectorConfigJson = connectorConfigJson
+        self.broadPortal = broadPortal
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case connectorType = "connector_type"
+        case connectorConfigJson = "connector_config_json"
+        case broadPortal = "broad_portal"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.connectorType = try container.decode(String.self, forKey: .connectorType)
+        self.connectorConfigJson = try container.decodeIfPresent([String: JSONValue].self, forKey: .connectorConfigJson) ?? [:]
+        self.broadPortal = try container.decodeIfPresent(Bool.self, forKey: .broadPortal) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(connectorType, forKey: .connectorType)
+        try container.encode(connectorConfigJson, forKey: .connectorConfigJson)
+        try container.encode(broadPortal, forKey: .broadPortal)
     }
 }
 

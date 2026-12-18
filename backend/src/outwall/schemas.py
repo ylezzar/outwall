@@ -99,6 +99,48 @@ class CompanyCheckResponse(BaseModel):
     results: list[CompanyCheckItem]
 
 
+class CompanyTestRequest(BaseModel):
+    """Stateless pre-save ATS connector test payload."""
+
+    connector_type: str = Field(..., min_length=1, max_length=64)
+    connector_config_json: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("connector_type")
+    @classmethod
+    def validate_connector_type(cls, value: str) -> str:
+        if value not in CONNECTOR_REGISTRY:
+            supported = ", ".join(supported_connector_types())
+            raise ValueError(
+                f"Unsupported connector_type '{value}'. Supported types: {supported}"
+            )
+        return value
+
+
+class CompanyTestResponse(BaseModel):
+    """Stateless pre-save ATS connector test result."""
+
+    ok: bool
+    sample_count: int = 0
+    note: str = ""
+    error: str | None = None
+
+
+class CompanyUrlParseRequest(BaseModel):
+    """Request payload containing a career portal URL to parse."""
+
+    url: str = Field(..., min_length=1, max_length=2048)
+
+
+class CompanyUrlParseResponse(BaseModel):
+    """Pre-filled company draft parsed from a public ATS career URL."""
+
+    id: str = Field(..., min_length=1, max_length=128, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    name: str = Field(..., min_length=1, max_length=255)
+    connector_type: str = Field(..., min_length=1, max_length=64)
+    connector_config_json: dict[str, Any] = Field(default_factory=dict)
+    broad_portal: bool = False
+
+
 class TerritoryUpsert(BaseModel):
     """Territory configuration item."""
 

@@ -17,8 +17,13 @@ from outwall.schemas import (
     CompanyCheckResponse,
     CompanyCreate,
     CompanyResponse,
+    CompanyTestRequest,
+    CompanyTestResponse,
     CompanyUpdate,
+    CompanyUrlParseRequest,
+    CompanyUrlParseResponse,
 )
+from outwall.services.company_url_parser import parse_company_career_url
 
 router = APIRouter(prefix="/api/v1/companies", tags=["companies"])
 
@@ -140,6 +145,61 @@ def check_companies(
 
     db.commit()
     return CompanyCheckResponse(results=results)
+
+
+@router.post("/test", response_model=CompanyTestResponse)
+def test_company_connection(
+    payload: CompanyTestRequest,
+    http_client: PoliteHttpClient = Depends(get_http_client),
+) -> CompanyTestResponse:
+    """Run a stateless pre-save ATS connector check without writing to the database."""
+    try:
+        connector = get_connector(
+            connector_type=payload.connector_type,
+            company_id="__preview__",
+            config=payload.connector_config_json or {},
+            http_client=http_client,
+        )
+        health = connector.check(bypass_circuit=True)
+        return CompanyTestResponse(
+            ok=health.ok,
+            sample_count=health.sample_count,
+            note=health.note,
+            error=health.error,
+        )
+    except UnsupportedConnectorError as exc:
+        return CompanyTestResponse(
+            ok=False,
+            sample_count=0,
+            note="Unsupported connector type",
+            error=str(exc),
+        )
+    except Exception as exc:
+        return CompanyTestResponse(
+            ok=False,
+            sample_count=0,
+            note="Health check error",
+            error=str(exc),
+        )
+
+
+@router.post("/parse-url", response_model=CompanyUrlParseResponse)
+def parse_company_url(payload: CompanyUrlParseRequest) -> CompanyUrlParseResponse:
+    """Deterministically parse a supported public ATS career URL into a company draft."""
+    try:
+        draft = parse_company_career_url(payload.url)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return CompanyUrlParseResponse(
+        id=draft.id,
+        name=draft.name,
+        connector_type=draft.connector_type,
+        connector_config_json=draft.connector_config_json,
+        broad_portal=draft.broad_portal,
+    )
 
 
 @router.patch("/{company_id}", response_model=CompanyResponse)

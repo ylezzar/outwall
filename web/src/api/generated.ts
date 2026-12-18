@@ -68,6 +68,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Company Connection
+         * @description Run a stateless pre-save ATS connector check without writing to the database.
+         */
+        post: operations["test_company_connection_api_v1_companies_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/parse-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Company Url
+         * @description Deterministically parse a supported public ATS career URL into a company draft.
+         */
+        post: operations["parse_company_url_api_v1_companies_parse_url_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{company_id}": {
         parameters: {
             query?: never;
@@ -701,6 +741,38 @@ export interface components {
             last_error?: string | null;
         };
         /**
+         * CompanyTestRequest
+         * @description Stateless pre-save ATS connector test payload.
+         */
+        CompanyTestRequest: {
+            /** Connector Type */
+            connector_type: string;
+            /** Connector Config Json */
+            connector_config_json?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * CompanyTestResponse
+         * @description Stateless pre-save ATS connector test result.
+         */
+        CompanyTestResponse: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Sample Count
+             * @default 0
+             */
+            sample_count: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Error */
+            error?: string | null;
+        };
+        /**
          * CompanyUpdate
          * @description Request payload to update an existing tracked company.
          */
@@ -717,6 +789,35 @@ export interface components {
             broad_portal?: boolean | null;
             /** Enabled */
             enabled?: boolean | null;
+        };
+        /**
+         * CompanyUrlParseRequest
+         * @description Request payload containing a career portal URL to parse.
+         */
+        CompanyUrlParseRequest: {
+            /** Url */
+            url: string;
+        };
+        /**
+         * CompanyUrlParseResponse
+         * @description Pre-filled company draft parsed from a public ATS career URL.
+         */
+        CompanyUrlParseResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Connector Type */
+            connector_type: string;
+            /** Connector Config Json */
+            connector_config_json?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Broad Portal
+             * @default false
+             */
+            broad_portal: boolean;
         };
         /**
          * DossierAppendRequest
@@ -2209,6 +2310,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_company_connection_api_v1_companies_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parse_company_url_api_v1_companies_parse_url_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyUrlParseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyUrlParseResponse"];
                 };
             };
             /** @description Validation Error */
