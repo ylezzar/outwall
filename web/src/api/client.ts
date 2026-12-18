@@ -3,7 +3,11 @@ import type {
   CompanyCheckResponse,
   CompanyCreate,
   CompanyResponse,
+  CompanyTestRequest,
+  CompanyTestResponse,
   CompanyUpdate,
+  CompanyUrlParseRequest,
+  CompanyUrlParseResponse,
   DossierAppendRequest,
   DossierResponse,
   DossierUpsertRequest,
@@ -153,10 +157,30 @@ export const apiClient = {
     });
   },
 
+  deleteCompany(companyId: string): Promise<void> {
+    return requestJson<void>(`/api/v1/companies/${encodeURIComponent(companyId)}`, {
+      method: "DELETE",
+    });
+  },
+
   checkCompanies(payload?: CompanyCheckRequest | null): Promise<CompanyCheckResponse> {
     return requestJson<CompanyCheckResponse>("/api/v1/companies/check", {
       method: "POST",
       body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  testCompany(payload: CompanyTestRequest): Promise<CompanyTestResponse> {
+    return requestJson<CompanyTestResponse>("/api/v1/companies/test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  parseCompanyUrl(payload: CompanyUrlParseRequest): Promise<CompanyUrlParseResponse> {
+    return requestJson<CompanyUrlParseResponse>("/api/v1/companies/parse-url", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 

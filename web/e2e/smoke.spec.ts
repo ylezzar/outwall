@@ -51,6 +51,51 @@ async function installMockApi(page: Page) {
       return;
     }
 
+    if (pathname === "/api/v1/companies" && method === "POST") {
+      const body = route.request().postDataJSON() as (typeof mockCompanies)[number];
+      const created = {
+        ...body,
+        last_checked_at: null,
+        last_error: null,
+      };
+      companies.push(created);
+      await route.fulfill({ status: 201, json: created });
+      return;
+    }
+
+    if (pathname === "/api/v1/companies/parse-url" && method === "POST") {
+      const body = route.request().postDataJSON() as { url?: string };
+      if (String(body.url ?? "").includes("boards.greenhouse.io/stripe")) {
+        await route.fulfill({
+          json: {
+            id: "stripe",
+            name: "Stripe",
+            connector_type: "greenhouse",
+            connector_config_json: { board_token: "stripe" },
+            broad_portal: false,
+          },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 422,
+        json: { detail: "Unsupported career URL host." },
+      });
+      return;
+    }
+
+    if (pathname === "/api/v1/companies/test" && method === "POST") {
+      await route.fulfill({
+        json: {
+          ok: true,
+          sample_count: 12,
+          note: "Greenhouse board returned 12 postings",
+          error: null,
+        },
+      });
+      return;
+    }
+
     if (pathname === "/api/v1/companies/check" && method === "POST") {
       await route.fulfill({ json: mockCompanyCheckResponse });
       return;
@@ -58,12 +103,22 @@ async function installMockApi(page: Page) {
 
     if (pathname.startsWith("/api/v1/companies/") && method === "PATCH") {
       const cid = pathname.split("/").pop()!;
-      const body = route.request().postDataJSON() as { enabled?: boolean };
+      const body = route.request().postDataJSON() as Record<string, unknown>;
       const target = companies.find((c) => c.id === cid);
-      if (target && typeof body.enabled === "boolean") {
-        target.enabled = body.enabled;
+      if (target) {
+        Object.assign(target, body);
       }
       await route.fulfill({ json: target });
+      return;
+    }
+
+    if (pathname.startsWith("/api/v1/companies/") && method === "DELETE") {
+      const cid = pathname.split("/").pop()!;
+      const idx = companies.findIndex((c) => c.id === cid);
+      if (idx !== -1) {
+        companies.splice(idx, 1);
+      }
+      await route.fulfill({ status: 204, body: "" });
       return;
     }
 
@@ -413,6 +468,32 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await expect(page.getByText(/Background Scoring Active/i)).toBeVisible();
   await page.getByRole("button", { name: /Check Sources/i }).click();
   await expect(page.getByText(/OK \(20 samples\)/i)).toBeVisible();
+
+  // 2b. Add, Test, Edit, and Delete Company Portal
+  await page.getByRole("button", { name: /Add Company/i }).click();
+  const addDialog = page.getByRole("dialog");
+  await addDialog
+    .getByLabel("Career portal URL")
+    .fill("https://boards.greenhouse.io/stripe");
+  await addDialog.getByRole("button", { name: /Auto-Fill/i }).click();
+  await expect(addDialog.getByLabel("Company Name")).toHaveValue("Stripe");
+  await addDialog.getByRole("button", { name: /Test Connection/i }).click();
+  await expect(addDialog.getByText(/Connection OK \(12 sample postings\)/i)).toBeVisible();
+  await addDialog.getByRole("button", { name: /Save Company/i }).click();
+  await expect(page.getByText("Stripe", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Stripe" }).click();
+  const editDialog = page.getByRole("dialog");
+  await expect(editDialog.getByLabel("Company ID Slug")).toBeDisabled();
+  await editDialog.getByLabel("Company Name").fill("Stripe Inc");
+  await editDialog.getByRole("button", { name: /Save Changes/i }).click();
+  await expect(page.getByText("Stripe Inc", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete Stripe Inc" }).click();
+  const deleteDialog = page.getByRole("dialog");
+  await expect(deleteDialog.getByText(/cascades to delete all of its ingested jobs/i)).toBeVisible();
+  await deleteDialog.getByRole("button", { name: /Delete Company/i }).click();
+  await expect(page.getByText("Stripe Inc", { exact: true })).toHaveCount(0);
 
   // 3. Territories & Comp Floors
   await page.getByRole("link", { name: /Territories/i }).first().click();

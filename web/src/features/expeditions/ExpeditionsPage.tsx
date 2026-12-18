@@ -1,12 +1,8 @@
 import {
-  Activity,
-  AlertCircle,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Layers,
   Play,
-  RefreshCw,
   Sparkles,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -28,6 +24,7 @@ import type {
   ExpeditionScoreResponse,
   ScorerProviderName,
 } from "../../api/types";
+import { CompanySourcesSection } from "../companies/CompanySourcesSection";
 import { ScoringQueueBanner } from "./ScoringQueueBanner";
 
 const SCORER_PROVIDERS: Array<{ value: ScorerProviderName; label: string }> = [
@@ -57,6 +54,7 @@ export function ExpeditionsPage() {
   >({});
   const [scoreAllNotice, setScoreAllNotice] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [checkingCompanyId, setCheckingCompanyId] = useState<string | null>(null);
 
   const companiesQuery = useCompanies();
   const expeditionsQuery = useExpeditions(20);
@@ -153,6 +151,7 @@ export function ExpeditionsPage() {
 
   const handleCheckSources = async (companyIds?: string[]) => {
     setErrorBanner(null);
+    setCheckingCompanyId(companyIds && companyIds.length === 1 ? companyIds[0] : null);
     try {
       const res = await checkMutation.mutateAsync(
         companyIds ? { company_ids: companyIds } : {},
@@ -168,6 +167,8 @@ export function ExpeditionsPage() {
       setErrorBanner(
         err instanceof ApiError ? err.detail : "Source health check failed.",
       );
+    } finally {
+      setCheckingCompanyId(null);
     }
   };
 
@@ -612,104 +613,19 @@ export function ExpeditionsPage() {
         )}
       </section>
 
-      {/* Company Source Health Checks */}
-      <section className="rounded-xl border border-slate-800 bg-[#0f172a] p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-100">
-              Company ATS Sources
-            </h2>
-            <p className="text-xs text-slate-400">
-              Verify live public ATS endpoint health and toggle tracked portals.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={checkMutation.isPending}
-            onClick={() => void handleCheckSources()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${
-                checkMutation.isPending ? "animate-spin" : ""
-              }`}
-            />
-            {checkMutation.isPending ? "Checking..." : "Check Sources"}
-          </button>
-        </div>
-
-        <div className="divide-y divide-slate-800/80">
-          {companies.map((company) => {
-            const check = healthMap[company.id];
-            return (
-              <div
-                key={company.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-100">
-                      {company.name}
-                    </span>
-                    <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-400 ring-1 ring-slate-800">
-                      {company.connector_type}
-                    </span>
-                    {check ? (
-                      check.ok ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-emerald-400">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          OK ({check.sample_count} samples)
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-rose-400">
-                          <AlertCircle className="h-3.5 w-3.5" />
-                          {check.error ?? "Failed"}
-                        </span>
-                      )
-                    ) : company.last_error ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-amber-300">
-                        <Activity className="h-3.5 w-3.5" />
-                        {company.last_error}
-                      </span>
-                    ) : null}
-                  </div>
-                  {check?.note && (
-                    <p className="mt-0.5 text-xs text-slate-400">{check.note}</p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={checkMutation.isPending}
-                    onClick={() => void handleCheckSources([company.id])}
-                    className="rounded-md border border-slate-800 bg-[#090d16] px-2.5 py-1 text-xs text-slate-300 hover:border-slate-700"
-                  >
-                    Check
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={company.enabled}
-                    aria-label={`Toggle ${company.name}`}
-                    disabled={updateCompanyMutation.isPending}
-                    onClick={() =>
-                      void handleToggleCompany(company.id, !company.enabled)
-                    }
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                      company.enabled
-                        ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/35"
-                        : "bg-slate-800 text-slate-400 ring-1 ring-slate-700"
-                    }`}
-                  >
-                    {company.enabled ? "Enabled" : "Disabled"}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {/* Company Source Management & Health Checks */}
+      <CompanySourcesSection
+        companies={companies}
+        healthMap={healthMap}
+        isChecking={checkMutation.isPending}
+        checkingCompanyId={checkingCompanyId}
+        isUpdatingCompany={updateCompanyMutation.isPending}
+        onCheckSources={handleCheckSources}
+        onToggleCompany={handleToggleCompany}
+        onCompanyDeleted={(deletedId) =>
+          setSelectedCompanyIds((prev) => prev.filter((id) => id !== deletedId))
+        }
+      />
     </div>
   );
 }

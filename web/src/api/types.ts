@@ -9,6 +9,10 @@ export type CompanyUpdate = Schemas["CompanyUpdate"];
 export type CompanyCheckRequest = Schemas["CompanyCheckRequest"];
 export type CompanyCheckItem = Schemas["CompanyCheckItem"];
 export type CompanyCheckResponse = Schemas["CompanyCheckResponse"];
+export type CompanyTestRequest = Schemas["CompanyTestRequest"];
+export type CompanyTestResponse = Schemas["CompanyTestResponse"];
+export type CompanyUrlParseRequest = Schemas["CompanyUrlParseRequest"];
+export type CompanyUrlParseResponse = Schemas["CompanyUrlParseResponse"];
 
 export type TerritoryResponse = Schemas["TerritoryResponse"];
 export type TerritoryUpsert = Schemas["TerritoryUpsert"];
