@@ -70,5 +70,10 @@ describe("TerritoriesPage", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent(/Saved 2 territories/i);
     await waitFor(() => expect(putBodies).toHaveLength(1));
+
+    const firstPut = putBodies[0] as {
+      territories: Array<{ exclude_patterns_json: string[] }>;
+    };
+    expect(firstPut.territories[0].exclude_patterns_json).toEqual(["Toronto, OH"]);
   });
 });
