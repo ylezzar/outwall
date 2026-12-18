@@ -16,6 +16,7 @@ public struct ServerSettingsView: View {
     public var body: some View {
         Form {
             serverConnectionSection
+            resumeContactHeaderSection
             recurringScheduleSection
             localNotificationsSection
             remoteNotificationsSection
@@ -116,6 +117,69 @@ public struct ServerSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(OutwallTheme.crimson)
             }
+        }
+    }
+
+    private var resumeContactHeaderSection: some View {
+        Section("Resume Contact Header (Tailor PDF)") {
+            TextField("Full Name (replaces 'Local Scout')", text: Binding(
+                get: { environment.serverConfig.resumeHeader.fullName ?? "" },
+                set: { environment.serverConfig.resumeHeader.fullName = $0 }
+            ))
+            TextField("Email", text: Binding(
+                get: { environment.serverConfig.resumeHeader.email ?? "" },
+                set: { environment.serverConfig.resumeHeader.email = $0 }
+            ))
+            #if os(iOS)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            #endif
+            TextField("Phone", text: Binding(
+                get: { environment.serverConfig.resumeHeader.phone ?? "" },
+                set: { environment.serverConfig.resumeHeader.phone = $0 }
+            ))
+            #if os(iOS)
+            .keyboardType(.phonePad)
+            #endif
+            TextField("Location (e.g. Toronto, ON)", text: Binding(
+                get: { environment.serverConfig.resumeHeader.location ?? "" },
+                set: { environment.serverConfig.resumeHeader.location = $0 }
+            ))
+            TextField("LinkedIn URL", text: Binding(
+                get: { environment.serverConfig.resumeHeader.linkedin ?? "" },
+                set: { environment.serverConfig.resumeHeader.linkedin = $0 }
+            ))
+            #if os(iOS)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            #endif
+            TextField("GitHub URL", text: Binding(
+                get: { environment.serverConfig.resumeHeader.github ?? "" },
+                set: { environment.serverConfig.resumeHeader.github = $0 }
+            ))
+            #if os(iOS)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            #endif
+            TextField("Website URL", text: Binding(
+                get: { environment.serverConfig.resumeHeader.website ?? "" },
+                set: { environment.serverConfig.resumeHeader.website = $0 }
+            ))
+            #if os(iOS)
+            .keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            #endif
+
+            if let savedMsg = environment.serverConfig.resumeHeaderSavedMessage {
+                Label(savedMsg, systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(OutwallTheme.emerald)
+            }
+
+            Button("Save Contact Header") {
+                environment.serverConfig.saveResumeHeader(environment.serverConfig.resumeHeader)
+            }
+            .buttonStyle(.bordered)
         }
     }
 

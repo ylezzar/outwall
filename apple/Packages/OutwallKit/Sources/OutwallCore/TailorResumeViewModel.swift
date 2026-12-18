@@ -64,13 +64,30 @@ public final class TailorResumeViewModel {
     public var appliedConfirmation: String?
 
     public var onJobMarkedApplied: (@MainActor () async -> Void)?
+    public var onHeaderChanged: (@MainActor (CandidateHeaderInput) -> Void)?
 
     private let client: any OutwallAPIClientProtocol
 
-    public init(jobId: String, jobTitle: String, client: any OutwallAPIClientProtocol) {
+    public init(
+        jobId: String,
+        jobTitle: String,
+        client: any OutwallAPIClientProtocol,
+        initialHeader: CandidateHeaderInput? = nil,
+        onHeaderChanged: (@MainActor (CandidateHeaderInput) -> Void)? = nil
+    ) {
         self.jobId = jobId
         self.jobTitle = jobTitle
         self.client = client
+        self.onHeaderChanged = onHeaderChanged
+        if let initialHeader {
+            self.headerFullName = initialHeader.fullName ?? ""
+            self.headerEmail = initialHeader.email ?? ""
+            self.headerPhone = initialHeader.phone ?? ""
+            self.headerLocation = initialHeader.location ?? ""
+            self.headerLinkedin = initialHeader.linkedin ?? ""
+            self.headerGithub = initialHeader.github ?? ""
+            self.headerWebsite = initialHeader.website ?? ""
+        }
     }
 
     public func loadSessions() async {
@@ -97,13 +114,18 @@ public final class TailorResumeViewModel {
         appliedConfirmation = nil
         defer { isLoading = false }
 
+        let header = buildCandidateHeader()
+        if let header {
+            onHeaderChanged?(header)
+        }
+
         do {
             let created = try await client.createTailorSession(
                 jobId: jobId,
                 request: TailorSessionCreateRequest(
                     provider: nil,
                     model: nil,
-                    candidateHeader: buildCandidateHeader()
+                    candidateHeader: header
                 )
             )
             self.sessions.insert(created, at: 0)
@@ -159,13 +181,17 @@ public final class TailorResumeViewModel {
         let answers = session.gapQuestions.map { q in
             (answerDrafts[q.id] ?? TailorGapAnswerDraft(id: q.id)).toInput()
         }
+        let header = buildCandidateHeader()
+        if let header {
+            onHeaderChanged?(header)
+        }
 
         do {
             let updated = try await client.confirmTailorSession(
                 sessionId: session.id,
                 request: TailorSessionConfirmRequest(
                     answers: answers,
-                    candidateHeader: buildCandidateHeader()
+                    candidateHeader: header
                 )
             )
             replaceSession(updated)

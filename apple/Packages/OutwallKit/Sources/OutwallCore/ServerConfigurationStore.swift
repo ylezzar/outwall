@@ -56,6 +56,7 @@ public final class ServerConfigurationStore {
         static let defaultUserId = "outwall.server.defaultUserId"
         static let pollingMinutes = "outwall.notifications.pollingMinutes"
         static let ntfyTopicURL = "outwall.notifications.ntfyTopicURL"
+        static let resumeHeader = "outwall.resume.candidateHeader"
     }
 
     public private(set) var serverURL: URL
@@ -75,6 +76,8 @@ public final class ServerConfigurationStore {
         }
     }
     public var ntfyTopicURLInput: String
+    public var resumeHeader: CandidateHeaderInput
+    public var resumeHeaderSavedMessage: String?
 
     public var isTestingConnection: Bool = false
     public var lastConnectionTest: ConnectionTestResult?
@@ -108,6 +111,13 @@ public final class ServerConfigurationStore {
         let savedMinutes = Int(keyValueStore.string(forKey: Keys.pollingMinutes) ?? "5") ?? 5
         self.pollingIntervalMinutes = max(1, min(savedMinutes, 120))
         self.ntfyTopicURLInput = keyValueStore.string(forKey: Keys.ntfyTopicURL) ?? ""
+        if let headerData = keyValueStore.data(forKey: Keys.resumeHeader),
+           let decoded = try? JSONDecoder().decode(CandidateHeaderInput.self, from: headerData)
+        {
+            self.resumeHeader = decoded
+        } else {
+            self.resumeHeader = CandidateHeaderInput()
+        }
         self.reloadTokenStatus()
     }
 
@@ -132,6 +142,44 @@ public final class ServerConfigurationStore {
             return nil
         }
         return url
+    }
+
+    /// Whether any local resume contact header field is populated.
+    public var hasResumeHeader: Bool {
+        [
+            resumeHeader.fullName,
+            resumeHeader.email,
+            resumeHeader.phone,
+            resumeHeader.location,
+            resumeHeader.linkedin,
+            resumeHeader.github,
+            resumeHeader.website,
+        ].contains { ($0?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) }
+    }
+
+    /// Persist local resume contact header fields on-device (passed as `candidate_header` on PDF generation).
+    public func saveResumeHeader(_ header: CandidateHeaderInput) {
+        let cleaned = CandidateHeaderInput(
+            fullName: Self.trimmedOrNil(header.fullName),
+            email: Self.trimmedOrNil(header.email),
+            phone: Self.trimmedOrNil(header.phone),
+            location: Self.trimmedOrNil(header.location),
+            linkedin: Self.trimmedOrNil(header.linkedin),
+            github: Self.trimmedOrNil(header.github),
+            website: Self.trimmedOrNil(header.website)
+        )
+        self.resumeHeader = cleaned
+        if let data = try? JSONEncoder().encode(cleaned) {
+            keyValueStore.set(data, forKey: Keys.resumeHeader)
+        }
+        self.resumeHeaderSavedMessage = "Contact header saved on this device"
+    }
+
+    private static func trimmedOrNil(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
     }
 
     /// Validate, normalize, and apply a server URL string without performing network I/O.

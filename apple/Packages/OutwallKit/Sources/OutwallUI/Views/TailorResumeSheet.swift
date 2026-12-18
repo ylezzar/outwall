@@ -105,19 +105,7 @@ public struct TailorResumeSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(OutwallTheme.slateMuted)
 
-            DisclosureGroup("Optional Resume Header Overrides") {
-                VStack(spacing: 8) {
-                    TextField("Full Name", text: $viewModel.headerFullName)
-                    TextField("Email", text: $viewModel.headerEmail)
-                    TextField("Phone", text: $viewModel.headerPhone)
-                    TextField("Location", text: $viewModel.headerLocation)
-                    TextField("LinkedIn URL", text: $viewModel.headerLinkedin)
-                    TextField("GitHub URL", text: $viewModel.headerGithub)
-                    TextField("Website URL", text: $viewModel.headerWebsite)
-                }
-                .textFieldStyle(.roundedBorder)
-                .padding(.top, 6)
-            }
+            resumeHeaderDisclosure
 
             Button {
                 Task { await viewModel.startNewSession() }
@@ -275,6 +263,8 @@ public struct TailorResumeSheet: View {
                 }
             }
 
+            resumeHeaderDisclosure
+
             Button {
                 Task { _ = await viewModel.confirmAndGenerate() }
             } label: {
@@ -381,6 +371,51 @@ public struct TailorResumeSheet: View {
         .padding(14)
         .background(OutwallTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(OutwallTheme.border, lineWidth: 1))
+    }
+
+    private var resumeHeaderDisclosure: some View {
+        let missingName = viewModel.headerFullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return DisclosureGroup(
+            missingName
+                ? "Resume Contact Header (Add Name/Email to replace 'Local Scout')"
+                : "Resume Contact Header (\(viewModel.headerFullName))"
+        ) {
+            VStack(spacing: 8) {
+                TextField("Full Name", text: $viewModel.headerFullName)
+                TextField("Email", text: $viewModel.headerEmail)
+                    #if os(iOS)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                TextField("Phone", text: $viewModel.headerPhone)
+                    #if os(iOS)
+                    .keyboardType(.phonePad)
+                    #endif
+                TextField("Location (e.g. Toronto, ON)", text: $viewModel.headerLocation)
+                TextField("LinkedIn URL", text: $viewModel.headerLinkedin)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                TextField("GitHub URL", text: $viewModel.headerGithub)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                TextField("Website URL", text: $viewModel.headerWebsite)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                Text("Saved locally on this device for PDF generation; never sent in LLM prompts.")
+                    .font(.caption2)
+                    .foregroundStyle(OutwallTheme.slateMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .textFieldStyle(.roundedBorder)
+            .autocorrectionDisabled()
+            .padding(.top, 6)
+        }
     }
 
     private func errorBanner(_ message: String) -> some View {

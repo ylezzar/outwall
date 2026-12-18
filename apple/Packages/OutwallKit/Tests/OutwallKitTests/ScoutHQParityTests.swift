@@ -328,9 +328,32 @@ struct ScoutHQParityTests {
     @Test("TailorResumeViewModel runs 3-step Skill Check -> Generating -> PDF preview & Mark Applied")
     @MainActor
     func tailorResumeThreeStepFlow() async throws {
+        let kv = InMemoryKeyValueStore()
+        let configStore = ServerConfigurationStore(keyValueStore: kv, secretStore: InMemorySecretStore())
+        configStore.saveResumeHeader(CandidateHeaderInput(
+            fullName: "Ada Lovelace",
+            email: "ada@example.com",
+            phone: "+1-555-0100",
+            location: "Toronto, ON"
+        ))
+
+        let reloadedStore = ServerConfigurationStore(keyValueStore: kv, secretStore: InMemorySecretStore())
+        #expect(reloadedStore.hasResumeHeader == true)
+        #expect(reloadedStore.resumeHeader.fullName == "Ada Lovelace")
+
         let transport = MockHTTPTransport()
         let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
-        let vm = TailorResumeViewModel(jobId: "job-unlisted", jobTitle: "Staff Architect", client: client)
+        let vm = TailorResumeViewModel(
+            jobId: "job-unlisted",
+            jobTitle: "Staff Architect",
+            client: client,
+            initialHeader: reloadedStore.resumeHeader,
+            onHeaderChanged: { updated in
+                reloadedStore.saveResumeHeader(updated)
+            }
+        )
+        #expect(vm.headerFullName == "Ada Lovelace")
+        #expect(vm.headerEmail == "ada@example.com")
 
         transport.enqueue(jsonString: "[]")
         await vm.loadSessions()
@@ -359,6 +382,8 @@ struct ScoutHQParityTests {
         d3.saveToDossier = true
         vm.updateAnswer(d3)
 
+        vm.headerLocation = "Montreal, QC"
+
         transport.enqueue(jsonString: Self.completedTailorSessionJSON)
         let fakePDF = Data("%PDF-1.4\n%Outwall mock PDF\n".utf8)
         transport.enqueue(statusCode: 200, data: fakePDF)
@@ -367,12 +392,16 @@ struct ScoutHQParityTests {
         #expect(vm.activeSession?.status == "completed")
         #expect(vm.pdfData == fakePDF)
         #expect(vm.pdfFileURL != nil)
+        #expect(reloadedStore.resumeHeader.location == "Montreal, QC")
 
-        // Verify confirm payload strictly matches OpenAPI enum values.
+        // Verify confirm payload strictly matches OpenAPI enum values and includes candidate_header.
         let confirmReq = try #require(transport.recordedRequests.dropLast(1).last)
         let confirmJSON = try #require(
             confirmReq.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         )
+        let headerJSON = try #require(confirmJSON["candidate_header"] as? [String: Any])
+        #expect(headerJSON["full_name"] as? String == "Ada Lovelace")
+        #expect(headerJSON["location"] as? String == "Montreal, QC")
         let sentAnswers = try #require(confirmJSON["answers"] as? [[String: Any]])
         #expect(sentAnswers.count == 3)
         #expect(sentAnswers[0]["status"] as? String == "adjacent")

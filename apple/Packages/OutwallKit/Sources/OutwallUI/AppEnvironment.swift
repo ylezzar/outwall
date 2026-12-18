@@ -96,7 +96,15 @@ public final class AppEnvironment {
 
     /// Open Resume Tailoring Studio for a job.
     public func openTailorStudio(for job: JobDetailResponse) {
-        let vm = TailorResumeViewModel(jobId: job.id, jobTitle: job.title, client: apiClient)
+        let vm = TailorResumeViewModel(
+            jobId: job.id,
+            jobTitle: job.title,
+            client: apiClient,
+            initialHeader: serverConfig.resumeHeader,
+            onHeaderChanged: { [weak self] updatedHeader in
+                self?.serverConfig.saveResumeHeader(updatedHeader)
+            }
+        )
         vm.onJobMarkedApplied = { [weak self] in
             guard let self else { return }
             await self.inbox.loadJobs()
