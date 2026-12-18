@@ -15,7 +15,7 @@
 
 - **Backend API (`backend/`):** Python 3.12+ **FastAPI**, SQLAlchemy 2.0 + Alembic, Pydantic v2, OpenAPI 3.1 contract. SQLite by default for local Day-1 use; Postgres-ready schema cleanly separating **Shared Ingestion** (`companies`, `jobs`, `expeditions`) from **User-Scoped State** (`users`, `territories`, `dossiers`, `evaluations`, `applications`, `tailored resumes`).
 - **Phase 1 Client (`web/`):** Responsive React + TypeScript + Vite + Tailwind **PWA** (installable in browser, macOS Dock, and iOS Home Screen) with a dark-first Slate UI and Emerald/Amber/Crimson flare badges.
-- **Phase 2 Client (`apple/` — planned):** Shared **SwiftUI** macOS + iOS native app wired to the same OpenAPI 3.1 spec.
+- **Phase 2 Client (`apple/`):** Shared **SwiftUI** macOS + iOS native app wired to the same OpenAPI 3.1 spec.
 
 ## Spec-Driven Development (OpenSpec) Roadmap
 
@@ -24,7 +24,7 @@
 3. **`03-scout-hq-web-pwa`** *(Complete)*: Keyboard-driven PWA triage dashboard (`j`/`k` navigation, flare filters, JD + gap inspector, application tracker).
 4. **`04-resume-tailoring-studio`** *(Complete)*: Dossier-grounded resume tailoring studio for target roles (0–5 gap check, truthful bullet & keyword tailoring honoring `non_experience_guardrails`, 1-page Typst PDF compilation, and interview talking points).
 5. **`05-scheduled-expeditions`** *(Complete)*: DB-backed async scoring queue (RPM pacing, `Retry-After` cooldowns, fallback chain), recurring cron/IANA expeditions, deduplicated digest alerts, Settings panel, and single-origin Docker deployment.
-6. **`06-apple-native-swiftui`** *(Planned)*: Shared macOS + iOS SwiftUI app.
+6. **`06-apple-native-swiftui`** *(Complete)*: Shared macOS + iOS SwiftUI app generated from frozen `docs/openapi.json` (configurable localhost/Tailscale/VPS server, full Scout HQ tabs, Tailor Studio PDF preview, macOS keyboard shortcuts & menu bar, iOS swipe triage, and Green Flare alerts).
 
 ## Self-Hosted Quick Start (Docker / macOS)
 

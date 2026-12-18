@@ -47,3 +47,4 @@ DerivedData/
 *.xcuserstate
 apple/**/*.xcodeproj/
 apple/**/*.xcuserdata/
+apple/**/.swiftpm/
