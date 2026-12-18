@@ -40,10 +40,10 @@
 
 ## 8. Symmetrical Job Detail UI & Full Parity SwiftUI Views
 
-- [ ] 8.1 Fix `JobDetailView` action button layout to use symmetrical single-line equal-width buttons (`Tailor Resume`, 3-column `Save`/`Applied`/`Dismiss`, 2-column `JD + Gap`/`Open Posting`) and update `RootSplitView` to provide a 5-tab `TabView` on compact iOS and `Command Center` sidebar navigation on macOS/iPadOS.
-- [ ] 8.2 Implement `ExpeditionsView` (history, `"Score Pending"`, full `ScoringQueueBannerView` with `"Retry Failed"`, Company Sources health checks, toggles, add/delete) and `TerritoriesView` (inline salary validation, add/edit/delete, `PUT /api/v1/territories`).
-- [ ] 8.3 Implement `DossierView` (404 onboarding, full editor including `non_experience_guardrails`, Quick-Add `PATCH`, and YAML import via paste or `.fileImporter`) and extend `ServerSettingsView` with the `ScheduleViewModel` recurring expedition schedule editor.
-- [ ] 8.4 Implement `PDFPreviewView` (`PDFKit`) and `TailorResumeSheet` (session history, 3-step `Skill Check` -> `Generating` -> `Review & Apply`, PDF preview, `ShareLink` export, Interview Prep talking points, and `"Mark Applied with This Resume"`).
+- [x] 8.1 Fix `JobDetailView` action button layout to use symmetrical single-line equal-width buttons (`Tailor Resume`, 3-column `Save`/`Applied`/`Dismiss`, 2-column `JD + Gap`/`Open Posting`) and update `RootSplitView` to provide a 5-tab `TabView` on compact iOS and `Command Center` sidebar navigation on macOS/iPadOS.
+- [x] 8.2 Implement `ExpeditionsView` (history, `"Score Pending"`, full `ScoringQueueBannerView` with `"Retry Failed"`, Company Sources health checks, toggles, add/delete) and `TerritoriesView` (inline salary validation, add/edit/delete, `PUT /api/v1/territories`).
+- [x] 8.3 Implement `DossierView` (404 onboarding, full editor including `non_experience_guardrails`, Quick-Add `PATCH`, and YAML import via paste or `.fileImporter`) and extend `ServerSettingsView` with the `ScheduleViewModel` recurring expedition schedule editor.
+- [x] 8.4 Implement `PDFPreviewView` (`PDFKit`) and `TailorResumeSheet` (session history, 3-step `Skill Check` -> `Generating` -> `Review & Apply`, PDF preview, `ShareLink` export, Interview Prep talking points, and `"Mark Applied with This Resume"`).
 
 ## 9. Parity Offline Tests & Final Verification
 

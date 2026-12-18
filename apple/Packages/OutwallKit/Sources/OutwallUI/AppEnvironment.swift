@@ -3,6 +3,15 @@ import Observation
 import OutwallAPI
 import OutwallCore
 
+/// Primary top-level sections across iOS tabs and macOS/iPadOS sidebar.
+public enum AppDestination: Hashable, Sendable {
+    case inbox(FlareInboxBucket)
+    case expeditions
+    case territories
+    case dossier
+    case settings
+}
+
 /// Shared `@MainActor` application container wiring API client, ViewModels, notifications, and routing.
 @MainActor
 @Observable
@@ -12,20 +21,23 @@ public final class AppEnvironment {
     public var inbox: FlareInboxViewModel
     public var jobDetail: JobDetailViewModel
     public var expedition: ExpeditionViewModel
+    public var territories: TerritoriesViewModel
+    public var dossier: DossierViewModel
+    public var schedule: ScheduleViewModel
+    public var activeTailorVM: TailorResumeViewModel?
     public let notificationCenter: any NotificationCenterClient
     public let notificationCoordinator: GreenFlareNotificationCoordinator
     public let ntfySubscriber: NtfyRemoteNotificationSubscriber
     public let deepLinkRouter: DeepLinkRouter
 
+    public var activeDestination: AppDestination = .inbox(.green)
     public var isGapSheetPresented: Bool = false
     public var isLaunchExpeditionPresented: Bool = false
     public var isSettingsPresented: Bool = false
+    public var isTailorSheetPresented: Bool = false
     public var isTextInputFocused: Bool = false
 
     public var notificationStatus: NotificationAuthorizationStatus = .notDetermined
-    public var scheduleResponse: ScheduleResponse?
-    public var testNotificationResponse: TestNotificationResponse?
-    public var isSendingTestNotification: Bool = false
     public var menuBarGreenCount: Int = 0
     public var menuBarTopJobs: [JobSummaryResponse] = []
 
@@ -52,6 +64,9 @@ public final class AppEnvironment {
         self.inbox = FlareInboxViewModel(client: client)
         self.jobDetail = JobDetailViewModel(client: client)
         self.expedition = ExpeditionViewModel(client: client)
+        self.territories = TerritoriesViewModel(client: client)
+        self.dossier = DossierViewModel(client: client)
+        self.schedule = ScheduleViewModel(client: client)
         self.notificationCenter = notificationCenter
         self.notificationCoordinator = GreenFlareNotificationCoordinator(
             client: client,
@@ -69,6 +84,26 @@ public final class AppEnvironment {
             await self.inbox.loadJobs()
             await self.refreshGreenSummaryAndNotify()
         }
+        self.expedition.onCompaniesChanged = { [weak self] in
+            guard let self else { return }
+            await self.inbox.loadReferenceData()
+        }
+        self.territories.onTerritoriesSaved = { [weak self] in
+            guard let self else { return }
+            await self.inbox.loadReferenceData()
+        }
+    }
+
+    /// Open Resume Tailoring Studio for a job.
+    public func openTailorStudio(for job: JobDetailResponse) {
+        let vm = TailorResumeViewModel(jobId: job.id, jobTitle: job.title, client: apiClient)
+        vm.onJobMarkedApplied = { [weak self] in
+            guard let self else { return }
+            await self.inbox.loadJobs()
+            await self.jobDetail.loadJob(id: job.id)
+        }
+        self.activeTailorVM = vm
+        self.isTailorSheetPresented = true
     }
 
     /// Rebind the actor API client after changing server URL or Keychain bearer token.
@@ -144,14 +179,12 @@ public final class AppEnvironment {
 
     /// Load Slice 5 schedule & channel configuration flags (`GET /api/v1/schedule`).
     public func loadScheduleStatus() async {
-        scheduleResponse = try? await apiClient.getSchedule()
+        await schedule.loadSchedule()
     }
 
     /// Trigger backend `"Send Test Notification"` (`POST /api/v1/notifications/test`).
     public func sendBackendTestNotification() async {
-        isSendingTestNotification = true
-        defer { isSendingTestNotification = false }
-        testNotificationResponse = try? await apiClient.sendTestNotification()
+        await schedule.sendTestNotification()
     }
 
     /// Consume and navigate to any pending deep link (`outwall://job/<id>` or APNs `userInfo`).
@@ -159,9 +192,11 @@ public final class AppEnvironment {
         guard let route = deepLinkRouter.consumePendingRoute() else { return }
         switch route {
         case .bucket(let bucket):
+            activeDestination = .inbox(bucket)
             await inbox.selectBucket(bucket)
         case .job(let jobId):
             if let existing = inbox.jobs.first(where: { $0.id == jobId }) {
+                activeDestination = .inbox(inbox.selectedBucket)
                 inbox.selectedJobId = existing.id
                 await jobDetail.loadJob(id: existing.id)
             } else {
@@ -177,6 +212,7 @@ public final class AppEnvironment {
                         default: .green
                         }
                     }
+                    activeDestination = .inbox(targetBucket)
                     inbox.selectedBucket = targetBucket
                     await inbox.loadJobs(resetOffset: true)
                     inbox.selectedJobId = detail.id

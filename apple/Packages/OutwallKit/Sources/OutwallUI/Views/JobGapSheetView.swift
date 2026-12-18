@@ -1,3 +1,4 @@
+import OutwallAPI
 import OutwallCore
 import SwiftUI
 
@@ -5,12 +6,18 @@ import SwiftUI
 public struct JobGapSheetView: View {
     @Bindable public var detailVM: JobDetailViewModel
     @Bindable public var inbox: FlareInboxViewModel
+    public let onOpenTailor: (JobDetailResponse) -> Void
     @FocusState private var isSheetTextFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
-    public init(detailVM: JobDetailViewModel, inbox: FlareInboxViewModel) {
+    public init(
+        detailVM: JobDetailViewModel,
+        inbox: FlareInboxViewModel,
+        onOpenTailor: @escaping (JobDetailResponse) -> Void = { _ in }
+    ) {
         self.detailVM = detailVM
         self.inbox = inbox
+        self.onOpenTailor = onOpenTailor
     }
 
     public var body: some View {
@@ -19,7 +26,11 @@ public struct JobGapSheetView: View {
                 detailVM: detailVM,
                 inbox: inbox,
                 isTextInputFocused: $isSheetTextFocused,
-                onOpenGapSheet: {}
+                onOpenGapSheet: {},
+                onOpenTailor: { job in
+                    dismiss()
+                    onOpenTailor(job)
+                }
             )
             .navigationTitle(detailVM.detail?.title ?? "JD + Gap Sheet")
             #if os(iOS)

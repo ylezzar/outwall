@@ -9,19 +9,22 @@ public struct ScoringQueueBannerView: View {
     public let onScoreAll: () async -> Void
     public let onPause: () async -> Void
     public let onResume: () async -> Void
+    public let onRetryFailed: (() async -> Void)?
 
     public init(
         queue: ScoringQueueStatusResponse?,
         isMutating: Bool,
         onScoreAll: @escaping () async -> Void,
         onPause: @escaping () async -> Void,
-        onResume: @escaping () async -> Void
+        onResume: @escaping () async -> Void,
+        onRetryFailed: (() async -> Void)? = nil
     ) {
         self.queue = queue
         self.isMutating = isMutating
         self.onScoreAll = onScoreAll
         self.onPause = onPause
         self.onResume = onResume
+        self.onRetryFailed = onRetryFailed
     }
 
     public var body: some View {
@@ -89,6 +92,16 @@ public struct ScoringQueueBannerView: View {
                             Task { await onPause() }
                         }
                         .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(isMutating)
+                    }
+
+                    if queue.failedCount > 0, let onRetryFailed {
+                        Button("Retry Failed") {
+                            Task { await onRetryFailed() }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(OutwallTheme.crimson)
                         .controlSize(.mini)
                         .disabled(isMutating)
                     }

@@ -2,37 +2,40 @@ import OutwallAPI
 import OutwallCore
 import SwiftUI
 
-/// Server connection, Keychain proxy token, local notifications, and backend channel status view.
+/// Server connection, Keychain proxy token, recurring schedule, and local/remote notification settings.
 public struct ServerSettingsView: View {
     @Bindable public var environment: AppEnvironment
+    public var showDismissButton: Bool
     @Environment(\.dismiss) private var dismiss
 
-    public init(environment: AppEnvironment) {
+    public init(environment: AppEnvironment, showDismissButton: Bool = true) {
         self.environment = environment
+        self.showDismissButton = showDismissButton
     }
 
     public var body: some View {
-        NavigationStack {
-            Form {
-                serverConnectionSection
-                localNotificationsSection
-                remoteNotificationsSection
-            }
-            .navigationTitle("Server & Notifications")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
+        Form {
+            serverConnectionSection
+            recurringScheduleSection
+            localNotificationsSection
+            remoteNotificationsSection
+        }
+        .navigationTitle("Settings")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            if showDismissButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
-            .task {
-                await environment.loadScheduleStatus()
-            }
+        }
+        .task {
+            await environment.loadScheduleStatus()
         }
         #if os(macOS)
-        .frame(minWidth: 540, minHeight: 540)
+        .frame(minWidth: 540, minHeight: 580)
         #endif
     }
 
@@ -116,6 +119,85 @@ public struct ServerSettingsView: View {
         }
     }
 
+    private var recurringScheduleSection: some View {
+        Section("Recurring Expedition Schedule") {
+            Toggle("Enable Scheduled Expeditions", isOn: $environment.schedule.enabled)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(CronPreset.allCases) { preset in
+                        Button(preset.title) {
+                            environment.schedule.cronExpression = preset.rawValue
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            TextField("5-field Cron (e.g. 0 8 * * *)", text: $environment.schedule.cronExpression)
+                .textFieldStyle(.roundedBorder)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+
+            TextField("IANA Timezone (e.g. America/Toronto)", text: $environment.schedule.timezone)
+                .textFieldStyle(.roundedBorder)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+
+            Stepper(
+                "Max Batch: \(environment.schedule.maxBatch)",
+                value: $environment.schedule.maxBatch,
+                in: 5...200,
+                step: 5
+            )
+            .monospacedDigit()
+
+            Toggle("Auto-score newly unseen roles", isOn: $environment.schedule.autoScore)
+            Toggle("Send server digest notifications", isOn: $environment.schedule.notifyEnabled)
+
+            Picker("Digest Flare Threshold", selection: $environment.schedule.notifyMinFlare) {
+                Text("Green Only").tag("green")
+                Text("Green + Amber").tag("amber")
+            }
+
+            if let sched = environment.schedule.schedule {
+                if let nextRun = sched.nextRunAt {
+                    Text("Next run: \(nextRun.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(OutwallTheme.slateMuted)
+                }
+                if let lastStatus = sched.lastStatus {
+                    Text("Last status: \(lastStatus)\(sched.lastError.map { " (\($0))" } ?? "")")
+                        .font(.caption)
+                        .foregroundStyle(lastStatus == "failed" ? OutwallTheme.crimson : OutwallTheme.slateMuted)
+                }
+            }
+
+            if let error = environment.schedule.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(OutwallTheme.crimson)
+            }
+            if let saved = environment.schedule.saveConfirmation {
+                Label(saved, systemImage: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(OutwallTheme.emerald)
+            }
+
+            Button(environment.schedule.isSaving ? "Saving Schedule…" : "Save Schedule") {
+                Task { _ = await environment.schedule.saveSchedule() }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(OutwallTheme.emerald)
+            .disabled(environment.schedule.isSaving)
+        }
+    }
+
     private var localNotificationsSection: some View {
         Section("Local Green Flare Alerts") {
             HStack {
@@ -148,11 +230,11 @@ public struct ServerSettingsView: View {
 
     private var remoteNotificationsSection: some View {
         Section("Server & Remote Notifications") {
-            if let schedule = environment.scheduleResponse {
+            if let sched = environment.schedule.schedule {
                 HStack(spacing: 12) {
-                    channelBadge("Webhook", configured: schedule.notificationChannels.webhookConfigured)
-                    channelBadge("ntfy", configured: schedule.notificationChannels.ntfyConfigured)
-                    channelBadge("Email", configured: schedule.notificationChannels.emailConfigured)
+                    channelBadge("Webhook", configured: sched.notificationChannels.webhookConfigured)
+                    channelBadge("ntfy", configured: sched.notificationChannels.ntfyConfigured)
+                    channelBadge("Email", configured: sched.notificationChannels.emailConfigured)
                 }
             } else {
                 Text("Connect to inspect server-side Slice 5 notification adapters.")
@@ -160,12 +242,12 @@ public struct ServerSettingsView: View {
                     .foregroundStyle(OutwallTheme.slateMuted)
             }
 
-            Button(environment.isSendingTestNotification ? "Sending…" : "Send Test Notification") {
+            Button(environment.schedule.isSendingTestNotification ? "Sending…" : "Send Test Notification") {
                 Task { await environment.sendBackendTestNotification() }
             }
-            .disabled(environment.isSendingTestNotification)
+            .disabled(environment.schedule.isSendingTestNotification)
 
-            if let testResp = environment.testNotificationResponse {
+            if let testResp = environment.schedule.testNotificationResponse {
                 ForEach(testResp.results, id: \.channel) { channel in
                     HStack {
                         Text(channel.channel.uppercased())

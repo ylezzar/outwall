@@ -45,21 +45,25 @@ struct OutwallApp: App {
                 Divider()
 
                 Button("Green Flares") {
+                    environment.activeDestination = .inbox(.green)
                     Task { await environment.inbox.selectBucket(.green) }
                 }
                 .keyboardShortcut("1", modifiers: .command)
 
                 Button("Amber Flares") {
+                    environment.activeDestination = .inbox(.amber)
                     Task { await environment.inbox.selectBucket(.amber) }
                 }
                 .keyboardShortcut("2", modifiers: .command)
 
                 Button("Saved") {
+                    environment.activeDestination = .inbox(.saved)
                     Task { await environment.inbox.selectBucket(.saved) }
                 }
                 .keyboardShortcut("3", modifiers: .command)
 
                 Button("Applied") {
+                    environment.activeDestination = .inbox(.applied)
                     Task { await environment.inbox.selectBucket(.applied) }
                 }
                 .keyboardShortcut("4", modifiers: .command)

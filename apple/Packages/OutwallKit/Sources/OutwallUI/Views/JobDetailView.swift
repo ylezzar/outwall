@@ -2,12 +2,13 @@ import OutwallAPI
 import OutwallCore
 import SwiftUI
 
-/// Split-pane inspector showing salary vs. floor, Stage-3 evaluation, editable notes, and full JD.
+/// Split-pane inspector showing symmetrical actions, salary vs. floor, Stage-3 gap analysis, notes, and full JD.
 public struct JobDetailView: View {
     @Bindable public var detailVM: JobDetailViewModel
     @Bindable public var inbox: FlareInboxViewModel
     public var isTextInputFocused: FocusState<Bool>.Binding
     public let onOpenGapSheet: () -> Void
+    public let onOpenTailor: (JobDetailResponse) -> Void
 
     @Environment(\.openURL) private var openURL
 
@@ -15,12 +16,14 @@ public struct JobDetailView: View {
         detailVM: JobDetailViewModel,
         inbox: FlareInboxViewModel,
         isTextInputFocused: FocusState<Bool>.Binding,
-        onOpenGapSheet: @escaping () -> Void
+        onOpenGapSheet: @escaping () -> Void,
+        onOpenTailor: @escaping (JobDetailResponse) -> Void = { _ in }
     ) {
         self.detailVM = detailVM
         self.inbox = inbox
         self.isTextInputFocused = isTextInputFocused
         self.onOpenGapSheet = onOpenGapSheet
+        self.onOpenTailor = onOpenTailor
     }
 
     public var body: some View {
@@ -38,7 +41,7 @@ public struct JobDetailView: View {
                         notesSection(job)
                         descriptionSection(job)
                     }
-                    .padding(20)
+                    .padding(16)
                 }
                 .background(OutwallTheme.background)
             } else if let error = detailVM.errorMessage {
@@ -59,9 +62,14 @@ public struct JobDetailView: View {
             if let job = detailVM.detail {
                 ToolbarItemGroup(placement: .automatic) {
                     Button {
+                        onOpenTailor(job)
+                    } label: {
+                        Label("Tailor Resume", systemImage: "wand.and.stars")
+                    }
+                    Button {
                         onOpenGapSheet()
                     } label: {
-                        Label("JD + Gap Sheet", systemImage: "doc.text.magnifyingglass")
+                        Label("JD + Gap", systemImage: "doc.text.magnifyingglass")
                     }
                     if let postingURL = URL(string: job.url) {
                         Button {
@@ -86,7 +94,7 @@ public struct JobDetailView: View {
                         .font(.subheadline)
                         .foregroundStyle(OutwallTheme.slateMuted)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 FlareBadgeView(flare: job.flare, score: job.aiScore)
             }
 
@@ -100,6 +108,7 @@ public struct JobDetailView: View {
                     Label(archetype, systemImage: "person.text.rectangle")
                         .font(.caption)
                         .foregroundStyle(OutwallTheme.slateMuted)
+                        .lineLimit(1)
                 }
                 if job.tailoredResumeCount > 0 {
                     Label("\(job.tailoredResumeCount) tailored", systemImage: "doc.text.fill")
@@ -111,35 +120,90 @@ public struct JobDetailView: View {
     }
 
     private func triageActionRow(_ job: JobDetailResponse) -> some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             Button {
-                Task { await inbox.applyTriage(jobId: job.id, status: "saved") }
+                onOpenTailor(job)
             } label: {
-                Label("Save", systemImage: "bookmark.fill")
+                HStack(spacing: 8) {
+                    Image(systemName: "wand.and.stars")
+                    Text(job.tailoredResumeCount > 0 ? "Tailor Resume (\(job.tailoredResumeCount))" : "Tailor Resume")
+                        .lineLimit(1)
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 28)
             }
             .buttonStyle(.borderedProminent)
             .tint(OutwallTheme.emerald)
 
-            Button {
-                Task { await inbox.applyTriage(jobId: job.id, status: "applied") }
-            } label: {
-                Label("Mark Applied", systemImage: "checkmark.seal.fill")
-            }
-            .buttonStyle(.bordered)
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8),
+                ],
+                spacing: 8
+            ) {
+                Button {
+                    Task { await inbox.applyTriage(jobId: job.id, status: "saved") }
+                } label: {
+                    Label("Save", systemImage: "bookmark.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                }
+                .buttonStyle(.bordered)
+                .tint(OutwallTheme.emerald)
 
-            Button(role: .destructive) {
-                Task { await inbox.applyTriage(jobId: job.id, status: "dismissed") }
-            } label: {
-                Label("Dismiss", systemImage: "xmark")
-            }
-            .buttonStyle(.bordered)
+                Button {
+                    Task { await inbox.applyTriage(jobId: job.id, status: "applied") }
+                } label: {
+                    Label("Applied", systemImage: "checkmark.seal.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                }
+                .buttonStyle(.bordered)
 
-            Spacer()
-
-            Button("JD + Gap Sheet") {
-                onOpenGapSheet()
+                Button(role: .destructive) {
+                    Task { await inbox.applyTriage(jobId: job.id, status: "dismissed") }
+                } label: {
+                    Label("Dismiss", systemImage: "xmark")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
+
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8),
+                ],
+                spacing: 8
+            ) {
+                Button {
+                    onOpenGapSheet()
+                } label: {
+                    Label("JD + Gap", systemImage: "doc.text.magnifyingglass")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 24)
+                }
+                .buttonStyle(.bordered)
+
+                if let postingURL = URL(string: job.url) {
+                    Button {
+                        openURL(postingURL)
+                    } label: {
+                        Label("Open Posting", systemImage: "arrow.up.right.square")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 24)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
         }
     }
 

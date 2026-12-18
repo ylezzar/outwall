@@ -7,15 +7,18 @@ public struct FlareListView: View {
     @Bindable public var inbox: FlareInboxViewModel
     public let onOpenGapSheet: () -> Void
     public let onOpenSettings: () -> Void
+    public let onSelectJob: ((String) -> Void)?
 
     public init(
         inbox: FlareInboxViewModel,
         onOpenGapSheet: @escaping () -> Void,
-        onOpenSettings: @escaping () -> Void
+        onOpenSettings: @escaping () -> Void,
+        onSelectJob: ((String) -> Void)? = nil
     ) {
         self.inbox = inbox
         self.onOpenGapSheet = onOpenGapSheet
         self.onOpenSettings = onOpenSettings
+        self.onSelectJob = onSelectJob
     }
 
     public var body: some View {
@@ -68,6 +71,11 @@ public struct FlareListView: View {
                                 floorCurrency: floor.currency
                             )
                         )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            inbox.selectedJobId = job.id
+                            onSelectJob?(job.id)
+                        }
                         .tag(job.id)
                         #if os(iOS)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
