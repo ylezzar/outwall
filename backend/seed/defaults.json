@@ -284,77 +284,42 @@
   },
   "companies": [
     {
-      "id": "apple",
-      "name": "Apple",
-      "connector_type": "apple",
-      "connector_config_json": {
-        "locale": "en-us",
-        "queries": ["systems", "networking"],
-        "max_pages": 2
-      },
-      "broad_portal": true,
-      "enabled": true
-    },
-    {
       "id": "amazon",
       "name": "Amazon",
       "connector_type": "amazon",
       "connector_config_json": {
         "query": "systems software engineer",
-        "max_pages": 2,
+        "max_pages": 3,
         "result_limit": 100
       },
       "broad_portal": true,
       "enabled": true
     },
     {
-      "id": "nvidia",
-      "name": "NVIDIA",
-      "connector_type": "workday",
+      "id": "apple",
+      "name": "Apple",
+      "connector_type": "apple",
       "connector_config_json": {
-        "tenant": "nvidia",
-        "wd_instance": "wd5",
-        "site": "NVIDIAExternalCareerSite",
-        "search_text": "networking systems",
-        "limit": 20,
-        "max_pages": 2
+        "locale": "en-us",
+        "queries": ["systems", "networking"],
+        "max_pages": 3
       },
       "broad_portal": true,
       "enabled": true
     },
     {
-      "id": "ciena",
-      "name": "Ciena",
+      "id": "aptiv",
+      "name": "Aptiv (Wind River)",
       "connector_type": "workday",
       "connector_config_json": {
-        "tenant": "ciena",
+        "tenant": "aptiv",
         "wd_instance": "wd5",
-        "site": "Careers",
-        "search_text": "software engineer",
+        "site": "Aptiv_Careers",
+        "search_text": "Wind River",
         "limit": 20,
-        "max_pages": 2
+        "max_pages": 5
       },
-      "broad_portal": false,
-      "enabled": true
-    },
-    {
-      "id": "cloudflare",
-      "name": "Cloudflare",
-      "connector_type": "greenhouse",
-      "connector_config_json": {
-        "board_token": "cloudflare"
-      },
-      "broad_portal": false,
-      "enabled": true
-    },
-    {
-      "id": "stripe",
-      "name": "Stripe",
-      "connector_type": "greenhouse",
-      "connector_config_json": {
-        "board_token": "stripe"
-      },
-      "broad_portal": false,
+      "broad_portal": true,
       "enabled": true
     },
     {
@@ -368,6 +333,271 @@
       "enabled": true
     },
     {
+      "id": "aviatrix",
+      "name": "Aviatrix",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "aviatrix"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "blackberry",
+      "name": "BlackBerry",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "bb",
+        "wd_instance": "wd3",
+        "site": "BlackBerry",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "broadcom",
+      "name": "Broadcom",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "broadcom",
+        "wd_instance": "wd1",
+        "site": "External_Career",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "calix",
+      "name": "Calix",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "calix",
+        "wd_instance": "wd1",
+        "site": "External",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "ciena",
+      "name": "Ciena",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "ciena",
+        "wd_instance": "wd5",
+        "site": "Careers",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "cisco",
+      "name": "Cisco",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "cisco",
+        "wd_instance": "wd5",
+        "site": "Cisco_Careers",
+        "search_text": "networking",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "cloudflare"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "coreweave",
+      "name": "CoreWeave",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "coreweave"
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "crowdstrike",
+      "name": "CrowdStrike",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "crowdstrike",
+        "wd_instance": "wd5",
+        "site": "crowdstrikecareers",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "databricks",
+      "name": "Databricks",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "databricks"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "datadog",
+      "name": "Datadog",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "datadog"
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "extremenetworks",
+      "name": "Extreme Networks",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "extremenetworks",
+        "wd_instance": "wd503",
+        "site": "Extreme_Networks",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "f5",
+      "name": "F5",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "ffive",
+        "wd_instance": "wd5",
+        "site": "f5jobs",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "fastly",
+      "name": "Fastly",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "fastly"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "hpe",
+      "name": "HPE",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "hpe",
+        "wd_instance": "wd5",
+        "site": "Jobsathpe",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "intel",
+      "name": "Intel",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "intel",
+        "wd_instance": "wd1",
+        "site": "External",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "marvell",
+      "name": "Marvell",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "marvell",
+        "wd_instance": "wd1",
+        "site": "MarvellCareers",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "mavenir",
+      "name": "Mavenir",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "mavenir",
+        "wd_instance": "wd1",
+        "site": "Mavenir_Careers",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "netskope",
+      "name": "Netskope",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "netskope"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "nvidia",
+      "name": "NVIDIA",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "nvidia",
+        "wd_instance": "wd5",
+        "site": "NVIDIAExternalCareerSite",
+        "search_text": "networking",
+        "limit": 20,
+        "max_pages": 6
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
       "id": "palantir",
       "name": "Palantir Technologies",
       "connector_type": "lever",
@@ -375,14 +605,109 @@
         "site": "palantir"
       },
       "broad_portal": false,
+      "enabled": false
+    },
+    {
+      "id": "purestorage",
+      "name": "Pure Storage",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "purestorage"
+      },
+      "broad_portal": true,
       "enabled": true
     },
     {
-      "id": "anthropic",
-      "name": "Anthropic",
+      "id": "redhat",
+      "name": "Red Hat",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "redhat",
+        "wd_instance": "wd5",
+        "site": "jobs",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "samsara",
+      "name": "Samsara",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "samsara"
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "samsung",
+      "name": "Samsung",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "sec",
+        "wd_instance": "wd3",
+        "site": "Samsung_Careers",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "skylo",
+      "name": "Skylo",
       "connector_type": "ashby",
       "connector_config_json": {
-        "job_board_name": "anthropic"
+        "job_board_name": "skylo"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "solace",
+      "name": "Solace",
+      "connector_type": "ashby",
+      "connector_config_json": {
+        "job_board_name": "Solace"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "tailscale",
+      "name": "Tailscale",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "tailscale"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "viavisolutions",
+      "name": "VIAVI Solutions",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "viavisolutions",
+        "wd_instance": "wd1",
+        "site": "Careers",
+        "search_text": "software",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "zscaler",
+      "name": "Zscaler",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "zscaler"
       },
       "broad_portal": false,
       "enabled": true

@@ -87,7 +87,7 @@ class AppleConnector(BaseConnector):
             )
 
     def list_jobs(self) -> list[NormalizedJob]:
-        max_pages = int(self.config.get("max_pages", 2))
+        max_pages = int(self.config.get("max_pages", 3))
         locale = self._locale()
         merged: dict[str, NormalizedJob] = {}
 

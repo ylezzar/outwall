@@ -102,7 +102,7 @@ class AmazonConnector(BaseConnector):
 
     def list_jobs(self) -> list[NormalizedJob]:
         result_limit = int(self.config.get("result_limit", 100))
-        max_pages = int(self.config.get("max_pages", 2))
+        max_pages = int(self.config.get("max_pages", 3))
         results: list[NormalizedJob] = []
         seen_ids: set[str] = set()
 

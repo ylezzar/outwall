@@ -99,8 +99,9 @@ class WorkdayConnector(BaseConnector):
             )
 
     def list_jobs(self) -> list[NormalizedJob]:
-        limit = int(self.config.get("limit", 20))
-        max_pages = int(self.config.get("max_pages", 2))
+        # Workday CXS rejects limit > 20 with HTTP 400.
+        limit = max(1, min(int(self.config.get("limit", 20)), 20))
+        max_pages = int(self.config.get("max_pages", 5))
         results: list[NormalizedJob] = []
         seen_ids: set[str] = set()
         site = self._site()
