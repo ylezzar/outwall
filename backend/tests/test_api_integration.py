@@ -452,3 +452,241 @@ def test_delete_company_cascades_jobs_and_handles_missing(tmp_path: Path) -> Non
 
         missing_resp = client.delete("/api/v1/companies/does-not-exist")
         assert missing_resp.status_code == 404
+
+
+def test_repeat_workday_expedition_preserves_locations_and_skips_cached_details(
+    tmp_path: Path,
+) -> None:
+    workday_list = _load_json("workday_list.json")
+    workday_detail = _load_json("workday_detail.json")
+    detail_requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/jobs"):
+            return httpx.Response(200, json=workday_list)
+        detail_requests.append(path)
+        if "JR1988101" in path:
+            return httpx.Response(200, json=workday_detail)
+        if "JR1988102" in path:
+            return httpx.Response(
+                200,
+                json={
+                    "jobPostingInfo": {
+                        "id": "JR1988102",
+                        "title": "Principal DPDK Kernel Engineer",
+                        "location": "US, TX, Austin",
+                        "additionalLocations": ["US, NC, Durham"],
+                        "jobDescription": "<p>DPDK kernel packet processing.</p>",
+                    }
+                },
+            )
+        if "JR1988103" in path:
+            return httpx.Response(
+                200,
+                json={
+                    "jobPostingInfo": {
+                        "id": "JR1988103",
+                        "title": "Low-Salary Junior Systems Analyst",
+                        "location": "Redmond, WA, USA",
+                        "additionalLocations": [],
+                        "jobDescription": (
+                            "<p>Support C++ DPDK eBPF networking systems. "
+                            "Base salary range: $110,000 - $130,000.</p>"
+                        ),
+                    }
+                },
+            )
+        return httpx.Response(404, json={})
+
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'reuse.db'}",
+        http_client=http_client,
+        enable_background_workers=False,
+    )
+    try:
+        with TestClient(app) as client:
+            first = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["nvidia"], "max_batch": 25},
+            )
+            assert first.status_code == 201
+            assert len(detail_requests) == 3
+
+            with client.app.state.session_factory() as session:
+                job = session.scalar(
+                    select(Job).where(Job.company_id == "nvidia", Job.external_id == "JR1988101")
+                )
+                assert job is not None
+                assert job.locations_json == [
+                    "US, CA, Santa Clara",
+                    "US, WA, Redmond",
+                    "US, TX, Austin",
+                ]
+                assert job.location_raw != "3 Locations"
+
+            # Second run: list returns "3 Locations" placeholder again,
+            # but resolved locations stay intact and zero detail GETs fire.
+            detail_requests.clear()
+            second = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["nvidia"], "max_batch": 25},
+            )
+            assert second.status_code == 201
+            assert detail_requests == []
+
+            with client.app.state.session_factory() as session:
+                job_after = session.scalar(
+                    select(Job).where(Job.company_id == "nvidia", Job.external_id == "JR1988101")
+                )
+                assert job_after is not None
+                assert job_after.locations_json == [
+                    "US, CA, Santa Clara",
+                    "US, WA, Redmond",
+                    "US, TX, Austin",
+                ]
+    finally:
+        http_client.close()
+
+
+def test_workday_circuit_breaker_and_detail_abort_and_single_company_probe(
+    tmp_path: Path,
+) -> None:
+    workday_list = _load_json("workday_list.json")
+    greenhouse_list = _load_json("greenhouse_list.json")
+    greenhouse_detail = _load_json("greenhouse_detail.json")
+    calls_by_host: dict[str, int] = {}
+    detail_calls_by_host: dict[str, int] = {}
+    ciena_blocked = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        path = request.url.path
+        calls_by_host[host] = calls_by_host.get(host, 0) + 1
+
+        if host == "bb.wd3.myworkdayjobs.com":
+            return httpx.Response(
+                429,
+                text="<html>challenge</html>",
+                headers={"cf-mitigated": "challenge"},
+            )
+        if host == "broadcom.wd1.myworkdayjobs.com":
+            return httpx.Response(429, text="Too Many Requests")
+        if host == "ciena.wd5.myworkdayjobs.com":
+            if ciena_blocked:
+                return httpx.Response(429, text="Too Many Requests")
+            if path.endswith("/jobs"):
+                return httpx.Response(200, json=workday_list)
+            detail_calls_by_host[host] = detail_calls_by_host.get(host, 0) + 1
+            # 1st Workday detail call hits 429 -> remaining detail calls for ciena abort
+            return httpx.Response(429, text="Too Many Requests")
+        if host == "nvidia.wd5.myworkdayjobs.com":
+            return httpx.Response(200, json=workday_list)
+        if host == "boards-api.greenhouse.io":
+            if path == "/v1/boards/cloudflare/jobs":
+                return httpx.Response(200, json=greenhouse_list)
+            if path == "/v1/boards/cloudflare/jobs/6012346":
+                return httpx.Response(200, json=greenhouse_detail)
+        return httpx.Response(404, json={})
+
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        workday_min_interval_seconds=0.0,
+        workday_cooldown_seconds=900.0,
+        workday_circuit_threshold=2,
+        max_retries=2,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'circuit.db'}",
+        http_client=http_client,
+        enable_background_workers=False,
+    )
+    try:
+        with TestClient(app) as client:
+            for cid, name, tenant, wd, site in (
+                ("blackberry", "BlackBerry", "bb", "wd3", "BlackBerry"),
+                ("broadcom", "Broadcom", "broadcom", "wd1", "External_Career"),
+            ):
+                reg = client.post(
+                    "/api/v1/companies",
+                    json={
+                        "id": cid,
+                        "name": name,
+                        "connector_type": "workday",
+                        "connector_config_json": {
+                            "tenant": tenant,
+                            "wd_instance": wd,
+                            "site": site,
+                            "limit": 20,
+                            "max_pages": 1,
+                        },
+                    },
+                )
+                assert reg.status_code == 201
+
+            # Tier 1 + serialized detail abort: bb.wd3 fails, ciena still lists
+            # and aborts after 1st detail 429 (not 3 detail calls).
+            exp1 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["blackberry", "ciena"], "max_batch": 25},
+            )
+            assert exp1.status_code == 201
+            assert detail_calls_by_host.get("ciena.wd5.myworkdayjobs.com") == 1
+            exp1_errs = exp1.json()["errors"]
+            assert "blackberry" in exp1_errs
+            assert "cf-mitigated: challenge" in exp1_errs["blackberry"]
+            assert any(k.startswith("ciena:") for k in exp1_errs)
+
+            # Now 2 distinct Workday hosts (bb.wd3 + ciena.wd5) failed -> shared circuit open!
+            # Subsequent expedition skips broadcom and nvidia with 0 calls, while cloudflare runs.
+            calls_before = dict(calls_by_host)
+            exp2 = client.post(
+                "/api/v1/expeditions",
+                json={
+                    "company_ids": ["broadcom", "cloudflare", "nvidia"],
+                    "max_batch": 25,
+                },
+            )
+            assert exp2.status_code == 201
+            assert calls_by_host.get("broadcom.wd1.myworkdayjobs.com", 0) == calls_before.get(
+                "broadcom.wd1.myworkdayjobs.com", 0
+            )
+            assert calls_by_host.get("nvidia.wd5.myworkdayjobs.com", 0) == calls_before.get(
+                "nvidia.wd5.myworkdayjobs.com", 0
+            )
+            assert calls_by_host.get("boards-api.greenhouse.io", 0) > calls_before.get(
+                "boards-api.greenhouse.io", 0
+            )
+            assert "Circuit open for myworkdayjobs.com" in exp2.json()["errors"]["broadcom"]
+            assert "Circuit open for myworkdayjobs.com" in exp2.json()["errors"]["nvidia"]
+
+            # Bulk company check honors open circuit (0 calls to ciena)
+            ciena_calls_before = calls_by_host.get("ciena.wd5.myworkdayjobs.com", 0)
+            bulk_chk = client.post(
+                "/api/v1/companies/check",
+                json={"company_ids": ["blackberry", "ciena"]},
+            )
+            assert bulk_chk.status_code == 200
+            assert calls_by_host.get("ciena.wd5.myworkdayjobs.com", 0) == ciena_calls_before
+            assert all(item["ok"] is False for item in bulk_chk.json()["results"])
+
+            # Single-company check probes past circuit and clears ciena cooldown on 200 OK
+            single_chk = client.post(
+                "/api/v1/companies/check",
+                json={"company_ids": ["ciena"]},
+            )
+            assert single_chk.status_code == 200
+            assert single_chk.json()["results"][0]["ok"] is True
+            assert calls_by_host["ciena.wd5.myworkdayjobs.com"] == ciena_calls_before + 1
+    finally:
+        http_client.close()
