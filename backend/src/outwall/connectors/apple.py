@@ -40,7 +40,9 @@ class AppleConnector(BaseConnector):
         single = self.config.get("query")
         return [str(single)] if single else [""]
 
-    def _search_page(self, query: str, page: int) -> dict[str, Any]:
+    def _search_page(
+        self, query: str, page: int, *, bypass_circuit: bool = False
+    ) -> dict[str, Any]:
         filters = dict(self.config.get("filters") or {})
         filters.setdefault(
             "range",
@@ -57,15 +59,17 @@ class AppleConnector(BaseConnector):
                 "mediumDate": "MMM D, YYYY",
             },
         }
-        data = self.http_client.post_json(_APPLE_SEARCH_URL, json_body=payload)
+        data = self.http_client.post_json(
+            _APPLE_SEARCH_URL, json_body=payload, bypass_circuit=bypass_circuit
+        )
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Apple search payload type")
         return data
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
             query = self._queries()[0]
-            data = self._search_page(query, 1)
+            data = self._search_page(query, 1, bypass_circuit=bypass_circuit)
             res = data.get("res") if isinstance(data.get("res"), dict) else data
             rows = res.get("searchResults") or []
             total = res.get("totalRecords", len(rows))

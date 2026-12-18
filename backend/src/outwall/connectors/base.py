@@ -17,6 +17,18 @@ class ConnectorError(Exception):
     """Raised when an ATS portal request fails or returns unexpected data."""
 
 
+class PortalChallengeError(ConnectorError):
+    """Raised when an ATS portal responds with a Cloudflare or anti-bot challenge."""
+
+
+class RateLimitError(ConnectorError):
+    """Raised when an ATS portal returns HTTP 429 rate limiting."""
+
+
+class CircuitOpenError(ConnectorError):
+    """Raised when a host cooldown or shared domain circuit breaker is open."""
+
+
 class UnsupportedConnectorError(ValueError):
     """Raised when a company references an unknown ATS connector type."""
 
@@ -150,6 +162,7 @@ class BaseConnector(ABC):
     """Abstract interface implemented by all public ATS connectors."""
 
     connector_type: ClassVar[str]
+    detail_fetch_max_workers: ClassVar[int | None] = None
 
     def __init__(
         self,
@@ -162,7 +175,7 @@ class BaseConnector(ABC):
         self.http_client = http_client
 
     @abstractmethod
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         """Verify portal reachability and return sample count."""
 
     @abstractmethod

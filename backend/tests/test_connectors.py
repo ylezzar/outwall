@@ -11,9 +11,13 @@ import pytest
 
 from outwall.connectors import (
     CONNECTOR_REGISTRY,
+    CircuitOpenError,
     ConnectorError,
     PoliteHttpClient,
+    PortalChallengeError,
+    RateLimitError,
     UnsupportedConnectorError,
+    WorkdayConnector,
     get_connector,
     supported_connector_types,
 )
@@ -394,3 +398,236 @@ def test_workday_check_fails_fast_on_429_without_retry_amplification() -> None:
         assert calls == 1
     finally:
         client.close()
+
+
+def test_http_client_isolates_cookies_across_requests() -> None:
+    seen_cookie_headers: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_cookie_headers.append(request.headers.get("cookie"))
+        return httpx.Response(
+            200,
+            json={"ok": True},
+            headers=[
+                ("Set-Cookie", "__cf_bm=abc123; Path=/; HttpOnly; Secure"),
+                ("Set-Cookie", "_cfuvid=xyz789; Path=/; HttpOnly; Secure"),
+                ("Set-Cookie", "PLAY_SESSION=sess1; Path=/; HttpOnly; Secure"),
+            ],
+        )
+
+    client = _make_mock_client(handler)
+    try:
+        client.get_json("https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/job/1")
+        client.get_json("https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/job/2")
+        assert seen_cookie_headers == [None, None]
+        assert len(client._client.cookies) == 0
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("status_code", [429, 403])
+def test_http_client_fails_fast_on_cloudflare_challenge(status_code: int) -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            status_code,
+            text="<html>challenge</html>",
+            headers={"cf-mitigated": "challenge", "content-type": "text/html"},
+        )
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        with pytest.raises(PortalChallengeError, match="cf-mitigated: challenge"):
+            client.post_json(
+                "https://bb.wd3.myworkdayjobs.com/wday/cxs/bb/BlackBerry/jobs",
+                json_body={},
+                retry_429=True,
+            )
+        assert calls == 1
+    finally:
+        client.close()
+
+
+def test_http_client_two_tier_workday_circuit_breaker_and_probe_recovery() -> None:
+    now = 1000.0
+    requests_seen: list[str] = []
+    fail_hosts = {"bb.wd3.myworkdayjobs.com", "broadcom.wd1.myworkdayjobs.com"}
+
+    def fake_monotonic() -> float:
+        return now
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests_seen.append(request.url.host)
+        if request.url.host in fail_hosts:
+            return httpx.Response(
+                429,
+                text="<html>challenge</html>",
+                headers={"cf-mitigated": "challenge"},
+            )
+        return httpx.Response(200, json={"total": 1, "jobPostings": []})
+
+    client = PoliteHttpClient(
+        min_interval_seconds=0.0,
+        workday_min_interval_seconds=0.0,
+        workday_cooldown_seconds=900.0,
+        workday_circuit_threshold=2,
+        max_retries=3,
+        backoff_base_seconds=0.0,
+        sleep_fn=lambda _s: None,
+        monotonic_fn=fake_monotonic,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        # Tier 1: bb.wd3 fails -> enters per-host cooldown, ciena.wd5 still succeeds
+        with pytest.raises(PortalChallengeError):
+            client.post_json(
+                "https://bb.wd3.myworkdayjobs.com/wday/cxs/bb/BlackBerry/jobs",
+                json_body={},
+                retry_429=False,
+            )
+        res = client.post_json(
+            "https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/jobs",
+            json_body={},
+            retry_429=False,
+        )
+        assert res == {"total": 1, "jobPostings": []}
+
+        # Re-hitting bb.wd3 within cooldown raises CircuitOpenError with 0 network calls
+        with pytest.raises(CircuitOpenError, match="Host cooldown active"):
+            client.post_json(
+                "https://bb.wd3.myworkdayjobs.com/wday/cxs/bb/BlackBerry/jobs",
+                json_body={},
+                retry_429=False,
+            )
+        assert requests_seen == [
+            "bb.wd3.myworkdayjobs.com",
+            "ciena.wd5.myworkdayjobs.com",
+        ]
+
+        # Tier 2: 2nd distinct Workday host fails -> shared myworkdayjobs.com circuit opens
+        with pytest.raises(PortalChallengeError):
+            client.post_json(
+                "https://broadcom.wd1.myworkdayjobs.com/wday/cxs/broadcom/External_Career/jobs",
+                json_body={},
+                retry_429=False,
+            )
+        with pytest.raises(CircuitOpenError, match="Circuit open for myworkdayjobs.com"):
+            client.post_json(
+                "https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/jobs",
+                json_body={},
+                retry_429=False,
+            )
+        # Non-Workday portal remains unaffected
+        gh = client.get_json("https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs")
+        assert gh == {"total": 1, "jobPostings": []}
+        assert len(requests_seen) == 4  # no call sent for ciena while circuit open
+
+        # Explicit probe bypasses open circuit and recovers host on 200 OK
+        fail_hosts.remove("broadcom.wd1.myworkdayjobs.com")
+        probe = client.post_json(
+            "https://broadcom.wd1.myworkdayjobs.com/wday/cxs/broadcom/External_Career/jobs",
+            json_body={},
+            retry_429=False,
+            bypass_circuit=True,
+        )
+        assert probe == {"total": 1, "jobPostings": []}
+        # Active failed Workday hosts dropped below 2 -> ciena.wd5 resumes
+        res2 = client.post_json(
+            "https://ciena.wd5.myworkdayjobs.com/wday/cxs/ciena/Careers/jobs",
+            json_body={},
+            retry_429=False,
+        )
+        assert res2 == {"total": 1, "jobPostings": []}
+
+        # Advance past cooldown expiry -> bb.wd3 resumes too
+        fail_hosts.remove("bb.wd3.myworkdayjobs.com")
+        now += 901.0
+        bb_ok = client.post_json(
+            "https://bb.wd3.myworkdayjobs.com/wday/cxs/bb/BlackBerry/jobs",
+            json_body={},
+            retry_429=False,
+        )
+        assert bb_ok == {"total": 1, "jobPostings": []}
+    finally:
+        client.close()
+
+
+def test_workday_connector_sends_standard_headers_and_fails_fast_on_list_and_detail() -> None:
+    list_payload = _load_json("workday_list.json")
+    detail_payload = _load_json("workday_detail.json")
+    captured_headers: list[dict[str, str]] = []
+    list_calls = 0
+    detail_calls = 0
+    fail_mode = "none"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal list_calls, detail_calls
+        captured_headers.append(dict(request.headers))
+        if request.url.path.endswith("/jobs"):
+            list_calls += 1
+            if fail_mode == "list_429":
+                return httpx.Response(429, text="Too Many Requests")
+            return httpx.Response(200, json=list_payload)
+        detail_calls += 1
+        if fail_mode == "detail_429":
+            return httpx.Response(429, text="Too Many Requests")
+        return httpx.Response(200, json=detail_payload)
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        assert WorkdayConnector.detail_fetch_max_workers == 1
+        connector = get_connector(
+            "workday",
+            "nvidia",
+            {
+                "tenant": "nvidia",
+                "wd_instance": "wd5",
+                "site": "NVIDIAExternalCareerSite",
+                "limit": 20,
+                "max_pages": 1,
+            },
+            client,
+        )
+        assert connector.check().ok is True
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3
+        connector.fetch_detail(jobs[0])
+
+        assert len(captured_headers) == 3
+        for hdrs in captured_headers:
+            assert hdrs.get("origin") == "https://nvidia.wd5.myworkdayjobs.com"
+            assert (
+                hdrs.get("referer")
+                == "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite"
+            )
+            assert hdrs.get("accept-language") == "en-US,en;q=0.9"
+
+        # Fail fast on detail 429 (1 attempt, zero retries)
+        fail_mode = "detail_429"
+        detail_calls = 0
+        with pytest.raises(RateLimitError, match="HTTP 429"):
+            connector.fetch_detail(jobs[1])
+        assert detail_calls == 1
+
+        # Fail fast on list_jobs 429 (1 attempt, zero retries) after fresh client
+    finally:
+        client.close()
+
+    client_list = _make_mock_client(handler, max_retries=3)
+    try:
+        fail_mode = "list_429"
+        list_calls = 0
+        connector_list = get_connector(
+            "workday",
+            "ciena",
+            {"tenant": "ciena", "wd_instance": "wd5", "site": "Careers"},
+            client_list,
+        )
+        with pytest.raises(RateLimitError, match="HTTP 429"):
+            connector_list.list_jobs()
+        assert list_calls == 1
+    finally:
+        client_list.close()

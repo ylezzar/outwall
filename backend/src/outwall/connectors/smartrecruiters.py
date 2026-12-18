@@ -44,10 +44,12 @@ class SmartRecruitersConnector(BaseConnector):
             )
         return ident
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
             url = _SR_LIST_URL.format(company=self._company_identifier())
-            data = self.http_client.get_json(url, params={"limit": 10, "offset": 0})
+            data = self.http_client.get_json(
+                url, params={"limit": 10, "offset": 0}, bypass_circuit=bypass_circuit
+            )
             rows = data.get("content") if isinstance(data, dict) else []
             rows_list = rows or []
             total = data.get("totalFound", len(rows_list)) if isinstance(data, dict) else 0

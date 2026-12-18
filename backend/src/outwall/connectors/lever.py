@@ -45,10 +45,12 @@ class LeverConnector(BaseConnector):
             raise ConnectorError(f"Lever site missing for {self.company_id}")
         return site
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
             url = _LEVER_POSTINGS_URL.format(site=self._site())
-            data = self.http_client.get_json(url, params={"mode": "json", "limit": 10})
+            data = self.http_client.get_json(
+                url, params={"mode": "json", "limit": 10}, bypass_circuit=bypass_circuit
+            )
             rows = data if isinstance(data, list) else []
             return HealthCheckResult(
                 company_id=self.company_id,

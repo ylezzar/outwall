@@ -25,16 +25,18 @@ class AshbyConnector(BaseConnector):
             raise ConnectorError(f"Ashby job_board_name missing for {self.company_id}")
         return name
 
-    def _fetch_board(self) -> dict:
+    def _fetch_board(self, *, bypass_circuit: bool = False) -> dict:
         url = _ASHBY_BOARD_URL.format(board_name=self._board_name())
-        data = self.http_client.get_json(url, params={"includeCompensation": "true"})
+        data = self.http_client.get_json(
+            url, params={"includeCompensation": "true"}, bypass_circuit=bypass_circuit
+        )
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Ashby payload type")
         return data
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
-            data = self._fetch_board()
+            data = self._fetch_board(bypass_circuit=bypass_circuit)
             jobs = data.get("jobs") or []
             return HealthCheckResult(
                 company_id=self.company_id,
