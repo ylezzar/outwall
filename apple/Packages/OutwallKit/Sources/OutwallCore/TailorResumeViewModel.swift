@@ -12,7 +12,7 @@ public struct TailorGapAnswerDraft: Identifiable, Sendable, Equatable {
 
     public init(
         id: String,
-        status: String = "dont_have",
+        status: String = "none",
         userContext: String = "",
         saveToDossier: Bool = false,
         rememberNonExperience: Bool = false
@@ -29,9 +29,9 @@ public struct TailorGapAnswerDraft: Identifiable, Sendable, Equatable {
         return TailorGapAnswerInput(
             questionId: id,
             status: status,
-            userContext: trimmed.isEmpty ? nil : trimmed,
-            saveToDossier: saveToDossier,
-            rememberNonExperience: rememberNonExperience
+            userContext: status == "none" ? nil : (trimmed.isEmpty ? nil : trimmed),
+            saveToDossier: status == "confirmed" ? saveToDossier : false,
+            rememberNonExperience: status == "none" ? rememberNonExperience : false
         )
     }
 }

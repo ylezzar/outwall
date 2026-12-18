@@ -146,11 +146,42 @@ public struct TailorResumeSheet: View {
             .frame(maxWidth: .infinity)
             .padding(28)
             .background(OutwallTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        } else if session.status == "awaiting_confirmation" {
+        } else if session.status == "awaiting_gap_answers" {
             skillCheckView(session)
-        } else {
+        } else if session.status == "completed" {
             reviewAndApplyView(session)
+        } else {
+            failedSessionView(session)
         }
+    }
+
+    private func failedSessionView(_ session: TailorSessionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Resume Generation Failed", systemImage: "xmark.octagon.fill")
+                .font(.headline)
+                .foregroundStyle(OutwallTheme.crimson)
+            if let message = session.errorMessage, !message.isEmpty {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(OutwallTheme.slateMuted)
+            } else {
+                Text("This tailoring run ended with status '\(session.status)'.")
+                    .font(.subheadline)
+                    .foregroundStyle(OutwallTheme.slateMuted)
+            }
+            Button {
+                Task { await viewModel.startNewSession() }
+            } label: {
+                Label("Start New Run", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(OutwallTheme.emerald)
+            .disabled(viewModel.isLoading)
+        }
+        .padding(16)
+        .background(OutwallTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(OutwallTheme.border, lineWidth: 1))
     }
 
     private func skillCheckView(_ session: TailorSessionResponse) -> some View {
@@ -191,13 +222,13 @@ public struct TailorResumeSheet: View {
                                 viewModel.updateAnswer(copy)
                             }
                         )) {
-                            Text("Have It").tag("have_it")
+                            Text("Have It").tag("confirmed")
                             Text("Adjacent").tag("adjacent")
-                            Text("Don't Have").tag("dont_have")
+                            Text("None").tag("none")
                         }
                         .pickerStyle(.segmented)
 
-                        if draft.status != "dont_have" {
+                        if draft.status == "confirmed" {
                             TextField("Grounded context or metrics from your work", text: Binding(
                                 get: { draft.userContext },
                                 set: { newVal in
@@ -217,6 +248,16 @@ public struct TailorResumeSheet: View {
                                 }
                             ))
                             .font(.caption)
+                        } else if draft.status == "adjacent" {
+                            TextField("Optional bridge note for interview prep only (never put on PDF)", text: Binding(
+                                get: { draft.userContext },
+                                set: { newVal in
+                                    var copy = draft
+                                    copy.userContext = newVal
+                                    viewModel.updateAnswer(copy)
+                                }
+                            ))
+                            .textFieldStyle(.roundedBorder)
                         } else {
                             Toggle("Remember guardrail (do not claim)", isOn: Binding(
                                 get: { draft.rememberNonExperience },

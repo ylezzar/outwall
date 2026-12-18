@@ -82,7 +82,7 @@ struct ScoutHQParityTests {
       "id": "ts-1",
       "user_id": "local-default",
       "job_id": "job-unlisted",
-      "status": "awaiting_confirmation",
+      "status": "awaiting_gap_answers",
       "provider": "gemini",
       "model": "gemini-2.5-flash",
       "gap_questions": [
@@ -92,6 +92,20 @@ struct ScoutHQParityTests {
           "importance": "high",
           "jd_context": "Custom Kubernetes operator lifecycle management",
           "question": "Have you authored production Kubernetes operators?"
+        },
+        {
+          "id": "q-2",
+          "skill": "eBPF",
+          "importance": "medium",
+          "jd_context": "Kernel telemetry tracing",
+          "question": "Have you authored production eBPF programs?"
+        },
+        {
+          "id": "q-3",
+          "skill": "Rust",
+          "importance": "low",
+          "jd_context": "Systems tooling",
+          "question": "Have you shipped Rust services?"
         }
       ],
       "gap_answers": [],
@@ -324,14 +338,26 @@ struct ScoutHQParityTests {
 
         transport.enqueue(statusCode: 201, jsonString: Self.awaitingTailorSessionJSON)
         await vm.startNewSession()
-        #expect(vm.activeSession?.status == "awaiting_confirmation")
-        #expect(vm.activeSession?.gapQuestions.count == 1)
+        #expect(vm.activeSession?.status == "awaiting_gap_answers")
+        #expect(vm.activeSession?.gapQuestions.count == 3)
 
-        var draft = vm.answerBinding(for: "q-1")
-        draft.status = "adjacent"
-        draft.userContext = "Built controller loops with Helm and Go"
-        draft.saveToDossier = true
-        vm.updateAnswer(draft)
+        var d1 = vm.answerBinding(for: "q-1")
+        d1.status = "adjacent"
+        d1.userContext = "Built controller loops with Helm and Go"
+        d1.saveToDossier = true // Should be sanitized to false on adjacent.
+        vm.updateAnswer(d1)
+
+        var d2 = vm.answerBinding(for: "q-2")
+        d2.status = "none"
+        d2.userContext = "Should be omitted"
+        d2.rememberNonExperience = true
+        vm.updateAnswer(d2)
+
+        var d3 = vm.answerBinding(for: "q-3")
+        d3.status = "confirmed"
+        d3.userContext = "Shipped async Rust CLI tools"
+        d3.saveToDossier = true
+        vm.updateAnswer(d3)
 
         transport.enqueue(jsonString: Self.completedTailorSessionJSON)
         let fakePDF = Data("%PDF-1.4\n%Outwall mock PDF\n".utf8)
@@ -341,6 +367,21 @@ struct ScoutHQParityTests {
         #expect(vm.activeSession?.status == "completed")
         #expect(vm.pdfData == fakePDF)
         #expect(vm.pdfFileURL != nil)
+
+        // Verify confirm payload strictly matches OpenAPI enum values.
+        let confirmReq = try #require(transport.recordedRequests.dropLast(1).last)
+        let confirmJSON = try #require(
+            confirmReq.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        )
+        let sentAnswers = try #require(confirmJSON["answers"] as? [[String: Any]])
+        #expect(sentAnswers.count == 3)
+        #expect(sentAnswers[0]["status"] as? String == "adjacent")
+        #expect(sentAnswers[0]["save_to_dossier"] as? Bool == false)
+        #expect(sentAnswers[1]["status"] as? String == "none")
+        #expect(sentAnswers[1]["user_context"] == nil)
+        #expect(sentAnswers[1]["remember_non_experience"] as? Bool == true)
+        #expect(sentAnswers[2]["status"] as? String == "confirmed")
+        #expect(sentAnswers[2]["save_to_dossier"] as? Bool == true)
 
         transport.enqueue(jsonString: TestFixtures.jobDetailUnlistedJSON)
         let applied = await vm.markAppliedWithActiveResume()
