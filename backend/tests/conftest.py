@@ -23,6 +23,17 @@ def disable_background_workers_by_default(
 
 
 @pytest.fixture(autouse=True)
+def isolate_tailor_output_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Generator[None, None, None]:
+    """Keep test-generated tailored PDFs and headers isolated from data/resumes."""
+    monkeypatch.setenv("OUTWALL_TAILOR_OUTPUT_DIR", str(tmp_path / "resumes"))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def block_live_network(monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent any real outbound HTTP requests during tests (MockTransport still works)."""
 
