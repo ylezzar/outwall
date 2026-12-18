@@ -171,6 +171,90 @@
         }
       }
     },
+    "/api/v1/companies/test": {
+      "post": {
+        "tags": [
+          "companies"
+        ],
+        "summary": "Test Company Connection",
+        "description": "Run a stateless pre-save ATS connector check without writing to the database.",
+        "operationId": "test_company_connection_api_v1_companies_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyTestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/parse-url": {
+      "post": {
+        "tags": [
+          "companies"
+        ],
+        "summary": "Parse Company Url",
+        "description": "Deterministically parse a supported public ATS career URL into a company draft.",
+        "operationId": "parse_company_url_api_v1_companies_parse_url_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyUrlParseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyUrlParseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/companies/{company_id}": {
       "patch": {
         "tags": [
@@ -1874,6 +1958,62 @@
         "title": "CompanyResponse",
         "description": "Tracked company representation."
       },
+      "CompanyTestRequest": {
+        "properties": {
+          "connector_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Connector Type"
+          },
+          "connector_config_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Connector Config Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connector_type"
+        ],
+        "title": "CompanyTestRequest",
+        "description": "Stateless pre-save ATS connector test payload."
+      },
+      "CompanyTestResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count",
+            "default": 0
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "CompanyTestResponse",
+        "description": "Stateless pre-save ATS connector test result."
+      },
       "CompanyUpdate": {
         "properties": {
           "name": {
@@ -1940,6 +2080,63 @@
         "type": "object",
         "title": "CompanyUpdate",
         "description": "Request payload to update an existing tracked company."
+      },
+      "CompanyUrlParseRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "CompanyUrlParseRequest",
+        "description": "Request payload containing a career portal URL to parse."
+      },
+      "CompanyUrlParseResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "connector_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Connector Type"
+          },
+          "connector_config_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Connector Config Json"
+          },
+          "broad_portal": {
+            "type": "boolean",
+            "title": "Broad Portal",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "connector_type"
+        ],
+        "title": "CompanyUrlParseResponse",
+        "description": "Pre-filled company draft parsed from a public ATS career URL."
       },
       "DossierAppendRequest": {
         "properties": {

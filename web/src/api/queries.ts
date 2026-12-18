@@ -7,7 +7,10 @@ import {
 import { ApiError, apiClient } from "./client";
 import type {
   CompanyCheckRequest,
+  CompanyCreate,
+  CompanyTestRequest,
   CompanyUpdate,
+  CompanyUrlParseRequest,
   DossierAppendRequest,
   DossierUpsertRequest,
   DossierYamlImportRequest,
@@ -55,6 +58,16 @@ export function useCompanies(enabled?: boolean | null) {
   });
 }
 
+export function useCreateCompany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CompanyCreate) => apiClient.createCompany(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["companies"] });
+    },
+  });
+}
+
 export function useUpdateCompany() {
   const qc = useQueryClient();
   return useMutation({
@@ -66,6 +79,17 @@ export function useUpdateCompany() {
   });
 }
 
+export function useDeleteCompany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (companyId: string) => apiClient.deleteCompany(companyId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["companies"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+    },
+  });
+}
+
 export function useCheckCompanies() {
   const qc = useQueryClient();
   return useMutation({
@@ -73,6 +97,18 @@ export function useCheckCompanies() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["companies"] });
     },
+  });
+}
+
+export function useTestCompany() {
+  return useMutation({
+    mutationFn: (payload: CompanyTestRequest) => apiClient.testCompany(payload),
+  });
+}
+
+export function useParseCompanyUrl() {
+  return useMutation({
+    mutationFn: (payload: CompanyUrlParseRequest) => apiClient.parseCompanyUrl(payload),
   });
 }
 

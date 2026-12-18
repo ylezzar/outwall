@@ -49,6 +49,20 @@ public enum OpenAPIOperations {
             queryParameters: []
         ),
         OpenAPIOperation(
+            id: "parse_company_url_api_v1_companies_parse_url_post",
+            method: "POST",
+            path: "/api/v1/companies/parse-url",
+            pathParameters: [],
+            queryParameters: []
+        ),
+        OpenAPIOperation(
+            id: "test_company_connection_api_v1_companies_test_post",
+            method: "POST",
+            path: "/api/v1/companies/test",
+            pathParameters: [],
+            queryParameters: []
+        ),
+        OpenAPIOperation(
             id: "update_company_api_v1_companies__company_id__patch",
             method: "PATCH",
             path: "/api/v1/companies/{company_id}",
