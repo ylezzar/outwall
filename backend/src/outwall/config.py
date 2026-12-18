@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     seed_file: Path = _BACKEND_DIR / "seed" / "defaults.json"
     http_timeout_seconds: float = 20.0
     http_min_interval_seconds: float = 0.25
+    workday_min_interval_seconds: float = 2.5
+    workday_cooldown_seconds: float = 900.0
+    workday_circuit_threshold: int = 2
     detail_fetch_max_workers: int = 4
 
     # Stage 3 Flare Scoring (API keys via .env / environment only)

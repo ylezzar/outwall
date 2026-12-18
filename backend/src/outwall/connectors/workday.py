@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from outwall.connectors.base import (
     BaseConnector,
@@ -18,6 +18,7 @@ class WorkdayConnector(BaseConnector):
     """Connector for Workday CXS JSON career portals."""
 
     connector_type = "workday"
+    detail_fetch_max_workers: ClassVar[int | None] = 1
 
     def _base_host(self) -> str:
         tenant = str(self.config.get("tenant", "")).strip()
@@ -41,8 +42,21 @@ class WorkdayConnector(BaseConnector):
         path = external_path if external_path.startswith("/") else f"/{external_path}"
         return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}{path}"
 
+    def _workday_headers(self) -> dict[str, str]:
+        base_host = self._base_host()
+        return {
+            "Origin": base_host,
+            "Referer": f"{base_host}/en-US/{self._site()}",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+
     def _list_page(
-        self, offset: int, limit: int, *, retry_429: bool = True
+        self,
+        offset: int,
+        limit: int,
+        *,
+        retry_429: bool = False,
+        bypass_circuit: bool = False,
     ) -> dict[str, Any]:
         payload = {
             "appliedFacets": self.config.get("applied_facets", {}),
@@ -51,15 +65,24 @@ class WorkdayConnector(BaseConnector):
             "searchText": str(self.config.get("search_text", "")),
         }
         data = self.http_client.post_json(
-            self._jobs_url(), json_body=payload, retry_429=retry_429
+            self._jobs_url(),
+            json_body=payload,
+            headers=self._workday_headers(),
+            retry_429=retry_429,
+            bypass_circuit=bypass_circuit,
         )
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Workday list payload type")
         return data
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
-            data = self._list_page(offset=0, limit=5, retry_429=False)
+            data = self._list_page(
+                offset=0,
+                limit=5,
+                retry_429=False,
+                bypass_circuit=bypass_circuit,
+            )
             postings = data.get("jobPostings") or []
             total = data.get("total", len(postings))
             return HealthCheckResult(
@@ -85,7 +108,7 @@ class WorkdayConnector(BaseConnector):
 
         for page_idx in range(max_pages):
             offset = page_idx * limit
-            data = self._list_page(offset=offset, limit=limit)
+            data = self._list_page(offset=offset, limit=limit, retry_429=False)
             postings = data.get("jobPostings") or []
             if not postings:
                 break
@@ -132,7 +155,11 @@ class WorkdayConnector(BaseConnector):
         if not external_path:
             raise ConnectorError(f"Workday externalPath missing for {job.external_id}")
 
-        data = self.http_client.get_json(self._detail_url(external_path))
+        data = self.http_client.get_json(
+            self._detail_url(external_path),
+            headers=self._workday_headers(),
+            retry_429=False,
+        )
         if not isinstance(data, dict):
             raise ConnectorError(f"Unexpected Workday detail payload for {job.external_id}")
 

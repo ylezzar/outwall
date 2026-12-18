@@ -1,0 +1,68 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Per-Company Fault Isolation and Rate Limiting
+An error on one company's ATS portal MUST NOT abort an expedition across remaining enabled companies, while rate-limited or challenged Workday portals MUST fail fast, respect per-host and shared-domain cooldowns, and isolate per-company failures without retry amplification.
+
+#### Scenario: One portal returns HTTP 403 or times out during an expedition
+- **WHEN** an expedition runs across multiple enabled companies and one non-challenged portal returns HTTP 403 or times out
+- **THEN** the expedition MUST record the company-scoped error in `expeditions.stats_json.errors`, update `companies.last_error`, and continue processing all remaining companies
+
+## ADDED Requirements
+
+### Requirement: Cloudflare Challenge Detection and Compliant Fail-Fast
+When an ATS portal responds with a Cloudflare challenge (`cf-mitigated: challenge` header on HTTP 429 or HTTP 403), the HTTP client MUST immediately fail fast with a `PortalChallengeError` without retrying or attempting to bypass the challenge, and MUST record a host cooldown.
+
+#### Scenario: Workday endpoint returns HTTP 429 with cf-mitigated challenge header
+- **WHEN** a Workday portal returns HTTP 429 with `cf-mitigated: challenge` and no `Retry-After` header
+- **THEN** the HTTP client MUST make exactly 1 attempt (zero retries), raise `PortalChallengeError`, and place that exact host into cooldown
+
+#### Scenario: Portal returns HTTP 403 with cf-mitigated challenge header
+- **WHEN** an ATS portal returns HTTP 403 with `cf-mitigated: challenge`
+- **THEN** the HTTP client MUST make zero retries, raise `PortalChallengeError`, and never attempt CAPTCHA solving, proof-of-work solving, or anti-bot bypasses
+
+### Requirement: Two-Tier In-Memory Workday Circuit Breaker and Cooldown
+The HTTP client SHALL enforce an in-memory two-tier circuit breaker for `*.myworkdayjobs.com` portals: Tier 1 isolates individual throttled or challenged hosts into a per-host cooldown, and Tier 2 opens a shared `myworkdayjobs.com` domain circuit once the configured distinct-host failure threshold is reached within the cooldown window.
+
+#### Scenario: Tier 1 per-host cooldown isolates one challenged Workday tenant from healthy tenants
+- **WHEN** `bb.wd3.myworkdayjobs.com` fails with HTTP 429 or `cf-mitigated: challenge` during an expedition and `ciena.wd5.myworkdayjobs.com` runs next with `OUTWALL_WORKDAY_CIRCUIT_THRESHOLD=2`
+- **THEN** `bb.wd3.myworkdayjobs.com` enters per-host cooldown immediately, while `ciena.wd5.myworkdayjobs.com` still executes and succeeds normally
+
+#### Scenario: Tier 2 shared domain circuit short-circuits remaining Workday companies after threshold failures
+- **WHEN** `2` distinct `*.myworkdayjobs.com` hosts fail with HTTP 429 or `cf-mitigated: challenge` within the cooldown window during an expedition or bulk health check
+- **THEN** the shared `myworkdayjobs.com` circuit MUST open for `max(Retry-After, OUTWALL_WORKDAY_COOLDOWN_SECONDS)`, and all remaining Workday companies MUST fail fast with `CircuitOpenError` and `0` additional HTTP requests while non-Workday companies continue unaffected
+
+#### Scenario: Cooldown expires cleanly after the configured window elapses
+- **WHEN** the monotonic clock advances past the host cooldown and shared `myworkdayjobs.com` circuit expiry timestamp
+- **THEN** subsequent Workday requests MUST resume normally without requiring a service restart
+
+#### Scenario: Single-company health check probes past an active cooldown while bulk checks honor it
+- **WHEN** `ciena.wd5.myworkdayjobs.com` is in cooldown and a client calls `POST /api/v1/companies/check` with `company_ids: ["ciena"]`
+- **THEN** the endpoint MUST issue a single non-retried probe (`retry_429=False`) bypassing the circuit breaker, and if the probe returns HTTP 200 MUST clear that host's cooldown; whereas calling `POST /api/v1/companies/check` with omitted `company_ids` or multiple IDs MUST honor the active circuit breaker
+
+### Requirement: Workday Stateless Request Hygiene and Serialized Detail Fetching
+All Workday CXS requests MUST fail fast on HTTP 429 without retry amplification, omit persistent cross-request cookies, include standard Workday portal request headers (`Origin`, `Referer`, `Accept-Language`), and serialize per-company detail fetches while aborting remaining detail calls on rate-limit or challenge errors.
+
+#### Scenario: HTTP client isolates cookies across requests
+- **WHEN** a portal response sets `Set-Cookie` headers such as `__cf_bm`, `_cfuvid`, or `PLAY_SESSION`
+- **THEN** subsequent requests issued by the HTTP client MUST NOT send those accumulated cookies back in a `Cookie` header
+
+#### Scenario: Workday list and detail requests include standard headers and fail fast on HTTP 429
+- **WHEN** `WorkdayConnector` executes `check`, `list_jobs`, or `fetch_detail`
+- **THEN** every request MUST include `Origin`, `Referer`, and `Accept-Language` headers matching the tenant portal and MUST fail fast after `1` HTTP 429 response without retries
+
+#### Scenario: Serialized Workday detail fetching aborts on first HTTP 429 or challenge
+- **WHEN** a Workday company queues multiple jobs for `fetch_detail` and the first detail request returns HTTP 429 or `cf-mitigated: challenge`
+- **THEN** detail requests MUST execute sequentially (`max_workers=1`) and remaining queued detail fetches for that company MUST abort immediately without issuing further HTTP requests
+
+### Requirement: Persisted Job Detail Reuse and Placeholder Location Preservation
+During expedition ingestion, existing job records MUST NOT have resolved location data overwritten by Workday placeholder location strings, and existing jobs that already have a stored description and non-placeholder locations MUST reuse persisted detail data without re-fetching `fetch_detail()`.
+
+#### Scenario: Re-ingesting a Workday job with placeholder location preserves resolved locations and skips detail fetch
+- **WHEN** an existing job in SQLite already has non-empty `description_text` and resolved `locations_json` (`["US, CA, Santa Clara", "US, WA, Redmond"]`) and a subsequent expedition receives a list row with `"3 Locations"`
+- **THEN** the expedition MUST preserve the stored `locations_json` and `location_raw`, MUST mark the job as hydrated without calling `fetch_detail()`, and MUST issue `0` detail HTTP requests for that job
+
+#### Scenario: New job or job with missing description or placeholder locations still fetches details
+- **WHEN** an expedition encounters a newly unseen Workday job or an existing job whose `description_text` is empty or whose stored `locations_json` is still a placeholder
+- **THEN** the expedition MUST queue the job for `fetch_detail()` within `max_batch` limits

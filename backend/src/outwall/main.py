@@ -67,6 +67,9 @@ def create_app(
         client = http_client or PoliteHttpClient(
             timeout_seconds=settings.http_timeout_seconds,
             min_interval_seconds=settings.http_min_interval_seconds,
+            workday_min_interval_seconds=settings.workday_min_interval_seconds,
+            workday_cooldown_seconds=settings.workday_cooldown_seconds,
+            workday_circuit_threshold=settings.workday_circuit_threshold,
         )
         worker = ScoringWorker(
             session_factory=session_factory,

@@ -9,8 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from outwall.connectors import (
+    CircuitOpenError,
     NormalizedJob,
     PoliteHttpClient,
+    PortalChallengeError,
+    RateLimitError,
     get_connector,
 )
 from outwall.filtering import (
@@ -18,10 +21,21 @@ from outwall.filtering import (
     evaluate_full_job,
     evaluate_pre_detail,
     filter_config_from_defaults,
+    is_placeholder_location,
 )
 from outwall.models import Company, Expedition, Job, Territory, UserJobState
 
 _PRESERVED_TRIAGE_STATUSES = frozenset({"saved", "applied", "dismissed", "scored"})
+
+
+def _apply_detail_to_job(job: Job, detailed: NormalizedJob) -> None:
+    job.locations_json = detailed.locations
+    job.location_raw = detailed.location_raw
+    job.url = detailed.url
+    if detailed.description_text:
+        job.description_text = detailed.description_text
+    if detailed.salary_raw:
+        job.salary_raw = detailed.salary_raw
 
 
 def run_expedition(
@@ -145,14 +159,35 @@ def run_expedition(
                 newly_unseen_job_ids.add(job.id)
                 stats["new_unseen"] = int(stats["new_unseen"]) + 1
             else:
+                existing_locs = list(job.locations_json or [])
+                existing_loc_raw = job.location_raw or ""
+                existing_has_resolved_locs = bool(
+                    (existing_locs or existing_loc_raw.strip())
+                    and not is_placeholder_location(existing_locs, existing_loc_raw)
+                )
+                incoming_is_placeholder = is_placeholder_location(
+                    norm_job.locations, norm_job.location_raw
+                )
+
                 job.title = norm_job.title
-                job.location_raw = norm_job.location_raw
-                job.locations_json = norm_job.locations
+                if incoming_is_placeholder and existing_has_resolved_locs:
+                    norm_job.locations = existing_locs
+                    norm_job.location_raw = existing_loc_raw
+                else:
+                    job.location_raw = norm_job.location_raw
+                    job.locations_json = norm_job.locations
                 job.team = norm_job.team
                 job.url = norm_job.url
                 job.posted_date = norm_job.posted_date
                 if norm_job.description_text:
                     job.description_text = norm_job.description_text
+                elif job.description_text and (
+                    existing_has_resolved_locs or not incoming_is_placeholder
+                ):
+                    norm_job.description_text = job.description_text
+                    if job.salary_raw and not norm_job.salary_raw:
+                        norm_job.salary_raw = job.salary_raw
+                    norm_job.detail_fetched = True
                 if norm_job.salary_raw:
                     job.salary_raw = norm_job.salary_raw
                 job.last_seen_at = now
@@ -218,26 +253,38 @@ def run_expedition(
         session.commit()
 
         if need_detail:
-            worker_count = max(1, min(max_workers, len(need_detail)))
-            with ThreadPoolExecutor(max_workers=worker_count) as pool:
-                future_map = {
-                    pool.submit(connector.fetch_detail, norm_job): (job, norm_job)
-                    for job, norm_job in need_detail
-                }
-                for future in as_completed(future_map):
-                    job, norm_job = future_map[future]
+            connector_cap = connector.detail_fetch_max_workers
+            effective_workers = (
+                min(max_workers, connector_cap)
+                if connector_cap is not None
+                else max_workers
+            )
+            worker_count = max(1, min(effective_workers, len(need_detail)))
+            if worker_count == 1:
+                for job, norm_job in need_detail:
                     try:
-                        detailed = future.result()
-                        job.locations_json = detailed.locations
-                        job.location_raw = detailed.location_raw
-                        job.url = detailed.url
-                        if detailed.description_text:
-                            job.description_text = detailed.description_text
-                        if detailed.salary_raw:
-                            job.salary_raw = detailed.salary_raw
+                        detailed = connector.fetch_detail(norm_job)
+                        _apply_detail_to_job(job, detailed)
                         candidates_for_full_eval.append((job, detailed))
+                    except (RateLimitError, PortalChallengeError, CircuitOpenError) as exc:
+                        errors[f"{company.id}:{norm_job.external_id}"] = str(exc)
+                        break
                     except Exception as exc:
                         errors[f"{company.id}:{norm_job.external_id}"] = str(exc)
+            else:
+                with ThreadPoolExecutor(max_workers=worker_count) as pool:
+                    future_map = {
+                        pool.submit(connector.fetch_detail, norm_job): (job, norm_job)
+                        for job, norm_job in need_detail
+                    }
+                    for future in as_completed(future_map):
+                        job, norm_job = future_map[future]
+                        try:
+                            detailed = future.result()
+                            _apply_detail_to_job(job, detailed)
+                            candidates_for_full_eval.append((job, detailed))
+                        except Exception as exc:
+                            errors[f"{company.id}:{norm_job.external_id}"] = str(exc)
 
         for job, norm_job in candidates_for_full_eval:
             result = evaluate_full_job(

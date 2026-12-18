@@ -9,9 +9,12 @@ from outwall.connectors.apple import AppleConnector
 from outwall.connectors.ashby import AshbyConnector
 from outwall.connectors.base import (
     BaseConnector,
+    CircuitOpenError,
     ConnectorError,
     HealthCheckResult,
     NormalizedJob,
+    PortalChallengeError,
+    RateLimitError,
     UnsupportedConnectorError,
 )
 from outwall.connectors.greenhouse import GreenhouseConnector
@@ -58,12 +61,15 @@ __all__ = [
     "AshbyConnector",
     "BaseConnector",
     "CONNECTOR_REGISTRY",
+    "CircuitOpenError",
     "ConnectorError",
     "GreenhouseConnector",
     "HealthCheckResult",
     "LeverConnector",
     "NormalizedJob",
     "PoliteHttpClient",
+    "PortalChallengeError",
+    "RateLimitError",
     "SmartRecruitersConnector",
     "UnsupportedConnectorError",
     "WorkdayConnector",

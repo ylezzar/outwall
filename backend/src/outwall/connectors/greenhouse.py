@@ -47,10 +47,12 @@ class GreenhouseConnector(BaseConnector):
             raise ConnectorError(f"Greenhouse board_token missing for {self.company_id}")
         return token
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
             url = _GREENHOUSE_BOARD_URL.format(token=self._board_token())
-            data = self.http_client.get_json(url, params={"content": "false"})
+            data = self.http_client.get_json(
+                url, params={"content": "false"}, bypass_circuit=bypass_circuit
+            )
             jobs = data.get("jobs") if isinstance(data, dict) else []
             jobs_list = jobs or []
             return HealthCheckResult(

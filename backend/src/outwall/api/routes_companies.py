@@ -89,6 +89,7 @@ def check_companies(
         )
 
     results: list[CompanyCheckItem] = []
+    bypass_circuit = company_ids is not None and len(company_ids) == 1
     now = datetime.now(UTC)
     for company in companies:
         try:
@@ -98,7 +99,7 @@ def check_companies(
                 config=company.connector_config_json or {},
                 http_client=http_client,
             )
-            health = connector.check()
+            health = connector.check(bypass_circuit=bypass_circuit)
             company.last_checked_at = now
             company.last_error = None if health.ok else health.error
             results.append(

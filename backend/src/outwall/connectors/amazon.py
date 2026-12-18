@@ -60,7 +60,9 @@ class AmazonConnector(BaseConnector):
 
     connector_type = "amazon"
 
-    def _search_page(self, offset: int, limit: int) -> dict[str, Any]:
+    def _search_page(
+        self, offset: int, limit: int, *, bypass_circuit: bool = False
+    ) -> dict[str, Any]:
         params: dict[str, Any] = {
             "offset": offset,
             "result_limit": limit,
@@ -73,14 +75,16 @@ class AmazonConnector(BaseConnector):
         if country:
             params["country"] = country
 
-        data = self.http_client.get_json(_AMAZON_SEARCH_URL, params=params)
+        data = self.http_client.get_json(
+            _AMAZON_SEARCH_URL, params=params, bypass_circuit=bypass_circuit
+        )
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Amazon search payload type")
         return data
 
-    def check(self) -> HealthCheckResult:
+    def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
-            data = self._search_page(offset=0, limit=10)
+            data = self._search_page(offset=0, limit=10, bypass_circuit=bypass_circuit)
             jobs = data.get("jobs") or []
             hits = data.get("hits", len(jobs))
             return HealthCheckResult(
