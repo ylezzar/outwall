@@ -593,10 +593,10 @@ def extract_candidate_header_from_yaml(yaml_content: str) -> CandidateHeaderInpu
         full_name=_pick("full_name", "name"),
         email=_pick("email"),
         phone=_pick("phone", "phone_number", "mobile", "telephone"),
-        location=_pick("location"),
-        linkedin=_pick("linkedin"),
-        github=_pick("github"),
-        website=_pick("website", "url"),
+        location=_pick("location", "address"),
+        linkedin=_pick("linkedin", "linkedin_url"),
+        github=_pick("github", "github_url"),
+        website=_pick("website", "url", "portfolio"),
     )
     if any(
         getattr(header, field)

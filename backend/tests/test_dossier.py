@@ -485,3 +485,32 @@ def test_upsert_dossier_preserves_omitted_education_and_publications(
     resp_clear = dossier_to_response(after_clear)
     assert resp_clear.education == []
     assert resp_clear.publications == []
+
+
+def test_extract_candidate_header_supports_address_and_link_aliases() -> None:
+    yaml_with_address = """
+personal_info:
+  name: "Alex Rivera"
+  email: "alex@example.org"
+  address: "Vancouver, BC"
+  linkedin_url: "linkedin.com/in/alex-rivera"
+  github_url: "github.com/arivera"
+  portfolio: "https://alexrivera.dev"
+"""
+    header = extract_candidate_header_from_yaml(yaml_with_address)
+    assert header is not None
+    assert header.full_name == "Alex Rivera"
+    assert header.email == "alex@example.org"
+    assert header.location == "Vancouver, BC"
+    assert header.linkedin == "linkedin.com/in/alex-rivera"
+    assert header.github == "github.com/arivera"
+    assert header.website == "https://alexrivera.dev"
+
+    yaml_with_both = """
+personal_info:
+  location: "Toronto, ON"
+  address: "123 Backup Rd, Toronto, ON"
+"""
+    precedence_header = extract_candidate_header_from_yaml(yaml_with_both)
+    assert precedence_header is not None
+    assert precedence_header.location == "Toronto, ON"

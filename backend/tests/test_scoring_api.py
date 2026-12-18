@@ -172,6 +172,8 @@ non_experience_guardrails:
         ]
         assert imported_json["verified_skills"] == ["C++", "DPDK", "eBPF"]
         assert "private@example.com" not in json.dumps(imported_json)
+        assert get_settings().tailor_output_dir.resolve() == (tmp_path / "resumes").resolve()
+        assert (tmp_path / "resumes" / "local-default_header.json").is_file()
 
         # Empty PATCH -> 422
         assert client.patch("/api/v1/dossier", json={}).status_code == 422
