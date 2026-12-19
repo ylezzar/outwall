@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 from sqlalchemy import func, select
@@ -29,6 +30,13 @@ from outwall.services.dossier import (
     import_dossier_yaml,
     parse_experience_yaml,
     upsert_dossier,
+)
+from outwall.services.experience import (
+    compute_effective_yoe,
+    compute_merged_experience_months,
+    highest_degree_rank,
+    parse_period_interval,
+    round_yoe_half_up,
 )
 
 
@@ -485,6 +493,196 @@ def test_upsert_dossier_preserves_omitted_education_and_publications(
     resp_clear = dossier_to_response(after_clear)
     assert resp_clear.education == []
     assert resp_clear.publications == []
+
+
+def test_experience_half_up_rounding_and_period_merging() -> None:
+    assert round_yoe_half_up(5.75) == 6
+    assert round_yoe_half_up(5.5) == 6
+    assert round_yoe_half_up(5.4) == 5
+    assert round_yoe_half_up(2.5) == 3
+
+    highlights = [
+        ExperienceHighlight(role="Senior Developer", period="Oct 2021 – Dec 2025"),
+        ExperienceHighlight(role="Software Engineer II", period="Mar 2020 – Oct 2021"),
+    ]
+    assert compute_merged_experience_months(highlights) == 69
+    assert compute_effective_yoe(None, highlights) == 6
+
+    # Overlapping concurrent roles must not double-count
+    overlapping = [
+        ExperienceHighlight(role="Role A", period="Jan 2020 - Dec 2022"),
+        ExperienceHighlight(role="Role B", period="Jun 2021 – Jun 2023"),
+    ]
+    assert compute_merged_experience_months(overlapping) == 41  # Jan 2020 to Jun 2023
+    assert compute_effective_yoe(None, overlapping) == 3
+
+    # Present / Current / Now with fixed reference_date
+    current_role = [ExperienceHighlight(role="Lead", period="2022 – Present")]
+    assert parse_period_interval("2022 – Present", reference_date=date(2026, 7, 1)) == (
+        2022 * 12,
+        2026 * 12 + 6,
+    )
+    assert (
+        compute_merged_experience_months(current_role, reference_date=date(2026, 7, 1)) == 54
+    )
+    assert compute_effective_yoe(None, current_role, reference_date=date(2026, 7, 1)) == 5
+
+    # Full month names and YYYY-MM format
+    assert compute_merged_experience_months(
+        [ExperienceHighlight(role="Eng", period="January 2020 to January 2026")]
+    ) == 72
+    assert compute_merged_experience_months(
+        [ExperienceHighlight(role="Eng", period="2020-02 - 2022-02")]
+    ) == 24
+
+    # Empty or unparseable periods return None
+    assert compute_effective_yoe(None, []) is None
+    assert (
+        compute_effective_yoe(
+            None,
+            [
+                ExperienceHighlight(role="A", period="Various"),
+                ExperienceHighlight(role="B", period="2024 - 2022"),
+                ExperienceHighlight(role="C", period=None),
+            ],
+        )
+        is None
+    )
+
+    # Explicit override always wins over periods
+    assert compute_effective_yoe(5.75, []) == 6
+    assert compute_effective_yoe(5.4, highlights) == 5
+
+
+def test_highest_degree_rank_classification() -> None:
+    assert highest_degree_rank(None) == 0
+    assert highest_degree_rank([]) == 0
+    assert highest_degree_rank([EducationEntry(degree="Diploma in IT", institution="X")]) == 0
+    assert (
+        highest_degree_rank(
+            [EducationEntry(degree="B.Sc. Computer Science", institution="U")]
+        )
+        == 1
+    )
+    assert (
+        highest_degree_rank(
+            [EducationEntry(degree="M.A.Sc. Electrical and Computer Engineering", institution="U")]
+        )
+        == 2
+    )
+    assert (
+        highest_degree_rank(
+            [
+                EducationEntry(degree="B.Sc. CS", institution="U"),
+                EducationEntry(degree="Ph.D. Computer Engineering", institution="U"),
+            ]
+        )
+        == 3
+    )
+
+
+def test_dossier_yoe_override_overages_patch_and_yaml_preservation(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+
+    # Explicit 5.75 rounds half-up to 6 and defaults overages to 2/4
+    created = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Systems Engineer",
+            years_of_experience=5.75,
+        ),
+    )
+    resp = dossier_to_response(created)
+    assert resp.years_of_experience == 5.75
+    assert resp.yoe_green_max_overage == 2
+    assert resp.yoe_amber_max_overage == 4
+    assert resp.effective_years_of_experience == 6
+
+    # Update custom overages and verify PATCH preserves YoE override & overages
+    upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Systems Engineer",
+            years_of_experience=5.5,
+            yoe_green_max_overage=1,
+            yoe_amber_max_overage=3,
+        ),
+    )
+    patched = append_to_dossier(
+        db_session,
+        "local-default",
+        DossierAppendRequest(
+            verified_facts=[VerifiedFact(statement="Tuned XDP packet drop below 0.1%.")]
+        ),
+    )
+    patched_resp = dossier_to_response(patched)
+    assert patched_resp.years_of_experience == 5.5
+    assert patched_resp.yoe_green_max_overage == 1
+    assert patched_resp.yoe_amber_max_overage == 3
+    assert patched_resp.effective_years_of_experience == 6
+
+    # Re-importing YAML omitting overage keys preserves customized overages (1, 3)
+    yaml_without_overages = """
+headline: "Systems Engineer"
+experience:
+  - role: "Senior Dev"
+    period: "Oct 2021 – Dec 2025"
+  - role: "Dev II"
+    period: "Mar 2020 – Oct 2021"
+"""
+    reimported = import_dossier_yaml(db_session, "local-default", yaml_without_overages)
+    reimported_resp = dossier_to_response(reimported)
+    assert reimported_resp.years_of_experience is None
+    assert reimported_resp.effective_years_of_experience == 6
+    assert reimported_resp.yoe_green_max_overage == 1
+    assert reimported_resp.yoe_amber_max_overage == 3
+
+    # Importing YAML with explicit yoe alias and overages overrides them
+    yaml_with_yoe = """
+headline: "Systems Engineer"
+yoe: 5.4
+yoe_green_max_overage: 2
+yoe_amber_max_overage: 5
+"""
+    explicit = import_dossier_yaml(db_session, "local-default", yaml_with_yoe)
+    explicit_resp = dossier_to_response(explicit)
+    assert explicit_resp.years_of_experience == 5.4
+    assert explicit_resp.effective_years_of_experience == 5
+    assert explicit_resp.yoe_green_max_overage == 2
+    assert explicit_resp.yoe_amber_max_overage == 5
+
+    # Invalid YAML overage relationship rejected
+    with pytest.raises(ValueError, match="yoe_amber_max_overage"):
+        parse_experience_yaml("headline: X\nyoe_green_max_overage: 5\nyoe_amber_max_overage: 3\n")
+
+    # Partial YAML override conflicting with persisted amber raises ValueError
+    with pytest.raises(ValueError, match="yoe_amber_max_overage"):
+        import_dossier_yaml(
+            db_session,
+            "local-default",
+            "headline: X\nyoe_green_max_overage: 8\n",
+        )
+
+
+def test_dossier_upsert_validation_rejects_invalid_yoe_bounds() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(yoe_green_max_overage=5, yoe_amber_max_overage=3)
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(yoe_green_max_overage=-1)
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(yoe_amber_max_overage=31)
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(yoe_green_max_overage=21, yoe_amber_max_overage=25)
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(years_of_experience=-0.5)
+    with pytest.raises(ValidationError):
+        DossierUpsertRequest(years_of_experience=61.0)
 
 
 def test_extract_candidate_header_supports_address_and_link_aliases() -> None:
