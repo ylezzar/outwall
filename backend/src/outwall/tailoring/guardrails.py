@@ -27,6 +27,12 @@ _METRIC_TOKEN_RE = re.compile(
     re.I,
 )
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+_SKILL_LEADING_FILLER_RE = re.compile(r"^\s*experience\s+(?:with|in)\s+", re.I)
+_SKILL_TRAILING_FILLER_RE = re.compile(
+    r"\s+(?:programming\s+language|language|experience|framework|library|proficiency|skills?|development)\s*$",
+    re.I,
+)
+_SKILL_PAREN_RE = re.compile(r"\(([^)]*)\)")
 
 
 def _matches_term(term: str, text: str) -> bool:
@@ -34,6 +40,60 @@ def _matches_term(term: str, text: str) -> bool:
     if not cleaned or not text:
         return False
     return bool(_compile_positive_pattern(cleaned).search(text))
+
+
+def _strip_skill_filler(text: str) -> str:
+    value = text.strip()
+    while True:
+        updated = _SKILL_LEADING_FILLER_RE.sub("", value)
+        updated = _SKILL_TRAILING_FILLER_RE.sub("", updated)
+        updated = re.sub(r"\s+", " ", updated).strip()
+        if updated == value:
+            break
+        value = updated
+    return value
+
+
+def _core_skill_terms(skill: str) -> list[str]:
+    cleaned = skill.strip()
+    if not cleaned:
+        return []
+    candidates: list[str] = [cleaned]
+    for inner in _SKILL_PAREN_RE.findall(cleaned):
+        stripped_inner = _strip_skill_filler(inner)
+        if stripped_inner:
+            candidates.append(stripped_inner)
+    core = _strip_skill_filler(_SKILL_PAREN_RE.sub(" ", cleaned))
+    if core:
+        candidates.append(core)
+
+    terms: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = candidate.lower()
+        if candidate and key not in seen:
+            seen.add(key)
+            terms.append(candidate)
+    return terms
+
+
+def _skill_present(skill: str, text: str) -> bool:
+    if not text:
+        return False
+    return any(_matches_term(term, text) for term in _core_skill_terms(skill))
+
+
+def _pick_skill_group_index(groups: list[TailoredSkillGroup]) -> int | None:
+    if not groups:
+        return None
+    for idx, group in enumerate(groups):
+        if "language" in group.category.lower():
+            return idx
+    for idx, group in enumerate(groups):
+        cat = group.category.lower()
+        if "skill" in cat or "technical" in cat:
+            return idx
+    return 0
 
 
 def _collect_dossier_known_terms_and_corpus(
@@ -295,7 +355,7 @@ def enforce_tailored_guardrails(
             sentence_metrics = _extract_metric_tokens(sentence)
             unverified = sentence_metrics - verified_metrics
             mentions_metricless = any(
-                _matches_term(ans.skill, sentence) for ans in metricless_confirmed
+                _skill_present(ans.skill, sentence) for ans in metricless_confirmed
             )
             if mentions_metricless and unverified:
                 continue
@@ -318,20 +378,31 @@ def enforce_tailored_guardrails(
         if items:
             clean_groups.append(TailoredSkillGroup(category=group.category.strip(), items=items))
 
-    # Ensure confirmed skills remain available on the tailored resume if stripped/omitted
+    # Ensure confirmed skills remain available in an existing group if stripped/omitted
     present_skills_text = " ".join(item for g in clean_groups for item in g.items)
-    confirmed_to_add = [
-        ans.skill.strip()
-        for ans in answers
-        if ans.status == "confirmed"
-        and ans.skill.strip()
-        and not _matches_term(ans.skill, present_skills_text)
-        and not _contains_any_forbidden(ans.skill, forbidden_terms)
-    ]
-    if confirmed_to_add:
-        clean_groups.append(
-            TailoredSkillGroup(category="Confirmed Role Skills", items=confirmed_to_add)
-        )
+    for ans in answers:
+        if ans.status != "confirmed" or not ans.skill.strip():
+            continue
+        if _contains_any_forbidden(ans.skill, forbidden_terms):
+            continue
+        if _skill_present(ans.skill, present_skills_text):
+            continue
+        core_terms = _core_skill_terms(ans.skill)
+        label = core_terms[-1] if core_terms else ans.skill.strip()
+        if _contains_any_forbidden(label, forbidden_terms):
+            continue
+        target_idx = _pick_skill_group_index(clean_groups)
+        if target_idx is None:
+            clean_groups.append(
+                TailoredSkillGroup(category="Technical Skills", items=[label])
+            )
+        else:
+            target = clean_groups[target_idx]
+            clean_groups[target_idx] = TailoredSkillGroup(
+                category=target.category,
+                items=[*target.items, label],
+            )
+        present_skills_text = f"{present_skills_text} {label}".strip()
 
     # 3. Sanitize experience bullets and lock org/location/period to verified Dossier roles
     clean_sections: list[TailoredExperienceSection] = []
@@ -351,7 +422,7 @@ def enforce_tailored_guardrails(
             bullet_metrics = _extract_metric_tokens(text)
             unverified_metrics = bullet_metrics - verified_metrics
             matched_metricless = [
-                ans for ans in metricless_confirmed if _matches_term(ans.skill, text)
+                ans for ans in metricless_confirmed if _skill_present(ans.skill, text)
             ]
             if matched_metricless and unverified_metrics:
                 ans = matched_metricless[0]
