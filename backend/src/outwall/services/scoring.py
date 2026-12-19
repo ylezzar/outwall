@@ -39,6 +39,7 @@ from outwall.scoring.base import (
 from outwall.scoring.hard_rules import apply_hard_rules
 from outwall.scoring.providers import get_scorer
 from outwall.services.dossier import get_dossier
+from outwall.services.experience import compute_effective_yoe
 
 _PRESERVED_MANUAL_STATUSES = frozenset({"saved", "applied", "dismissed"})
 
@@ -55,6 +56,14 @@ def _dossier_to_scoring_input(
         NonExperienceGuardrail.model_validate(item)
         for item in (dossier.non_experience_guardrails_json or [])
     ]
+    experience_highlights = [
+        ExperienceHighlight.model_validate(item)
+        for item in (dossier.experience_highlights_json or [])
+    ]
+    education = [
+        EducationEntry.model_validate(item) for item in (dossier.education_json or [])
+    ]
+    effective_yoe = compute_effective_yoe(dossier.years_of_experience, experience_highlights)
     scoring_input = ScoringDossierInput(
         headline=dossier.headline,
         summary=dossier.summary,
@@ -67,24 +76,21 @@ def _dossier_to_scoring_input(
             SkillCategory.model_validate(item) for item in (dossier.skills_json or [])
         ],
         verified_skills=list(dossier.verified_skills_json or []),
-        experience_highlights=[
-            ExperienceHighlight.model_validate(item)
-            for item in (dossier.experience_highlights_json or [])
-        ],
+        experience_highlights=experience_highlights,
         verified_facts=[
             VerifiedFact.model_validate(item)
             for item in (dossier.verified_facts_json or [])
         ],
-        education=[
-            EducationEntry.model_validate(item)
-            for item in (dossier.education_json or [])
-        ],
+        education=education,
         publications=[
             str(pub).strip()
             for pub in (dossier.publications_json or [])
             if str(pub).strip()
         ],
         non_experience_guardrails=guardrails,
+        effective_years_of_experience=effective_yoe,
+        yoe_green_max_overage=dossier.yoe_green_max_overage,
+        yoe_amber_max_overage=dossier.yoe_amber_max_overage,
     )
     return scoring_input, work_auth, guardrails
 
@@ -101,6 +107,10 @@ def _persist_evaluated_state(
     model_name: str,
     usd_to_cad: float,
     now: datetime,
+    effective_yoe: int | None = None,
+    yoe_green_max_overage: int = 2,
+    yoe_amber_max_overage: int = 4,
+    education: list[EducationEntry] | None = None,
 ) -> ScoredJobResultItem:
     hard_rule = apply_hard_rules(
         raw_output,
@@ -114,6 +124,10 @@ def _persist_evaluated_state(
         matched_territory_floor=territory.min_base_salary if territory else None,
         floor_currency=territory.currency if territory else None,
         usd_to_cad=usd_to_cad,
+        effective_yoe=effective_yoe,
+        yoe_green_max_overage=yoe_green_max_overage,
+        yoe_amber_max_overage=yoe_amber_max_overage,
+        education=education,
     )
     final = hard_rule.output
 
@@ -347,6 +361,10 @@ def score_expedition(
                 model_name=scorer.model_name,
                 usd_to_cad=settings.usd_to_cad,
                 now=now,
+                effective_yoe=dossier_input.effective_years_of_experience,
+                yoe_green_max_overage=dossier_input.yoe_green_max_overage,
+                yoe_amber_max_overage=dossier_input.yoe_amber_max_overage,
+                education=dossier_input.education,
             )
             results.append(item)
             scored_count += 1
@@ -394,7 +412,7 @@ def ingest_batch_scores(
 ) -> BatchScoreIngestResponse:
     """Validate and persist manual/agent batch scores with hard-rule enforcement."""
     dossier = get_dossier(session, user_id)
-    _, work_auth, guardrails = _dossier_to_scoring_input(dossier)
+    dossier_input, work_auth, guardrails = _dossier_to_scoring_input(dossier)
 
     now = datetime.now(UTC)
     ingested = 0
@@ -451,6 +469,10 @@ def ingest_batch_scores(
             model_name=payload.model,
             usd_to_cad=usd_to_cad,
             now=now,
+            effective_yoe=dossier_input.effective_years_of_experience,
+            yoe_green_max_overage=dossier_input.yoe_green_max_overage,
+            yoe_amber_max_overage=dossier_input.yoe_amber_max_overage,
+            education=dossier_input.education,
         )
         results.append(result_item)
         ingested += 1

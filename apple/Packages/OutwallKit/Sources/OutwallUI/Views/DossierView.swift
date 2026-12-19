@@ -55,6 +55,60 @@ public struct DossierView: View {
                     .lineLimit(3...6)
             }
 
+            Section("Experience & Seniority Guardrails") {
+                if let effective = viewModel.previewEffectiveYearsOfExperience {
+                    HStack {
+                        Text("Effective Experience")
+                            .font(.subheadline)
+                        Spacer()
+                        Text("\(effective) yrs")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                    }
+                }
+                TextField(
+                    viewModel.effectiveYearsOfExperience.map { "Override YoE (Auto: \($0) yrs)" }
+                        ?? "Override YoE (e.g. 5.75)",
+                    text: $viewModel.yearsOfExperienceText
+                )
+                #if os(iOS)
+                .keyboardType(.decimalPad)
+                #endif
+                TextField("Max Green Stretch (+yrs)", text: $viewModel.yoeGreenMaxOverageText)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                TextField("Max Amber Stretch (+yrs)", text: $viewModel.yoeAmberMaxOverageText)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                if let validationError = viewModel.experienceGuardrailValidationError {
+                    Text(validationError)
+                        .font(.caption)
+                        .foregroundStyle(OutwallTheme.crimson)
+                } else if let bands = viewModel.experienceBandSummary {
+                    HStack(spacing: 8) {
+                        Text("Green: \(bands.green)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(OutwallTheme.emerald)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(OutwallTheme.emerald.opacity(0.14), in: Capsule())
+                        Text("Amber: \(bands.amber)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(OutwallTheme.amber)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(OutwallTheme.amber.opacity(0.14), in: Capsule())
+                        Text("Red: \(bands.red)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(OutwallTheme.crimson)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(OutwallTheme.crimson.opacity(0.14), in: Capsule())
+                    }
+                }
+            }
+
             Section("Work Authorization") {
                 Toggle("US Citizen", isOn: $viewModel.workAuthorization.usCitizen)
                 Toggle("Canadian Citizen", isOn: $viewModel.workAuthorization.canadianCitizen)

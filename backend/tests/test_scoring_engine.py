@@ -439,3 +439,114 @@ def test_fallback_chain_resolution_skips_uncredentialed_targets() -> None:
     ]
     serialized = json.dumps([asdict(t) for t in resolved])
     assert "secret-gemini-key" not in serialized
+
+
+def test_scoring_prompt_includes_yoe_bounds_when_known() -> None:
+    from outwall.schemas import EducationEntry
+    from outwall.scoring.prompts import SYSTEM_PROMPT, build_scoring_user_prompt
+
+    assert "effective_years_of_experience" in SYSTEM_PROMPT
+    assert "yoe_green_max_years" in SYSTEM_PROMPT
+    assert "yoe_amber_max_years" in SYSTEM_PROMPT
+
+    jobs = [
+        ScoringJobInput(
+            job_id="j1",
+            company_id="acme",
+            title="Staff Engineer",
+            location_raw="San Jose, CA",
+            description_text="10+ years of software engineering experience.",
+        )
+    ]
+
+    with_yoe = build_scoring_user_prompt(
+        jobs,
+        ScoringDossierInput(
+            headline="Systems Engineer",
+            effective_years_of_experience=6,
+            yoe_green_max_overage=2,
+            yoe_amber_max_overage=4,
+            education=[EducationEntry(degree="M.A.Sc. ECE", institution="Tech U")],
+        ),
+    )
+    assert '"effective_years_of_experience": 6' in with_yoe
+    assert '"yoe_green_max_years": 8' in with_yoe
+    assert '"yoe_amber_max_years": 10' in with_yoe
+    assert '"M.A.Sc. ECE"' in with_yoe
+
+    without_yoe = build_scoring_user_prompt(
+        jobs,
+        ScoringDossierInput(headline="Systems Engineer", effective_years_of_experience=None),
+    )
+    assert "effective_years_of_experience" not in without_yoe
+    assert "yoe_green_max_years" not in without_yoe
+    assert "yoe_amber_max_years" not in without_yoe
+
+
+def test_score_expedition_applies_yoe_amber_cap_and_red_override(db_session: Session) -> None:
+    expedition, jobs = _seed_pending_jobs(db_session, 3)
+    dossier = db_session.scalar(select(Dossier).where(Dossier.user_id == "local-default"))
+    assert dossier is not None
+    dossier.years_of_experience = 5.75  # rounds half-up to 6
+    dossier.yoe_green_max_overage = 2
+    dossier.yoe_amber_max_overage = 4
+
+    jobs[0].description_text = "Minimum Qualifications:\n- 8+ years of C++ experience."
+    jobs[1].description_text = "Requirements:\n- 10+ years of software engineering experience."
+    jobs[2].description_text = "Requirements:\n- 12+ years of distributed systems experience."
+    db_session.commit()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert "effective_years_of_experience" in json.dumps(body)
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "results": [
+                                _sample_score_item(jobs[0].id, score=90, flare="green"),
+                                _sample_score_item(jobs[1].id, score=89, flare="green"),
+                                _sample_score_item(jobs[2].id, score=87, flare="green"),
+                            ]
+                        }
+                    )
+                }
+            },
+        )
+
+    settings = Settings(
+        ollama_base_url="http://ollama.local:11434",
+        scoring_chunk_size=5,
+        scoring_backoff_base_seconds=0.0,
+    )
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        res = score_expedition(
+            db_session,
+            expedition_id=expedition.id,
+            user_id="local-default",
+            settings=settings,
+            provider="ollama",
+            http_client=client,
+        )
+
+    assert res.status == "completed"
+    assert res.green == 1
+    assert res.amber == 1
+    assert res.red == 1
+    assert res.hard_rule_overrides == 2
+
+    by_id = {item.job_id: item for item in res.results}
+    assert by_id[jobs[0].id].flare == "green"
+    assert by_id[jobs[0].id].score == 90
+
+    assert by_id[jobs[1].id].flare == "amber"
+    assert by_id[jobs[1].id].landing_odds == "Stretch"
+    assert by_id[jobs[1].id].score <= 74
+    assert by_id[jobs[1].id].hard_rule_triggered is True
+
+    assert by_id[jobs[2].id].flare == "red"
+    assert by_id[jobs[2].id].landing_odds == "Skip"
+    assert by_id[jobs[2].id].score <= 35
+    assert by_id[jobs[2].id].hard_rule_triggered is True

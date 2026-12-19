@@ -413,6 +413,17 @@ class DossierUpsertRequest(BaseModel):
     education: list[EducationEntry] = Field(default_factory=list)
     publications: list[str] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
+    years_of_experience: float | None = Field(default=None, ge=0.0, le=60.0)
+    yoe_green_max_overage: int = Field(default=2, ge=0, le=20)
+    yoe_amber_max_overage: int = Field(default=4, ge=0, le=30)
+
+    @model_validator(mode="after")
+    def _validate_yoe_overages(self) -> DossierUpsertRequest:
+        if self.yoe_amber_max_overage < self.yoe_green_max_overage:
+            raise ValueError(
+                "yoe_amber_max_overage must be greater than or equal to yoe_green_max_overage."
+            )
+        return self
 
 
 class DossierAppendRequest(BaseModel):
@@ -460,6 +471,10 @@ class DossierResponse(BaseModel):
     education: list[EducationEntry] = Field(default_factory=list)
     publications: list[str] = Field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail]
+    years_of_experience: float | None = None
+    yoe_green_max_overage: int = 2
+    yoe_amber_max_overage: int = 4
+    effective_years_of_experience: int | None = None
     source_format: str
     created_at: datetime
     updated_at: datetime

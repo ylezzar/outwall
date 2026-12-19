@@ -863,6 +863,20 @@ export interface components {
             publications?: string[];
             /** Non Experience Guardrails */
             non_experience_guardrails: components["schemas"]["NonExperienceGuardrail"][];
+            /** Years Of Experience */
+            years_of_experience?: number | null;
+            /**
+             * Yoe Green Max Overage
+             * @default 2
+             */
+            yoe_green_max_overage: number;
+            /**
+             * Yoe Amber Max Overage
+             * @default 4
+             */
+            yoe_amber_max_overage: number;
+            /** Effective Years Of Experience */
+            effective_years_of_experience?: number | null;
             /** Source Format */
             source_format: string;
             /**
@@ -902,6 +916,18 @@ export interface components {
             publications?: string[];
             /** Non Experience Guardrails */
             non_experience_guardrails?: components["schemas"]["NonExperienceGuardrail"][];
+            /** Years Of Experience */
+            years_of_experience?: number | null;
+            /**
+             * Yoe Green Max Overage
+             * @default 2
+             */
+            yoe_green_max_overage: number;
+            /**
+             * Yoe Amber Max Overage
+             * @default 4
+             */
+            yoe_amber_max_overage: number;
         };
         /**
          * DossierYamlImportRequest

@@ -8,6 +8,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -170,6 +171,15 @@ class Dossier(Base):
     )
     non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
+    )
+    years_of_experience: Mapped[float | None] = mapped_column(
+        Float, nullable=True, default=None
+    )
+    yoe_green_max_overage: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=2, server_default="2"
+    )
+    yoe_amber_max_overage: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=4, server_default="4"
     )
     source_format: Mapped[str] = mapped_column(String(32), nullable=False, default="json")
     created_at: Mapped[datetime] = mapped_column(

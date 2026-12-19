@@ -39,6 +39,83 @@ function dossierToDraft(d?: DossierResponse | null): DossierUpsertRequest {
     education: d?.education ?? [],
     publications: d?.publications ?? [],
     non_experience_guardrails: d?.non_experience_guardrails ?? [],
+    years_of_experience: d?.years_of_experience ?? null,
+    yoe_green_max_overage: d?.yoe_green_max_overage ?? 2,
+    yoe_amber_max_overage: d?.yoe_amber_max_overage ?? 4,
+  };
+}
+
+function validateExperienceGuardrails(
+  overrideText: string,
+  greenText: string,
+  amberText: string,
+): {
+  error: string | null;
+  yearsOfExperience: number | null;
+  greenOverage: number | null;
+  amberOverage: number | null;
+} {
+  const trimmedOverride = overrideText.trim();
+  let yearsOfExperience: number | null = null;
+  if (trimmedOverride !== "") {
+    const parsedYoe = Number(trimmedOverride);
+    if (!Number.isFinite(parsedYoe) || parsedYoe < 0 || parsedYoe > 60) {
+      return {
+        error: "Years of experience override must be a number between 0 and 60.",
+        yearsOfExperience: null,
+        greenOverage: null,
+        amberOverage: null,
+      };
+    }
+    yearsOfExperience = parsedYoe;
+  }
+
+  const trimmedGreen = greenText.trim();
+  const parsedGreen = Number(trimmedGreen);
+  if (
+    trimmedGreen === "" ||
+    !Number.isInteger(parsedGreen) ||
+    parsedGreen < 0 ||
+    parsedGreen > 20
+  ) {
+    return {
+      error: "Max Green stretch must be an integer between 0 and 20.",
+      yearsOfExperience,
+      greenOverage: null,
+      amberOverage: null,
+    };
+  }
+
+  const trimmedAmber = amberText.trim();
+  const parsedAmber = Number(trimmedAmber);
+  if (
+    trimmedAmber === "" ||
+    !Number.isInteger(parsedAmber) ||
+    parsedAmber < 0 ||
+    parsedAmber > 30
+  ) {
+    return {
+      error: "Max Amber stretch must be an integer between 0 and 30.",
+      yearsOfExperience,
+      greenOverage: parsedGreen,
+      amberOverage: null,
+    };
+  }
+
+  if (parsedAmber < parsedGreen) {
+    return {
+      error: "Max Amber stretch must be greater than or equal to Max Green stretch.",
+      yearsOfExperience,
+      greenOverage: parsedGreen,
+      amberOverage: parsedAmber,
+    };
+  }
+
+  return {
+    error: null,
+    yearsOfExperience,
+    greenOverage: parsedGreen,
+    amberOverage: parsedAmber,
   };
 }
 
@@ -58,24 +135,67 @@ export function DossierPage() {
   const [newArchetypeName, setNewArchetypeName] = useState("");
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryItems, setNewCategoryItems] = useState("");
+  const [yoeOverrideText, setYoeOverrideText] = useState("");
+  const [yoeGreenText, setYoeGreenText] = useState("2");
+  const [yoeAmberText, setYoeAmberText] = useState("4");
+  const [yoeError, setYoeError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const dossier = dossierQuery.data;
 
+  const syncYoeInputs = (d?: DossierResponse | null) => {
+    setYoeOverrideText(
+      d?.years_of_experience != null ? String(d.years_of_experience) : "",
+    );
+    setYoeGreenText(String(d?.yoe_green_max_overage ?? 2));
+    setYoeAmberText(String(d?.yoe_amber_max_overage ?? 4));
+    setYoeError(null);
+  };
+
   useEffect(() => {
     if (dossier) {
       setDraft(dossierToDraft(dossier));
+      syncYoeInputs(dossier);
       setEditingNew(false);
     }
   }, [dossier]);
 
+  const yoeValidation = validateExperienceGuardrails(
+    yoeOverrideText,
+    yoeGreenText,
+    yoeAmberText,
+  );
+  const previewEffectiveYoe = (() => {
+    const trimmed = yoeOverrideText.trim();
+    if (trimmed !== "") {
+      const parsed = Number(trimmed);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 60) {
+        return Math.floor(parsed + 0.5);
+      }
+      return null;
+    }
+    return dossier?.effective_years_of_experience ?? null;
+  })();
+
   const handleSaveDossier = async () => {
     setErrorMessage(null);
     setSuccessMessage(null);
+    if (yoeValidation.error) {
+      setYoeError(yoeValidation.error);
+      return;
+    }
+    setYoeError(null);
     try {
-      const saved = await upsertMutation.mutateAsync(draft);
+      const payload: DossierUpsertRequest = {
+        ...draft,
+        years_of_experience: yoeValidation.yearsOfExperience,
+        yoe_green_max_overage: yoeValidation.greenOverage ?? 2,
+        yoe_amber_max_overage: yoeValidation.amberOverage ?? 4,
+      };
+      const saved = await upsertMutation.mutateAsync(payload);
       setDraft(dossierToDraft(saved));
+      syncYoeInputs(saved);
       setSuccessMessage("Dossier saved.");
     } catch (err) {
       setErrorMessage(
@@ -96,6 +216,7 @@ export function DossierPage() {
         yaml_content: yamlText,
       });
       setDraft(dossierToDraft(imported));
+      syncYoeInputs(imported);
       setSuccessMessage("YAML imported and PII stripped cleanly.");
     } catch (err) {
       setErrorMessage(
@@ -355,6 +476,130 @@ export function DossierPage() {
                 className="mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
               />
             </div>
+          </section>
+
+          {/* Experience & Seniority Guardrails */}
+          <section className="space-y-4 rounded-xl border border-slate-800 bg-[#0f172a] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-100">
+                  Experience &amp; Seniority Guardrails
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Set an optional decimal override (rounded half-up) and Green/Amber stretch tolerances for newly scored roles.
+                </p>
+              </div>
+              {previewEffectiveYoe != null && (
+                <span className="font-mono-tabular rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-xs text-slate-200">
+                  Effective: {previewEffectiveYoe} yrs
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="dossier-yoe-override"
+                  className="block text-xs font-medium text-slate-400"
+                >
+                  Years of Experience Override
+                </label>
+                <input
+                  id="dossier-yoe-override"
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  max="60"
+                  value={yoeOverrideText}
+                  onChange={(e) => {
+                    setYoeOverrideText(e.target.value);
+                    setYoeError(null);
+                  }}
+                  placeholder={
+                    dossier?.effective_years_of_experience != null
+                      ? `Auto (${dossier.effective_years_of_experience} yrs)`
+                      : "Auto from highlights"
+                  }
+                  className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="dossier-yoe-green-overage"
+                  className="block text-xs font-medium text-slate-400"
+                >
+                  Max Green Stretch (+yrs)
+                </label>
+                <input
+                  id="dossier-yoe-green-overage"
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="20"
+                  value={yoeGreenText}
+                  onChange={(e) => {
+                    setYoeGreenText(e.target.value);
+                    setYoeError(null);
+                  }}
+                  className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="dossier-yoe-amber-overage"
+                  className="block text-xs font-medium text-slate-400"
+                >
+                  Max Amber Stretch (+yrs)
+                </label>
+                <input
+                  id="dossier-yoe-amber-overage"
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="30"
+                  value={yoeAmberText}
+                  onChange={(e) => {
+                    setYoeAmberText(e.target.value);
+                    setYoeError(null);
+                  }}
+                  className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-3 py-2 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {yoeError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-xs text-rose-200"
+              >
+                {yoeError}
+              </div>
+            )}
+
+            {previewEffectiveYoe != null &&
+            yoeValidation.error === null &&
+            yoeValidation.greenOverage !== null &&
+            yoeValidation.amberOverage !== null ? (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="font-mono-tabular rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-200">
+                  Green: 0–{previewEffectiveYoe + yoeValidation.greenOverage} yrs
+                </span>
+                <span className="font-mono-tabular rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-200">
+                  {yoeValidation.amberOverage > yoeValidation.greenOverage
+                    ? `Amber: ${previewEffectiveYoe + yoeValidation.greenOverage + 1}–${previewEffectiveYoe + yoeValidation.amberOverage} yrs`
+                    : "Amber: Disabled"}
+                </span>
+                <span className="font-mono-tabular rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-xs font-medium text-rose-200">
+                  Red: {previewEffectiveYoe + yoeValidation.amberOverage + 1}+ yrs
+                </span>
+              </div>
+            ) : previewEffectiveYoe == null && !yoeValidation.error ? (
+              <p className="text-xs text-slate-500">
+                YoE guardrails activate once an override or parseable experience highlight dates are saved.
+              </p>
+            ) : null}
           </section>
 
           {/* Work Authorization */}

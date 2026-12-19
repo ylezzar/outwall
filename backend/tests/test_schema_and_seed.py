@@ -88,7 +88,19 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "publications_json",
         "experience_highlights_json",
         "non_experience_guardrails_json",
+        "years_of_experience",
+        "yoe_green_max_overage",
+        "yoe_amber_max_overage",
     }.issubset(dossier_cols)
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0005_scheduled_expeditions")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols_after_0006 = {col["name"] for col in insp.get_columns("dossiers")}
+    assert "years_of_experience" not in dossier_cols_after_0006
+    assert "yoe_green_max_overage" not in dossier_cols_after_0006
+    assert "yoe_amber_max_overage" not in dossier_cols_after_0006
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0004_dossier_education_publications")
@@ -311,6 +323,38 @@ def test_migration_0004_handles_precreated_dossier_columns(tmp_path: Path) -> No
     insp = inspect(engine)
     dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
     assert {"education_json", "publications_json"}.issubset(dossier_cols)
+    engine.dispose()
+
+
+def test_migration_0006_handles_precreated_dossier_yoe_columns(tmp_path: Path) -> None:
+    db_path = tmp_path / "precreated_dossier_yoe_cols.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0005_scheduled_expeditions")
+    engine = create_db_engine(db_url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE dossiers ADD COLUMN years_of_experience FLOAT")
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN yoe_green_max_overage INTEGER NOT NULL DEFAULT 2"
+        )
+        conn.exec_driver_sql(
+            "ALTER TABLE dossiers ADD COLUMN yoe_amber_max_overage INTEGER NOT NULL DEFAULT 4"
+        )
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    dossier_cols = {col["name"] for col in insp.get_columns("dossiers")}
+    assert {
+        "years_of_experience",
+        "yoe_green_max_overage",
+        "yoe_amber_max_overage",
+    }.issubset(dossier_cols)
     engine.dispose()
 
 

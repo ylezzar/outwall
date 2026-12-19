@@ -13,6 +13,10 @@ public final class DossierViewModel {
 
     public var headline: String = ""
     public var summary: String = ""
+    public var yearsOfExperienceText: String = ""
+    public var yoeGreenMaxOverageText: String = "2"
+    public var yoeAmberMaxOverageText: String = "4"
+    public private(set) var effectiveYearsOfExperience: Int?
     public var workAuthorization: WorkAuthorization = WorkAuthorization()
     public var roleArchetypes: [RoleArchetype] = []
     public var skills: [SkillCategory] = []
@@ -54,8 +58,67 @@ public final class DossierViewModel {
         }
     }
 
+    public var previewEffectiveYearsOfExperience: Int? {
+        let trimmed = yearsOfExperienceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            guard let parsed = Double(trimmed), parsed >= 0, parsed <= 60 else {
+                return nil
+            }
+            return Int(parsed.rounded(.toNearestOrAwayFromZero))
+        }
+        return effectiveYearsOfExperience
+    }
+
+    public var experienceGuardrailValidationError: String? {
+        let trimmedOverride = yearsOfExperienceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedOverride.isEmpty {
+            guard let parsed = Double(trimmedOverride), parsed >= 0, parsed <= 60 else {
+                return "Years of experience override must be a number between 0 and 60."
+            }
+        }
+        guard
+            let green = Int(yoeGreenMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines)),
+            (0...20).contains(green)
+        else {
+            return "Max Green stretch must be an integer between 0 and 20."
+        }
+        guard
+            let amber = Int(yoeAmberMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines)),
+            (0...30).contains(amber)
+        else {
+            return "Max Amber stretch must be an integer between 0 and 30."
+        }
+        if amber < green {
+            return "Max Amber stretch must be greater than or equal to Max Green stretch."
+        }
+        return nil
+    }
+
+    public var experienceBandSummary: (green: String, amber: String, red: String)? {
+        guard
+            experienceGuardrailValidationError == nil,
+            let effective = previewEffectiveYearsOfExperience,
+            let green = Int(yoeGreenMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines)),
+            let amber = Int(yoeAmberMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines))
+        else {
+            return nil
+        }
+        let maxGreen = effective + green
+        let maxAmber = effective + amber
+        let greenLabel = "0–\(maxGreen) yrs"
+        let amberLabel = amber > green ? "\(maxGreen + 1)–\(maxAmber) yrs" : "Disabled"
+        let redLabel = "\(maxAmber + 1)+ yrs"
+        return (green: greenLabel, amber: amberLabel, red: redLabel)
+    }
+
     @discardableResult
     public func saveDossier() async -> Bool {
+        if let validationError = experienceGuardrailValidationError {
+            self.errorMessage = validationError
+            self.saveConfirmation = nil
+            return false
+        }
+
         isSaving = true
         errorMessage = nil
         saveConfirmation = nil
@@ -68,6 +131,10 @@ public final class DossierViewModel {
 
         let trimmedHeadline = headline.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedYoe = yearsOfExperienceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedYoe = trimmedYoe.isEmpty ? nil : Double(trimmedYoe)
+        let parsedGreen = Int(yoeGreenMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 2
+        let parsedAmber = Int(yoeAmberMaxOverageText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 4
 
         let request = DossierUpsertRequest(
             headline: trimmedHeadline.isEmpty ? nil : trimmedHeadline,
@@ -80,7 +147,10 @@ public final class DossierViewModel {
             verifiedFacts: verifiedFacts,
             education: education,
             publications: publications,
-            nonExperienceGuardrails: nonExperienceGuardrails
+            nonExperienceGuardrails: nonExperienceGuardrails,
+            yearsOfExperience: parsedYoe,
+            yoeGreenMaxOverage: parsedGreen,
+            yoeAmberMaxOverage: parsedAmber
         )
 
         do {
@@ -192,6 +262,16 @@ public final class DossierViewModel {
         self.needsOnboarding = false
         self.headline = response.headline ?? ""
         self.summary = response.summary ?? ""
+        if let yoe = response.yearsOfExperience {
+            self.yearsOfExperienceText = yoe.truncatingRemainder(dividingBy: 1) == 0
+                ? String(Int(yoe))
+                : String(yoe)
+        } else {
+            self.yearsOfExperienceText = ""
+        }
+        self.yoeGreenMaxOverageText = String(response.yoeGreenMaxOverage)
+        self.yoeAmberMaxOverageText = String(response.yoeAmberMaxOverage)
+        self.effectiveYearsOfExperience = response.effectiveYearsOfExperience
         self.workAuthorization = response.workAuthorization
         self.roleArchetypes = response.roleArchetypes
         self.skills = response.skills

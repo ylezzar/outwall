@@ -90,6 +90,9 @@ class ScoringDossierInput:
     education: list[EducationEntry] = field(default_factory=list)
     publications: list[str] = field(default_factory=list)
     non_experience_guardrails: list[NonExperienceGuardrail] = field(default_factory=list)
+    effective_years_of_experience: int | None = None
+    yoe_green_max_overage: int = 2
+    yoe_amber_max_overage: int = 4
 
 
 class BaseFlareScorer(ABC):

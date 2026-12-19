@@ -109,10 +109,36 @@ describe("DossierPage", () => {
     await user.click(screen.getByRole("button", { name: /Quick Add Guardrail/i }));
     await waitFor(() => expect(screen.getByText("CUDA")).toBeInTheDocument());
 
-    // Save full dossier via PUT and verify education & publications are preserved
+    // Live Experience & Seniority Guardrails preview pills
+    expect(screen.getByText("Experience & Seniority Guardrails")).toBeInTheDocument();
+    expect(screen.getByText("Green: 0–8 yrs")).toBeInTheDocument();
+    expect(screen.getByText("Amber: 9–10 yrs")).toBeInTheDocument();
+    expect(screen.getByText("Red: 11+ yrs")).toBeInTheDocument();
+
+    // Invalid overage (amber < green) shows inline error and blocks PUT
+    const yoeInput = screen.getByLabelText("Years of Experience Override");
+    const amberInput = screen.getByLabelText("Max Amber Stretch (+yrs)");
+    fireEvent.change(amberInput, { target: { value: "1" } });
+    await user.click(screen.getByRole("button", { name: /Save Dossier/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Max Amber stretch must be greater than or equal to Max Green stretch/i,
+    );
+    expect(putBodies).toHaveLength(0);
+
+    // Valid decimal override (5.75 -> 6) and overages persist via PUT
+    fireEvent.change(yoeInput, { target: { value: "5.75" } });
+    fireEvent.change(amberInput, { target: { value: "4" } });
+    expect(screen.getByText("Green: 0–8 yrs")).toBeInTheDocument();
+    expect(screen.getByText("Amber: 9–10 yrs")).toBeInTheDocument();
+    expect(screen.getByText("Red: 11+ yrs")).toBeInTheDocument();
+
+    // Save full dossier via PUT and verify education, publications & YoE guardrails are preserved
     await user.click(screen.getByRole("button", { name: /Save Dossier/i }));
     expect(await screen.findByRole("status")).toHaveTextContent("Dossier saved.");
     expect(putBodies.at(-1)?.education).toEqual(mockDossier.education);
     expect(putBodies.at(-1)?.publications).toEqual(mockDossier.publications);
+    expect(putBodies.at(-1)?.years_of_experience).toBe(5.75);
+    expect(putBodies.at(-1)?.yoe_green_max_overage).toBe(2);
+    expect(putBodies.at(-1)?.yoe_amber_max_overage).toBe(4);
   });
 });

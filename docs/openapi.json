@@ -2264,6 +2264,38 @@
             "type": "array",
             "title": "Non Experience Guardrails"
           },
+          "years_of_experience": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Of Experience"
+          },
+          "yoe_green_max_overage": {
+            "type": "integer",
+            "title": "Yoe Green Max Overage",
+            "default": 2
+          },
+          "yoe_amber_max_overage": {
+            "type": "integer",
+            "title": "Yoe Amber Max Overage",
+            "default": 4
+          },
+          "effective_years_of_experience": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Years Of Experience"
+          },
           "source_format": {
             "type": "string",
             "title": "Source Format"
@@ -2378,6 +2410,33 @@
             },
             "type": "array",
             "title": "Non Experience Guardrails"
+          },
+          "years_of_experience": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Of Experience"
+          },
+          "yoe_green_max_overage": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Yoe Green Max Overage",
+            "default": 2
+          },
+          "yoe_amber_max_overage": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Yoe Amber Max Overage",
+            "default": 4
           }
         },
         "type": "object",

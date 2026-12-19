@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ from outwall.schemas import (
     VerifiedFact,
     WorkAuthorization,
 )
+from outwall.services.experience import compute_effective_yoe
 
 _PII_KEYS = frozenset(
     {
@@ -717,19 +719,65 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
             seen_facts.add(norm_stmt)
             merged_facts.append(fact)
 
-    return DossierUpsertRequest(
-        headline=_cap(str(headline_raw), 255) if headline_raw else None,
-        summary=str(summary_raw).strip() if summary_raw else None,
-        work_authorization=_parse_work_authorization(work_auth_raw),
-        role_archetypes=parsed_archetypes,
-        skills=categorized_skills,
-        verified_skills=synced_verified,
-        experience_highlights=parsed_experience,
-        verified_facts=merged_facts,
-        education=_parse_education(education_raw),
-        publications=_parse_publications(publications_raw),
-        non_experience_guardrails=_parse_guardrails(guardrails_raw),
-    )
+    yoe_kwargs: dict[str, Any] = {}
+    yoe_raw: Any = None
+    yoe_present = False
+    for container in (sanitized, nested_profile):
+        for key in ("years_of_experience", "yoe"):
+            if key in container:
+                yoe_raw = container[key]
+                yoe_present = True
+                break
+        if yoe_present:
+            break
+    if yoe_present:
+        if yoe_raw is None or (isinstance(yoe_raw, str) and not yoe_raw.strip()):
+            yoe_kwargs["years_of_experience"] = None
+        elif isinstance(yoe_raw, bool):
+            raise ValueError("years_of_experience must be a number between 0 and 60.")
+        else:
+            try:
+                yoe_kwargs["years_of_experience"] = float(yoe_raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "years_of_experience must be a number between 0 and 60."
+                ) from exc
+
+    for key in ("yoe_green_max_overage", "yoe_amber_max_overage"):
+        raw_val: Any = None
+        found = False
+        for container in (sanitized, nested_profile):
+            if key in container:
+                raw_val = container[key]
+                found = True
+                break
+        if found and raw_val is not None:
+            if isinstance(raw_val, bool):
+                raise ValueError(f"{key} must be a non-negative integer.")
+            try:
+                if isinstance(raw_val, float) and not raw_val.is_integer():
+                    raise ValueError(f"{key} must be an integer.")
+                yoe_kwargs[key] = int(raw_val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{key} must be a non-negative integer.") from exc
+
+    try:
+        return DossierUpsertRequest(
+            headline=_cap(str(headline_raw), 255) if headline_raw else None,
+            summary=str(summary_raw).strip() if summary_raw else None,
+            work_authorization=_parse_work_authorization(work_auth_raw),
+            role_archetypes=parsed_archetypes,
+            skills=categorized_skills,
+            verified_skills=synced_verified,
+            experience_highlights=parsed_experience,
+            verified_facts=merged_facts,
+            education=_parse_education(education_raw),
+            publications=_parse_publications(publications_raw),
+            non_experience_guardrails=_parse_guardrails(guardrails_raw),
+            **yoe_kwargs,
+        )
+    except ValidationError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def get_dossier(session: Session, user_id: str) -> Dossier | None:
@@ -772,6 +820,9 @@ def upsert_dossier(
             education_json=education_dump,
             publications_json=publications_dump,
             non_experience_guardrails_json=guardrails_dump,
+            years_of_experience=payload.years_of_experience,
+            yoe_green_max_overage=payload.yoe_green_max_overage,
+            yoe_amber_max_overage=payload.yoe_amber_max_overage,
             source_format=source_format,
             created_at=now,
             updated_at=now,
@@ -795,6 +846,32 @@ def upsert_dossier(
         if "publications" in payload.model_fields_set:
             dossier.publications_json = publications_dump
         dossier.non_experience_guardrails_json = guardrails_dump
+        if source_format == "yaml":
+            new_green = (
+                payload.yoe_green_max_overage
+                if "yoe_green_max_overage" in payload.model_fields_set
+                else dossier.yoe_green_max_overage
+            )
+            new_amber = (
+                payload.yoe_amber_max_overage
+                if "yoe_amber_max_overage" in payload.model_fields_set
+                else dossier.yoe_amber_max_overage
+            )
+            if new_amber < new_green:
+                raise ValueError(
+                    "yoe_amber_max_overage must be greater than or equal to yoe_green_max_overage."
+                )
+            dossier.years_of_experience = (
+                payload.years_of_experience
+                if "years_of_experience" in payload.model_fields_set
+                else None
+            )
+            dossier.yoe_green_max_overage = new_green
+            dossier.yoe_amber_max_overage = new_amber
+        else:
+            dossier.years_of_experience = payload.years_of_experience
+            dossier.yoe_green_max_overage = payload.yoe_green_max_overage
+            dossier.yoe_amber_max_overage = payload.yoe_amber_max_overage
         dossier.source_format = source_format
         dossier.updated_at = now
 
@@ -913,6 +990,10 @@ def import_dossier_yaml(session: Session, user_id: str, yaml_content: str) -> Do
 
 def dossier_to_response(dossier: Dossier) -> DossierResponse:
     """Convert a Dossier ORM model into its public API schema."""
+    highlights = [
+        ExperienceHighlight.model_validate(item)
+        for item in (dossier.experience_highlights_json or [])
+    ]
     return DossierResponse(
         id=dossier.id,
         user_id=dossier.user_id,
@@ -928,10 +1009,7 @@ def dossier_to_response(dossier: Dossier) -> DossierResponse:
             SkillCategory.model_validate(item) for item in (dossier.skills_json or [])
         ],
         verified_skills=list(dossier.verified_skills_json or []),
-        experience_highlights=[
-            ExperienceHighlight.model_validate(item)
-            for item in (dossier.experience_highlights_json or [])
-        ],
+        experience_highlights=highlights,
         verified_facts=[
             VerifiedFact.model_validate(item) for item in (dossier.verified_facts_json or [])
         ],
@@ -947,6 +1025,12 @@ def dossier_to_response(dossier: Dossier) -> DossierResponse:
             NonExperienceGuardrail.model_validate(item)
             for item in (dossier.non_experience_guardrails_json or [])
         ],
+        years_of_experience=dossier.years_of_experience,
+        yoe_green_max_overage=dossier.yoe_green_max_overage,
+        yoe_amber_max_overage=dossier.yoe_amber_max_overage,
+        effective_years_of_experience=compute_effective_yoe(
+            dossier.years_of_experience, highlights
+        ),
         source_format=dossier.source_format,
         created_at=dossier.created_at,
         updated_at=dossier.updated_at,
