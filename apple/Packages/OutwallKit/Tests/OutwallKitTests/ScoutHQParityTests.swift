@@ -71,6 +71,10 @@ struct ScoutHQParityTests {
           "added_at": "2026-12-17T10:00:00Z"
         }
       ],
+      "years_of_experience": null,
+      "yoe_green_max_overage": 2,
+      "yoe_amber_max_overage": 4,
+      "effective_years_of_experience": 6,
       "source_format": "yaml",
       "created_at": "2026-12-17T10:00:00Z",
       "updated_at": "2026-12-17T10:00:00Z"
@@ -294,6 +298,49 @@ struct ScoutHQParityTests {
         let saved = await vm.saveDossier()
         #expect(saved == true)
         #expect(transport.recordedRequests.last?.method == "PUT")
+    }
+
+    @Test("DossierViewModel previews YoE bands, blocks invalid overages, and persists YoE fields on PUT")
+    @MainActor
+    func dossierExperienceGuardrailsValidationAndSave() async throws {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = DossierViewModel(client: client)
+
+        transport.enqueue(jsonString: Self.dossierJSON)
+        await vm.loadDossier()
+        #expect(vm.effectiveYearsOfExperience == 6)
+        #expect(vm.experienceBandSummary?.green == "0–8 yrs")
+        #expect(vm.experienceBandSummary?.amber == "9–10 yrs")
+        #expect(vm.experienceBandSummary?.red == "11+ yrs")
+
+        // Half-up rounding preview for decimal override 5.75 -> 6
+        vm.yearsOfExperienceText = "5.75"
+        #expect(vm.previewEffectiveYearsOfExperience == 6)
+
+        // Invalid overage (amber < green) fails inline without sending PUT
+        vm.yoeGreenMaxOverageText = "2"
+        vm.yoeAmberMaxOverageText = "1"
+        #expect(vm.experienceGuardrailValidationError != nil)
+        let badSave = await vm.saveDossier()
+        #expect(badSave == false)
+        #expect(vm.errorMessage?.contains("Max Amber stretch") == true)
+        #expect(transport.recordedRequests.count == 1)
+
+        // Valid save sends PUT with YoE override and overage fields
+        vm.yoeAmberMaxOverageText = "4"
+        #expect(vm.experienceGuardrailValidationError == nil)
+        transport.enqueue(jsonString: Self.dossierJSON)
+        let okSave = await vm.saveDossier()
+        #expect(okSave == true)
+        let putReq = try #require(transport.recordedRequests.last)
+        #expect(putReq.method == "PUT")
+        #expect(putReq.url.path == "/api/v1/dossier")
+        let bodyData = try #require(putReq.body)
+        let bodyObj = try #require(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
+        #expect(bodyObj["years_of_experience"] as? Double == 5.75)
+        #expect(bodyObj["yoe_green_max_overage"] as? Int == 2)
+        #expect(bodyObj["yoe_amber_max_overage"] as? Int == 4)
     }
 
     @Test("ScheduleViewModel loads, saves PUT /api/v1/schedule, and triggers test notifications")
