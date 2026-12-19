@@ -299,7 +299,16 @@ async function installMockApi(page: Page) {
 
     if (pathname === "/api/v1/dossier" && method === "PUT") {
       const body = route.request().postDataJSON() as typeof mockDossier;
-      dossier = { ...dossier, ...body, updated_at: "2026-12-15T22:30:00Z" };
+      const effYoe =
+        body.years_of_experience != null
+          ? Math.floor(Number(body.years_of_experience) + 0.5)
+          : dossier.effective_years_of_experience;
+      dossier = {
+        ...dossier,
+        ...body,
+        effective_years_of_experience: effYoe,
+        updated_at: "2026-12-15T22:30:00Z",
+      };
       await route.fulfill({ json: dossier });
       return;
     }
@@ -505,12 +514,32 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await page.getByRole("button", { name: /Save Territories/i }).click();
   await expect(page.getByText(/Saved 2 territories/i)).toBeVisible();
 
-  // 4. Dossier & YAML import
+  // 4. Dossier & YAML import + Experience & Seniority Guardrails
   await page.getByRole("link", { name: /Dossier/i }).first().click();
   await expect(page.getByRole("heading", { name: "Candidate Dossier" })).toBeVisible();
   await page.getByLabel("YAML content").fill(sampleValidYaml);
   await page.getByRole("button", { name: /Import YAML/i }).click();
   await expect(page.locator("#dossier-headline")).toHaveValue("Principal Platform Architect");
+  await expect(
+    page.getByRole("heading", { name: "Experience & Seniority Guardrails" }),
+  ).toBeVisible();
+  await expect(page.getByText("Green: 0–8 yrs")).toBeVisible();
+  await expect(page.getByText("Amber: 9–10 yrs")).toBeVisible();
+  await expect(page.getByText("Red: 11+ yrs")).toBeVisible();
+  await page.locator("#dossier-yoe-amber-overage").fill("1");
+  await page.getByRole("button", { name: /Save Dossier/i }).click();
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: /Max Amber stretch must be greater than or equal to Max Green stretch/i,
+    }),
+  ).toBeVisible();
+  await page.locator("#dossier-yoe-override").fill("5.75");
+  await page.locator("#dossier-yoe-amber-overage").fill("4");
+  await page.getByRole("button", { name: /Save Dossier/i }).click();
+  await expect(page.getByText("Dossier saved.")).toBeVisible();
+  await expect(page.getByText("Green: 0–8 yrs")).toBeVisible();
+  await expect(page.getByText("Amber: 9–10 yrs")).toBeVisible();
+  await expect(page.getByText("Red: 11+ yrs")).toBeVisible();
 
   // 4b. Settings, Schedule Save & Test Notification
   await page.getByRole("link", { name: /Settings/i }).first().click();
