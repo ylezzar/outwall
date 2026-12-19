@@ -597,3 +597,81 @@ def test_deterministic_dossier_grounding_blocks_hallucinated_education_org_and_d
     assert guarded.education == dossier.education
     assert guarded.publications == dossier.publications
     assert guarded.education_lines == []
+
+
+def test_confirmed_skill_merges_into_existing_group_without_extra_category() -> None:
+    from outwall.schemas import TailoredSkillGroup, TailorGapAnswerRecord
+    from outwall.scoring.base import ScoringDossierInput
+
+    dossier = ScoringDossierInput(
+        headline="Senior Linux Application Developer",
+        summary="Experienced systems engineer building Linux services.",
+        non_experience_guardrails=[
+            NonExperienceGuardrail(
+                skill="Rust",
+                keywords=["Rust"],
+                reason="No production Rust experience",
+                require_mandatory_context=True,
+                do_not_claim=True,
+                do_not_ask_again=True,
+            )
+        ],
+    )
+    confirmed_go = TailorGapAnswerRecord(
+        question_id="q-go",
+        skill="Go programming language",
+        status="confirmed",
+    )
+
+    # (a) "Go" already present in Languages & Systems -> unchanged, no extra group, no duplicate
+    payload_with_go = TailoredResumePayload(
+        headline="Senior Linux Application Developer",
+        summary="Experienced systems engineer building Linux services.",
+        skill_groups=[
+            TailoredSkillGroup(
+                category="Languages & Systems",
+                items=["C/C++", "Python", "Go", "Bash"],
+            ),
+            TailoredSkillGroup(category="Tools", items=["GoogleTest"]),
+        ],
+        experience_sections=[],
+        matched_keywords=["Go"],
+        gap_talking_points=[],
+    )
+    guarded_with_go = enforce_tailored_guardrails(payload_with_go, dossier, [confirmed_go])
+    assert guarded_with_go.skill_groups == payload_with_go.skill_groups
+    assert all(g.category != "Confirmed Role Skills" for g in guarded_with_go.skill_groups)
+    all_items_a = [item for g in guarded_with_go.skill_groups for item in g.items]
+    assert all_items_a.count("Go") == 1
+
+    # (b) "Go" absent (GoogleTest must not falsely match) -> "Go" appended to Languages & Systems
+    payload_without_go = TailoredResumePayload(
+        headline="Senior Linux Application Developer",
+        summary="Experienced systems engineer building Linux services.",
+        skill_groups=[
+            TailoredSkillGroup(category="Languages & Systems", items=["C++", "Python"]),
+            TailoredSkillGroup(category="Tools", items=["GoogleTest", "Git"]),
+        ],
+        experience_sections=[],
+        matched_keywords=[],
+        gap_talking_points=[],
+    )
+    guarded_without_go = enforce_tailored_guardrails(
+        payload_without_go, dossier, [confirmed_go]
+    )
+    assert len(guarded_without_go.skill_groups) == 2
+    assert all(g.category != "Confirmed Role Skills" for g in guarded_without_go.skill_groups)
+    assert guarded_without_go.skill_groups[0].category == "Languages & Systems"
+    assert guarded_without_go.skill_groups[0].items == ["C++", "Python", "Go"]
+    assert guarded_without_go.skill_groups[1].items == ["GoogleTest", "Git"]
+
+    # (c) Confirmed skill listed in do_not_claim -> must not be added
+    confirmed_rust = TailorGapAnswerRecord(
+        question_id="q-rust",
+        skill="Rust programming language",
+        status="confirmed",
+    )
+    guarded_forbidden = enforce_tailored_guardrails(
+        payload_without_go, dossier, [confirmed_rust]
+    )
+    assert guarded_forbidden.skill_groups == payload_without_go.skill_groups
