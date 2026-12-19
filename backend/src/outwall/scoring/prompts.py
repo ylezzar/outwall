@@ -15,6 +15,12 @@ SYSTEM_PROMPT = (
     "Never invent experience the candidate does not possess, and flag every explicit "
     "dealbreaker (citizenship, security clearance, ITAR, mandatory non-experience skill, "
     "or compensation below floor). "
+    "When the Dossier includes effective_years_of_experience, yoe_green_max_years, and "
+    "yoe_amber_max_years, compare them against mandatory (non-preferred) experience "
+    "requirements (using the lower bound for ranges and the matching degree-equivalency "
+    "track for the candidate's education): assign at most 'amber' ('Stretch') when "
+    "mandatory experience exceeds yoe_green_max_years up to yoe_amber_max_years, and "
+    "assign 'red' ('Skip') when mandatory experience exceeds yoe_amber_max_years. "
     "Assign flare verdicts consistently: "
     "'green' (High landing odds / strong match), "
     "'amber' (Stretch / partial match worth review), "
@@ -86,6 +92,13 @@ def build_scoring_user_prompt(
             g.model_dump(mode="json") for g in dossier.non_experience_guardrails
         ],
     }
+    if dossier.education:
+        dossier_payload["education"] = [e.model_dump(mode="json") for e in dossier.education]
+    if dossier.effective_years_of_experience is not None:
+        eff_yoe = dossier.effective_years_of_experience
+        dossier_payload["effective_years_of_experience"] = eff_yoe
+        dossier_payload["yoe_green_max_years"] = eff_yoe + dossier.yoe_green_max_overage
+        dossier_payload["yoe_amber_max_years"] = eff_yoe + dossier.yoe_amber_max_overage
 
     jobs_payload = []
     for job in jobs:

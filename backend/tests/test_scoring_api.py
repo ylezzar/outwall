@@ -512,3 +512,207 @@ def test_manual_batch_score_ingest_and_status_preservation(tmp_path: Path) -> No
             json={"company_ids": ["cloudflare"], "max_batch": 25},
         )
         assert client.get(f"/api/v1/jobs/{j1001}").json()["triage_status"] == "saved"
+
+
+def test_dossier_yoe_api_rounding_and_validation(tmp_path: Path) -> None:
+    gen = _create_client(tmp_path)
+    with next(gen) as client:
+        # Explicit decimal YoE rounds half-up
+        put_ok = client.put(
+            "/api/v1/dossier",
+            json={
+                "headline": "Systems Engineer",
+                "years_of_experience": 5.75,
+                "yoe_green_max_overage": 2,
+                "yoe_amber_max_overage": 4,
+            },
+        )
+        assert put_ok.status_code == 200
+        body = put_ok.json()
+        assert body["years_of_experience"] == 5.75
+        assert body["yoe_green_max_overage"] == 2
+        assert body["yoe_amber_max_overage"] == 4
+        assert body["effective_years_of_experience"] == 6
+
+        # Auto-compute when override cleared
+        put_auto = client.put(
+            "/api/v1/dossier",
+            json={
+                "headline": "Systems Engineer",
+                "years_of_experience": None,
+                "experience_highlights": [
+                    {"role": "Dev II", "period": "Mar 2020 – Oct 2021"},
+                    {"role": "Senior Dev", "period": "Oct 2021 – Dec 2025"},
+                ],
+            },
+        )
+        assert put_auto.status_code == 200
+        assert put_auto.json()["effective_years_of_experience"] == 6
+
+        # No override and no parseable periods -> null
+        put_null = client.put(
+            "/api/v1/dossier",
+            json={"headline": "Systems Engineer", "years_of_experience": None},
+        )
+        assert put_null.status_code == 200
+        assert put_null.json()["effective_years_of_experience"] is None
+
+        # Invalid overage bounds return 422
+        assert (
+            client.put(
+                "/api/v1/dossier",
+                json={"yoe_green_max_overage": 5, "yoe_amber_max_overage": 3},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.put(
+                "/api/v1/dossier",
+                json={"yoe_green_max_overage": -1, "yoe_amber_max_overage": 4},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/v1/dossier/import-yaml",
+                json={
+                    "yaml_content": (
+                        "headline: X\nyoe_green_max_overage: 6\nyoe_amber_max_overage: 2\n"
+                    )
+                },
+            ).status_code
+            == 422
+        )
+
+
+def test_manual_batch_score_enforces_yoe_amber_cap_and_red_override(tmp_path: Path) -> None:
+    def ats_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/boards/cloudflare/jobs":
+            return httpx.Response(
+                200,
+                json={
+                    "jobs": [
+                        {
+                            "id": 2001,
+                            "title": "Senior Systems Engineer",
+                            "location": {"name": "San Francisco, CA"},
+                            "absolute_url": "https://boards.greenhouse.io/cloudflare/jobs/2001",
+                            "updated_at": "2026-12-10T00:00:00Z",
+                        },
+                        {
+                            "id": 2002,
+                            "title": "Principal Systems Engineer",
+                            "location": {"name": "San Francisco, CA"},
+                            "absolute_url": "https://boards.greenhouse.io/cloudflare/jobs/2002",
+                            "updated_at": "2026-12-10T00:00:00Z",
+                        },
+                    ]
+                },
+            )
+        if request.url.path == "/v1/boards/cloudflare/jobs/2001":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 2001,
+                    "title": "Senior Systems Engineer",
+                    "location": {"name": "San Francisco, CA"},
+                    "content": (
+                        "<p>Requirements:<br/>10+ years of software engineering experience "
+                        "with C++ and Linux networking. Base salary $195,000 - $265,000.</p>"
+                    ),
+                },
+            )
+        if request.url.path == "/v1/boards/cloudflare/jobs/2002":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 2002,
+                    "title": "Principal Systems Engineer",
+                    "location": {"name": "San Francisco, CA"},
+                    "content": (
+                        "<p>Requirements:<br/>12+ years of distributed networking experience "
+                        "with C++ and Linux. Base salary $220,000 - $300,000.</p>"
+                    ),
+                },
+            )
+        return httpx.Response(404)
+
+    db_path = tmp_path / "yoe_batch.db"
+    ats_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(ats_handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{db_path}",
+        http_client=ats_client,
+        sleep_fn=lambda _sec: None,
+    )
+    with TestClient(app) as client:
+        assert (
+            client.put(
+                "/api/v1/dossier",
+                json={
+                    "headline": "Linux Dataplane Engineer",
+                    "years_of_experience": 5.75,
+                    "yoe_green_max_overage": 2,
+                    "yoe_amber_max_overage": 4,
+                },
+            ).status_code
+            == 200
+        )
+        exp = client.post(
+            "/api/v1/expeditions",
+            json={"company_ids": ["cloudflare"], "max_batch": 10},
+        )
+        assert exp.status_code == 201
+        pending = client.get("/api/v1/jobs/pending-batch?limit=10").json()["items"]
+        by_ext = {item["external_id"]: item["id"] for item in pending}
+        j_amber = by_ext["2001"]
+        j_red = by_ext["2002"]
+
+        ingest = client.post(
+            "/api/v1/jobs/scores",
+            json={
+                "provider": "manual_batch",
+                "model": "test-agent",
+                "scores": [
+                    {
+                        "job_id": j_amber,
+                        "score": 88,
+                        "flare": "green",
+                        "landing_odds": "High",
+                        "best_archetype": "Dataplane",
+                        "dealbreakers": [],
+                        "why_fit": "Strong C++.",
+                        "main_gap": "Minor scale gap.",
+                        "resume_angle": "Lead with DPDK.",
+                    },
+                    {
+                        "job_id": j_red,
+                        "score": 86,
+                        "flare": "green",
+                        "landing_odds": "High",
+                        "best_archetype": "Dataplane",
+                        "dealbreakers": [],
+                        "why_fit": "Strong C++.",
+                        "main_gap": "Minor scale gap.",
+                        "resume_angle": "Lead with DPDK.",
+                    },
+                ],
+            },
+        )
+        assert ingest.status_code == 200
+        assert ingest.json()["hard_rule_overrides"] == 2
+
+        d_amber = client.get(f"/api/v1/jobs/{j_amber}").json()
+        assert d_amber["flare"] == "amber"
+        assert d_amber["landing_odds"] == "Stretch"
+        assert d_amber["ai_score"] <= 74
+
+        d_red = client.get(f"/api/v1/jobs/{j_red}").json()
+        assert d_red["flare"] == "red"
+        assert d_red["landing_odds"] == "Skip"
+        assert d_red["ai_score"] <= 35

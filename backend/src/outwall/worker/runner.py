@@ -396,6 +396,10 @@ class ScoringWorker:
                     model_name=scorer.model_name,
                     exc=exc,
                     now=exec_now,
+                    effective_yoe=dossier_input.effective_years_of_experience,
+                    yoe_green_max_overage=dossier_input.yoe_green_max_overage,
+                    yoe_amber_max_overage=dossier_input.yoe_amber_max_overage,
+                    education=dossier_input.education,
                 )
                 return True
             except ScorerError as exc:
@@ -429,6 +433,10 @@ class ScoringWorker:
                     model_name=scorer.model_name,
                     usd_to_cad=self._settings.usd_to_cad,
                     now=exec_now,
+                    effective_yoe=dossier_input.effective_years_of_experience,
+                    yoe_green_max_overage=dossier_input.yoe_green_max_overage,
+                    yoe_amber_max_overage=dossier_input.yoe_amber_max_overage,
+                    education=dossier_input.education,
                 )
                 item.status = "completed"
                 item.attempts += 1
@@ -633,6 +641,10 @@ class ScoringWorker:
         model_name: str,
         exc: ScorerValidationError,
         now: datetime,
+        effective_yoe: int | None = None,
+        yoe_green_max_overage: int = 2,
+        yoe_amber_max_overage: int = 4,
+        education: Any = None,
     ) -> None:
         """Salvage partial chunk scores and adaptively split remaining items for retry."""
         salvaged = 0
@@ -654,6 +666,10 @@ class ScoringWorker:
                 model_name=model_name,
                 usd_to_cad=self._settings.usd_to_cad,
                 now=now,
+                effective_yoe=effective_yoe,
+                yoe_green_max_overage=yoe_green_max_overage,
+                yoe_amber_max_overage=yoe_amber_max_overage,
+                education=education,
             )
             item.status = "completed"
             item.attempts += 1
