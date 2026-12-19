@@ -605,11 +605,15 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
     public var education: [EducationEntry]
     public var publications: [String]
     public var nonExperienceGuardrails: [NonExperienceGuardrail]
+    public var yearsOfExperience: Double?
+    public var yoeGreenMaxOverage: Int
+    public var yoeAmberMaxOverage: Int
+    public var effectiveYearsOfExperience: Int?
     public var sourceFormat: String
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(id: String, userId: String, headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization, roleArchetypes: [RoleArchetype], skills: [SkillCategory] = [], verifiedSkills: [String], experienceHighlights: [ExperienceHighlight], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail], sourceFormat: String, createdAt: Date, updatedAt: Date) {
+    public init(id: String, userId: String, headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization, roleArchetypes: [RoleArchetype], skills: [SkillCategory] = [], verifiedSkills: [String], experienceHighlights: [ExperienceHighlight], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4, effectiveYearsOfExperience: Int? = nil, sourceFormat: String, createdAt: Date, updatedAt: Date) {
         self.id = id
         self.userId = userId
         self.headline = headline
@@ -623,6 +627,10 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         self.education = education
         self.publications = publications
         self.nonExperienceGuardrails = nonExperienceGuardrails
+        self.yearsOfExperience = yearsOfExperience
+        self.yoeGreenMaxOverage = yoeGreenMaxOverage
+        self.yoeAmberMaxOverage = yoeAmberMaxOverage
+        self.effectiveYearsOfExperience = effectiveYearsOfExperience
         self.sourceFormat = sourceFormat
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -642,6 +650,10 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         case education
         case publications
         case nonExperienceGuardrails = "non_experience_guardrails"
+        case yearsOfExperience = "years_of_experience"
+        case yoeGreenMaxOverage = "yoe_green_max_overage"
+        case yoeAmberMaxOverage = "yoe_amber_max_overage"
+        case effectiveYearsOfExperience = "effective_years_of_experience"
         case sourceFormat = "source_format"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
@@ -662,6 +674,10 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         self.education = try container.decodeIfPresent([EducationEntry].self, forKey: .education) ?? []
         self.publications = try container.decodeIfPresent([String].self, forKey: .publications) ?? []
         self.nonExperienceGuardrails = try container.decode([NonExperienceGuardrail].self, forKey: .nonExperienceGuardrails)
+        self.yearsOfExperience = try container.decodeIfPresent(Double.self, forKey: .yearsOfExperience)
+        self.yoeGreenMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeGreenMaxOverage) ?? 2
+        self.yoeAmberMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeAmberMaxOverage) ?? 4
+        self.effectiveYearsOfExperience = try container.decodeIfPresent(Int.self, forKey: .effectiveYearsOfExperience)
         self.sourceFormat = try container.decode(String.self, forKey: .sourceFormat)
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
@@ -682,6 +698,10 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encode(education, forKey: .education)
         try container.encode(publications, forKey: .publications)
         try container.encode(nonExperienceGuardrails, forKey: .nonExperienceGuardrails)
+        try container.encodeIfPresent(yearsOfExperience, forKey: .yearsOfExperience)
+        try container.encode(yoeGreenMaxOverage, forKey: .yoeGreenMaxOverage)
+        try container.encode(yoeAmberMaxOverage, forKey: .yoeAmberMaxOverage)
+        try container.encodeIfPresent(effectiveYearsOfExperience, forKey: .effectiveYearsOfExperience)
         try container.encode(sourceFormat, forKey: .sourceFormat)
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
@@ -701,8 +721,11 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
     public var education: [EducationEntry]
     public var publications: [String]
     public var nonExperienceGuardrails: [NonExperienceGuardrail]
+    public var yearsOfExperience: Double?
+    public var yoeGreenMaxOverage: Int
+    public var yoeAmberMaxOverage: Int
 
-    public init(headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization = WorkAuthorization(), roleArchetypes: [RoleArchetype] = [], skills: [SkillCategory] = [], verifiedSkills: [String] = [], experienceHighlights: [ExperienceHighlight] = [], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail] = []) {
+    public init(headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization = WorkAuthorization(), roleArchetypes: [RoleArchetype] = [], skills: [SkillCategory] = [], verifiedSkills: [String] = [], experienceHighlights: [ExperienceHighlight] = [], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail] = [], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4) {
         self.headline = headline
         self.summary = summary
         self.workAuthorization = workAuthorization
@@ -714,6 +737,9 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         self.education = education
         self.publications = publications
         self.nonExperienceGuardrails = nonExperienceGuardrails
+        self.yearsOfExperience = yearsOfExperience
+        self.yoeGreenMaxOverage = yoeGreenMaxOverage
+        self.yoeAmberMaxOverage = yoeAmberMaxOverage
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -728,6 +754,9 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         case education
         case publications
         case nonExperienceGuardrails = "non_experience_guardrails"
+        case yearsOfExperience = "years_of_experience"
+        case yoeGreenMaxOverage = "yoe_green_max_overage"
+        case yoeAmberMaxOverage = "yoe_amber_max_overage"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -743,6 +772,9 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         self.education = try container.decodeIfPresent([EducationEntry].self, forKey: .education) ?? []
         self.publications = try container.decodeIfPresent([String].self, forKey: .publications) ?? []
         self.nonExperienceGuardrails = try container.decodeIfPresent([NonExperienceGuardrail].self, forKey: .nonExperienceGuardrails) ?? []
+        self.yearsOfExperience = try container.decodeIfPresent(Double.self, forKey: .yearsOfExperience)
+        self.yoeGreenMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeGreenMaxOverage) ?? 2
+        self.yoeAmberMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeAmberMaxOverage) ?? 4
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -758,6 +790,9 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         try container.encode(education, forKey: .education)
         try container.encode(publications, forKey: .publications)
         try container.encode(nonExperienceGuardrails, forKey: .nonExperienceGuardrails)
+        try container.encodeIfPresent(yearsOfExperience, forKey: .yearsOfExperience)
+        try container.encode(yoeGreenMaxOverage, forKey: .yoeGreenMaxOverage)
+        try container.encode(yoeAmberMaxOverage, forKey: .yoeAmberMaxOverage)
     }
 }
 
