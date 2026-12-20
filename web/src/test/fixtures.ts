@@ -2,6 +2,7 @@ import type {
   CompanyCheckResponse,
   CompanyResponse,
   DossierResponse,
+  DossierYamlExportResponse,
   ExpeditionResponse,
   ExpeditionScoreResponse,
   HealthResponse,
@@ -603,6 +604,19 @@ export const mockDossier: DossierResponse = {
   source_format: "yaml",
   created_at: "2026-12-10T10:00:00Z",
   updated_at: "2026-12-15T12:00:00Z",
+};
+
+export const mockDossierYamlExport: DossierYamlExportResponse = {
+  filename: "master_experience.yaml",
+  yaml_content: `headline: Staff Systems & Network Platform Engineer
+summary: 10+ years building Linux kernel networking, eBPF observability, and Go/Rust control planes.
+skills:
+  - category: Systems
+    items:
+      - Linux
+      - eBPF
+      - DPDK
+`,
 };
 
 export const sampleValidYaml = `headline: Principal Platform Architect

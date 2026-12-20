@@ -184,6 +184,26 @@ export interface paths {
         patch: operations["patch_dossier_api_v1_dossier_patch"];
         trace?: never;
     };
+    "/api/v1/dossier/export-yaml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Export Dossier Yaml
+         * @description Export the active user's Dossier as import-compatible master_experience.yaml.
+         */
+        get: operations["get_export_dossier_yaml_api_v1_dossier_export_yaml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dossier/import-yaml": {
         parameters: {
             query?: never;
@@ -928,6 +948,16 @@ export interface components {
              * @default 4
              */
             yoe_amber_max_overage: number;
+        };
+        /**
+         * DossierYamlExportResponse
+         * @description Exported master_experience.yaml payload for the active user's Dossier.
+         */
+        DossierYamlExportResponse: {
+            /** Filename */
+            filename: string;
+            /** Yaml Content */
+            yaml_content: string;
         };
         /**
          * DossierYamlImportRequest
@@ -2630,6 +2660,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_export_dossier_yaml_api_v1_dossier_export_yaml_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DossierYamlExportResponse"];
                 };
             };
         };

@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   mockCompanies,
   mockCompanyCheckResponse,
   mockDossier,
+  mockDossierYamlExport,
   mockExpeditionScoreResponse,
   mockExpeditions,
   mockHealth,
@@ -333,6 +335,11 @@ async function installMockApi(page: Page) {
       return;
     }
 
+    if (pathname === "/api/v1/dossier/export-yaml" && method === "GET") {
+      await route.fulfill({ json: mockDossierYamlExport });
+      return;
+    }
+
     if (pathname === "/api/v1/dossier/import-yaml" && method === "POST") {
       const body = route.request().postDataJSON() as { yaml_content: string };
       if (body.yaml_content.includes("invalid: [")) {
@@ -575,6 +582,17 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await expect(page.getByText("Amber: 9–10 yrs")).toBeVisible();
   await expect(page.getByText("Red: 11+ yrs")).toBeVisible();
 
+  // Export Master YAML downloads the returned YAML file.
+  const [exportDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Export Master YAML/i }).click(),
+  ]);
+  expect(exportDownload.suggestedFilename()).toBe("master_experience.yaml");
+  const exportPath = await exportDownload.path();
+  expect(exportPath).toBeTruthy();
+  expect(readFileSync(exportPath!, "utf-8")).toBe(mockDossierYamlExport.yaml_content);
+  await expect(page.getByText("Downloaded master_experience.yaml.")).toBeVisible();
+
   // 4b. Settings, Schedule Save & Test Notification
   await page.getByRole("link", { name: /Settings/i }).first().click();
   await expect(page.getByRole("heading", { name: "Automation & Settings" })).toBeVisible();
@@ -604,4 +622,49 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await context.setOffline(true);
   await expect(page.getByText(/You are offline/i)).toBeVisible();
   await context.setOffline(false);
+});
+
+test("Dossier export shows an API error and preserves the Dossier and import draft", async ({
+  page,
+}) => {
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
+      await route.abort();
+      return;
+    }
+    const method = route.request().method().toUpperCase();
+    if (url.pathname === "/health" && method === "GET") {
+      await route.fulfill({ json: mockHealth });
+      return;
+    }
+    if (url.pathname === "/api/v1/dossier" && method === "GET") {
+      await route.fulfill({ json: mockDossier });
+      return;
+    }
+    if (url.pathname === "/api/v1/dossier/export-yaml" && method === "GET") {
+      await route.fulfill({
+        status: 404,
+        json: { detail: "Dossier not configured for current user." },
+      });
+      return;
+    }
+    if (url.pathname.startsWith("/api/")) {
+      await route.fulfill({ status: 404, json: { detail: "Not mocked" } });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/");
+  await page.getByRole("link", { name: /Dossier/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Candidate Dossier" })).toBeVisible();
+  await expect(page.locator("#dossier-headline")).toHaveValue(mockDossier.headline ?? "");
+  await page.getByLabel("YAML content").fill(sampleValidYaml);
+  await page.getByRole("button", { name: /Export Master YAML/i }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Dossier not configured for current user.",
+  );
+  await expect(page.locator("#dossier-headline")).toHaveValue(mockDossier.headline ?? "");
+  await expect(page.getByLabel("YAML content")).toHaveValue(sampleValidYaml);
 });

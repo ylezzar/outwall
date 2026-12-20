@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { mockDossier, sampleValidYaml } from "../../test/fixtures";
+import { mockDossier, mockDossierYamlExport, sampleValidYaml } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { DossierPage } from "./DossierPage";
 
@@ -81,6 +81,9 @@ describe("DossierPage", () => {
 
     // 404 onboarding state
     expect(await screen.findByText(/No Dossier Configured Yet/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Export Master YAML/i }),
+    ).not.toBeInTheDocument();
 
     // Invalid YAML keeps textarea draft and shows 422 error
     const yamlInput = screen.getByLabelText("YAML content");
@@ -96,6 +99,9 @@ describe("DossierPage", () => {
     await user.click(screen.getByRole("button", { name: /Import YAML/i }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/YAML imported/i);
+    expect(
+      screen.getByRole("button", { name: /Export Master YAML/i }),
+    ).toBeInTheDocument();
     expect(await screen.findByDisplayValue("Principal Platform Architect")).toBeInTheDocument();
     expect(
       screen.getByText("M.A.Sc. Electrical and Computer Engineering"),
@@ -140,5 +146,106 @@ describe("DossierPage", () => {
     expect(putBodies.at(-1)?.years_of_experience).toBe(5.75);
     expect(putBodies.at(-1)?.yoe_green_max_overage).toBe(2);
     expect(putBodies.at(-1)?.yoe_amber_max_overage).toBe(4);
+  });
+
+  it("exports master YAML with loading, download, success, and error feedback", async () => {
+    const user = userEvent.setup();
+    let exportCallCount = 0;
+    let resolveFirstExport!: (value: Response) => void;
+    const firstExportPromise = new Promise<Response>((resolve) => {
+      resolveFirstExport = resolve;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.toString(),
+          "http://localhost",
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.pathname === "/api/v1/dossier" && method === "GET") {
+          return jsonResp(mockDossier);
+        }
+        if (url.pathname === "/api/v1/dossier/export-yaml" && method === "GET") {
+          exportCallCount += 1;
+          if (exportCallCount === 1) {
+            return firstExportPromise;
+          }
+          return jsonResp({ detail: "Dossier not configured for current user." }, 404);
+        }
+        return jsonResp({ detail: "Not found" }, 404);
+      }),
+    );
+
+    let capturedBlob: Blob | null = null;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      capturedBlob = blob;
+      return "blob:http://localhost/export";
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURL,
+    });
+    const clickedAnchors: HTMLAnchorElement[] = [];
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedAnchors.push(this);
+      });
+
+    renderWithProviders(<DossierPage />);
+    await screen.findByDisplayValue("Staff Systems & Network Platform Engineer");
+
+    await user.click(screen.getByRole("button", { name: /Export Master YAML/i }));
+
+    // Loading state disables duplicate clicks.
+    expect(
+      await screen.findByRole("button", { name: /Exporting\.\.\./i }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /Export Master YAML/i }),
+    ).not.toBeInTheDocument();
+    expect(exportCallCount).toBe(1);
+
+    resolveFirstExport(jsonResp(mockDossierYamlExport));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Downloaded master_experience.yaml.",
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(capturedBlob).not.toBeNull();
+    expect(capturedBlob!.type).toBe("application/x-yaml");
+    const blobText = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(capturedBlob!);
+    });
+    expect(blobText).toBe(mockDossierYamlExport.yaml_content);
+    expect(clickedAnchors).toHaveLength(1);
+    expect(clickedAnchors[0].download).toBe("master_experience.yaml");
+    expect(clickedAnchors[0].href).toBe("blob:http://localhost/export");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/export");
+
+    // Error state surfaces the API detail and keeps the form and import draft unchanged.
+    const yamlInput = screen.getByLabelText("YAML content");
+    fireEvent.change(yamlInput, { target: { value: sampleValidYaml } });
+    await user.click(screen.getByRole("button", { name: /Export Master YAML/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Dossier not configured for current user.",
+    );
+    expect(yamlInput).toHaveValue(sampleValidYaml);
+    expect(
+      screen.getByDisplayValue("Staff Systems & Network Platform Engineer"),
+    ).toBeInTheDocument();
+    expect(exportCallCount).toBe(2);
+
+    clickSpy.mockRestore();
   });
 });

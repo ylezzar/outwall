@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, apiClient, extractErrorDetail } from "./client";
-import { mockDossier, mockJobDetails, toJobSummary } from "../test/fixtures";
+import {
+  mockDossier,
+  mockDossierYamlExport,
+  mockJobDetails,
+  toJobSummary,
+} from "../test/fixtures";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -85,6 +90,20 @@ describe("apiClient", () => {
       expect(apiErr.status).toBe(422);
       expect(apiErr.detail).toContain("yaml_content: Malformed YAML syntax");
     }
+  });
+
+  it("calls GET /api/v1/dossier/export-yaml and returns filename and YAML content", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(mockDossierYamlExport));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await apiClient.exportDossierYaml();
+
+    expect(res).toEqual(mockDossierYamlExport);
+    const [calledUrl, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new URL(calledUrl, "http://localhost").pathname).toBe(
+      "/api/v1/dossier/export-yaml",
+    );
+    expect(init?.method ?? "GET").toBe("GET");
   });
 
   it("extracts fallback detail when response payload has no detail field", () => {
