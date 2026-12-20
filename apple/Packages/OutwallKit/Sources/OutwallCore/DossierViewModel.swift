@@ -28,6 +28,8 @@ public final class DossierViewModel {
     public var experienceHighlights: [ExperienceHighlight] = []
     public var education: [EducationEntry] = []
     public var publications: [String] = []
+    public var publicationRecords: [PublicationRecord] = []
+    public var optionalAcademicExperience: OptionalAcademicExperience = OptionalAcademicExperience()
     public var verifiedFacts: [VerifiedFact] = []
     public var nonExperienceGuardrails: [NonExperienceGuardrail] = []
 
@@ -151,6 +153,8 @@ public final class DossierViewModel {
             verifiedFacts: verifiedFacts,
             education: education,
             publications: publications,
+            publicationRecords: publicationRecords,
+            optionalAcademicExperience: optionalAcademicExperience,
             nonExperienceGuardrails: nonExperienceGuardrails,
             yearsOfExperience: parsedYoe,
             yoeGreenMaxOverage: parsedGreen,
@@ -312,6 +316,8 @@ public final class DossierViewModel {
         self.experienceHighlights = response.experienceHighlights
         self.education = response.education
         self.publications = response.publications
+        self.publicationRecords = response.publicationRecords
+        self.optionalAcademicExperience = response.optionalAcademicExperience
         self.verifiedFacts = response.verifiedFacts
         self.nonExperienceGuardrails = response.nonExperienceGuardrails
     }

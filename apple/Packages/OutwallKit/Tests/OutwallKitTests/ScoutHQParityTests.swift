@@ -60,6 +60,25 @@ struct ScoutHQParityTests {
       ],
       "education": [],
       "publications": [],
+      "publication_records": [
+        {
+          "citation": "Rivera, A. Zero-Copy Scheduling. NetSys, 2019.",
+          "authors": "Alex Rivera, Jordan Lee"
+        }
+      ],
+      "optional_academic_experience": {
+        "include_by_default": false,
+        "roles": [
+          {
+            "id": "pacific_ra",
+            "title": "Research Assistant",
+            "company": "Pacific Institute of Technology",
+            "location": "Vancouver, BC",
+            "dates": "2017 - 2019",
+            "bullets": ["Modeled packet scheduling algorithms."]
+          }
+        ]
+      },
       "non_experience_guardrails": [
         {
           "skill": "CUDA",
@@ -317,6 +336,8 @@ struct ScoutHQParityTests {
         transport.enqueue(jsonString: Self.dossierJSON)
         await vm.loadDossier()
         #expect(vm.effectiveYearsOfExperience == 6)
+        #expect(vm.publicationRecords.first?.authors == "Alex Rivera, Jordan Lee")
+        #expect(vm.optionalAcademicExperience.roles.first?.id == "pacific_ra")
         #expect(vm.experienceBandSummary?.green == "0–8 yrs")
         #expect(vm.experienceBandSummary?.amber == "9–10 yrs")
         #expect(vm.experienceBandSummary?.red == "11+ yrs")
@@ -348,6 +369,12 @@ struct ScoutHQParityTests {
         #expect(bodyObj["years_of_experience"] as? Double == 5.75)
         #expect(bodyObj["yoe_green_max_overage"] as? Int == 2)
         #expect(bodyObj["yoe_amber_max_overage"] as? Int == 4)
+        let records = bodyObj["publication_records"] as? [[String: Any]]
+        #expect(records?.first?["authors"] as? String == "Alex Rivera, Jordan Lee")
+        let academic = bodyObj["optional_academic_experience"] as? [String: Any]
+        let roles = academic?["roles"] as? [[String: Any]]
+        #expect(academic?["include_by_default"] as? Bool == false)
+        #expect(roles?.first?["id"] as? String == "pacific_ra")
     }
 
     @Test("DossierViewModel exports YAML via GET /api/v1/dossier/export-yaml and writes a shareable file")

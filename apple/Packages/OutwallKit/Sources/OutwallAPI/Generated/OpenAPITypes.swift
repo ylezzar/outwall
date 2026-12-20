@@ -58,6 +58,54 @@ public enum JSONValue: Sendable, Codable, Equatable, Hashable {
     }
 }
 
+/// Optional academic role entry (research or teaching assistantship).
+public struct AcademicRole: Sendable, Codable, Equatable {
+    public var id: String?
+    public var title: String
+    public var company: String?
+    public var location: String?
+    public var dates: String?
+    public var bullets: [String]
+
+    public init(id: String? = nil, title: String, company: String? = nil, location: String? = nil, dates: String? = nil, bullets: [String] = []) {
+        self.id = id
+        self.title = title
+        self.company = company
+        self.location = location
+        self.dates = dates
+        self.bullets = bullets
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case id
+        case title
+        case company
+        case location
+        case dates
+        case bullets
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(String.self, forKey: .id)
+        self.title = try container.decode(String.self, forKey: .title)
+        self.company = try container.decodeIfPresent(String.self, forKey: .company)
+        self.location = try container.decodeIfPresent(String.self, forKey: .location)
+        self.dates = try container.decodeIfPresent(String.self, forKey: .dates)
+        self.bullets = try container.decodeIfPresent([String].self, forKey: .bullets) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(company, forKey: .company)
+        try container.encodeIfPresent(location, forKey: .location)
+        try container.encodeIfPresent(dates, forKey: .dates)
+        try container.encode(bullets, forKey: .bullets)
+    }
+}
+
 /// Batch score ingestion payload for manual or agent scoring workflows.
 public struct BatchScoreIngestRequest: Sendable, Codable, Equatable {
     public var provider: String
@@ -138,8 +186,10 @@ public struct CandidateHeaderInput: Sendable, Codable, Equatable {
     public var linkedin: String?
     public var github: String?
     public var website: String?
+    public var workAuthorization: String?
+    public var workAuthorizationLong: String?
 
-    public init(fullName: String? = nil, email: String? = nil, phone: String? = nil, location: String? = nil, linkedin: String? = nil, github: String? = nil, website: String? = nil) {
+    public init(fullName: String? = nil, email: String? = nil, phone: String? = nil, location: String? = nil, linkedin: String? = nil, github: String? = nil, website: String? = nil, workAuthorization: String? = nil, workAuthorizationLong: String? = nil) {
         self.fullName = fullName
         self.email = email
         self.phone = phone
@@ -147,6 +197,8 @@ public struct CandidateHeaderInput: Sendable, Codable, Equatable {
         self.linkedin = linkedin
         self.github = github
         self.website = website
+        self.workAuthorization = workAuthorization
+        self.workAuthorizationLong = workAuthorizationLong
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -157,6 +209,8 @@ public struct CandidateHeaderInput: Sendable, Codable, Equatable {
         case linkedin
         case github
         case website
+        case workAuthorization = "work_authorization"
+        case workAuthorizationLong = "work_authorization_long"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -168,6 +222,8 @@ public struct CandidateHeaderInput: Sendable, Codable, Equatable {
         self.linkedin = try container.decodeIfPresent(String.self, forKey: .linkedin)
         self.github = try container.decodeIfPresent(String.self, forKey: .github)
         self.website = try container.decodeIfPresent(String.self, forKey: .website)
+        self.workAuthorization = try container.decodeIfPresent(String.self, forKey: .workAuthorization)
+        self.workAuthorizationLong = try container.decodeIfPresent(String.self, forKey: .workAuthorizationLong)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -179,6 +235,8 @@ public struct CandidateHeaderInput: Sendable, Codable, Equatable {
         try container.encodeIfPresent(linkedin, forKey: .linkedin)
         try container.encodeIfPresent(github, forKey: .github)
         try container.encodeIfPresent(website, forKey: .website)
+        try container.encodeIfPresent(workAuthorization, forKey: .workAuthorization)
+        try container.encodeIfPresent(workAuthorizationLong, forKey: .workAuthorizationLong)
     }
 }
 
@@ -604,6 +662,8 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
     public var verifiedFacts: [VerifiedFact]
     public var education: [EducationEntry]
     public var publications: [String]
+    public var publicationRecords: [PublicationRecord]
+    public var optionalAcademicExperience: OptionalAcademicExperience
     public var nonExperienceGuardrails: [NonExperienceGuardrail]
     public var yearsOfExperience: Double?
     public var yoeGreenMaxOverage: Int
@@ -613,7 +673,7 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(id: String, userId: String, headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization, roleArchetypes: [RoleArchetype], skills: [SkillCategory] = [], verifiedSkills: [String], experienceHighlights: [ExperienceHighlight], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4, effectiveYearsOfExperience: Int? = nil, sourceFormat: String, createdAt: Date, updatedAt: Date) {
+    public init(id: String, userId: String, headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization, roleArchetypes: [RoleArchetype], skills: [SkillCategory] = [], verifiedSkills: [String], experienceHighlights: [ExperienceHighlight], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], publicationRecords: [PublicationRecord] = [], optionalAcademicExperience: OptionalAcademicExperience = OptionalAcademicExperience(), nonExperienceGuardrails: [NonExperienceGuardrail], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4, effectiveYearsOfExperience: Int? = nil, sourceFormat: String, createdAt: Date, updatedAt: Date) {
         self.id = id
         self.userId = userId
         self.headline = headline
@@ -626,6 +686,8 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         self.verifiedFacts = verifiedFacts
         self.education = education
         self.publications = publications
+        self.publicationRecords = publicationRecords
+        self.optionalAcademicExperience = optionalAcademicExperience
         self.nonExperienceGuardrails = nonExperienceGuardrails
         self.yearsOfExperience = yearsOfExperience
         self.yoeGreenMaxOverage = yoeGreenMaxOverage
@@ -649,6 +711,8 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         case verifiedFacts = "verified_facts"
         case education
         case publications
+        case publicationRecords = "publication_records"
+        case optionalAcademicExperience = "optional_academic_experience"
         case nonExperienceGuardrails = "non_experience_guardrails"
         case yearsOfExperience = "years_of_experience"
         case yoeGreenMaxOverage = "yoe_green_max_overage"
@@ -673,6 +737,8 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         self.verifiedFacts = try container.decodeIfPresent([VerifiedFact].self, forKey: .verifiedFacts) ?? []
         self.education = try container.decodeIfPresent([EducationEntry].self, forKey: .education) ?? []
         self.publications = try container.decodeIfPresent([String].self, forKey: .publications) ?? []
+        self.publicationRecords = try container.decodeIfPresent([PublicationRecord].self, forKey: .publicationRecords) ?? []
+        self.optionalAcademicExperience = try container.decodeIfPresent(OptionalAcademicExperience.self, forKey: .optionalAcademicExperience) ?? OptionalAcademicExperience()
         self.nonExperienceGuardrails = try container.decode([NonExperienceGuardrail].self, forKey: .nonExperienceGuardrails)
         self.yearsOfExperience = try container.decodeIfPresent(Double.self, forKey: .yearsOfExperience)
         self.yoeGreenMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeGreenMaxOverage) ?? 2
@@ -697,6 +763,8 @@ public struct DossierResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encode(verifiedFacts, forKey: .verifiedFacts)
         try container.encode(education, forKey: .education)
         try container.encode(publications, forKey: .publications)
+        try container.encode(publicationRecords, forKey: .publicationRecords)
+        try container.encode(optionalAcademicExperience, forKey: .optionalAcademicExperience)
         try container.encode(nonExperienceGuardrails, forKey: .nonExperienceGuardrails)
         try container.encodeIfPresent(yearsOfExperience, forKey: .yearsOfExperience)
         try container.encode(yoeGreenMaxOverage, forKey: .yoeGreenMaxOverage)
@@ -720,12 +788,14 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
     public var verifiedFacts: [VerifiedFact]
     public var education: [EducationEntry]
     public var publications: [String]
+    public var publicationRecords: [PublicationRecord]
+    public var optionalAcademicExperience: OptionalAcademicExperience
     public var nonExperienceGuardrails: [NonExperienceGuardrail]
     public var yearsOfExperience: Double?
     public var yoeGreenMaxOverage: Int
     public var yoeAmberMaxOverage: Int
 
-    public init(headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization = WorkAuthorization(), roleArchetypes: [RoleArchetype] = [], skills: [SkillCategory] = [], verifiedSkills: [String] = [], experienceHighlights: [ExperienceHighlight] = [], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], nonExperienceGuardrails: [NonExperienceGuardrail] = [], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4) {
+    public init(headline: String? = nil, summary: String? = nil, workAuthorization: WorkAuthorization = WorkAuthorization(), roleArchetypes: [RoleArchetype] = [], skills: [SkillCategory] = [], verifiedSkills: [String] = [], experienceHighlights: [ExperienceHighlight] = [], verifiedFacts: [VerifiedFact] = [], education: [EducationEntry] = [], publications: [String] = [], publicationRecords: [PublicationRecord] = [], optionalAcademicExperience: OptionalAcademicExperience = OptionalAcademicExperience(), nonExperienceGuardrails: [NonExperienceGuardrail] = [], yearsOfExperience: Double? = nil, yoeGreenMaxOverage: Int = 2, yoeAmberMaxOverage: Int = 4) {
         self.headline = headline
         self.summary = summary
         self.workAuthorization = workAuthorization
@@ -736,6 +806,8 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         self.verifiedFacts = verifiedFacts
         self.education = education
         self.publications = publications
+        self.publicationRecords = publicationRecords
+        self.optionalAcademicExperience = optionalAcademicExperience
         self.nonExperienceGuardrails = nonExperienceGuardrails
         self.yearsOfExperience = yearsOfExperience
         self.yoeGreenMaxOverage = yoeGreenMaxOverage
@@ -753,6 +825,8 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         case verifiedFacts = "verified_facts"
         case education
         case publications
+        case publicationRecords = "publication_records"
+        case optionalAcademicExperience = "optional_academic_experience"
         case nonExperienceGuardrails = "non_experience_guardrails"
         case yearsOfExperience = "years_of_experience"
         case yoeGreenMaxOverage = "yoe_green_max_overage"
@@ -771,6 +845,8 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         self.verifiedFacts = try container.decodeIfPresent([VerifiedFact].self, forKey: .verifiedFacts) ?? []
         self.education = try container.decodeIfPresent([EducationEntry].self, forKey: .education) ?? []
         self.publications = try container.decodeIfPresent([String].self, forKey: .publications) ?? []
+        self.publicationRecords = try container.decodeIfPresent([PublicationRecord].self, forKey: .publicationRecords) ?? []
+        self.optionalAcademicExperience = try container.decodeIfPresent(OptionalAcademicExperience.self, forKey: .optionalAcademicExperience) ?? OptionalAcademicExperience()
         self.nonExperienceGuardrails = try container.decodeIfPresent([NonExperienceGuardrail].self, forKey: .nonExperienceGuardrails) ?? []
         self.yearsOfExperience = try container.decodeIfPresent(Double.self, forKey: .yearsOfExperience)
         self.yoeGreenMaxOverage = try container.decodeIfPresent(Int.self, forKey: .yoeGreenMaxOverage) ?? 2
@@ -789,6 +865,8 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
         try container.encode(verifiedFacts, forKey: .verifiedFacts)
         try container.encode(education, forKey: .education)
         try container.encode(publications, forKey: .publications)
+        try container.encode(publicationRecords, forKey: .publicationRecords)
+        try container.encode(optionalAcademicExperience, forKey: .optionalAcademicExperience)
         try container.encode(nonExperienceGuardrails, forKey: .nonExperienceGuardrails)
         try container.encodeIfPresent(yearsOfExperience, forKey: .yearsOfExperience)
         try container.encode(yoeGreenMaxOverage, forKey: .yoeGreenMaxOverage)
@@ -853,13 +931,17 @@ public struct EducationEntry: Sendable, Codable, Equatable {
     public var institution: String
     public var location: String?
     public var period: String?
+    public var thesis: String?
+    public var thesisL1: String?
     public var note: String?
 
-    public init(degree: String, institution: String, location: String? = nil, period: String? = nil, note: String? = nil) {
+    public init(degree: String, institution: String, location: String? = nil, period: String? = nil, thesis: String? = nil, thesisL1: String? = nil, note: String? = nil) {
         self.degree = degree
         self.institution = institution
         self.location = location
         self.period = period
+        self.thesis = thesis
+        self.thesisL1 = thesisL1
         self.note = note
     }
 
@@ -868,6 +950,8 @@ public struct EducationEntry: Sendable, Codable, Equatable {
         case institution
         case location
         case period
+        case thesis
+        case thesisL1 = "thesis_l1"
         case note
     }
 
@@ -877,6 +961,8 @@ public struct EducationEntry: Sendable, Codable, Equatable {
         self.institution = try container.decode(String.self, forKey: .institution)
         self.location = try container.decodeIfPresent(String.self, forKey: .location)
         self.period = try container.decodeIfPresent(String.self, forKey: .period)
+        self.thesis = try container.decodeIfPresent(String.self, forKey: .thesis)
+        self.thesisL1 = try container.decodeIfPresent(String.self, forKey: .thesisL1)
         self.note = try container.decodeIfPresent(String.self, forKey: .note)
     }
 
@@ -886,6 +972,8 @@ public struct EducationEntry: Sendable, Codable, Equatable {
         try container.encode(institution, forKey: .institution)
         try container.encodeIfPresent(location, forKey: .location)
         try container.encodeIfPresent(period, forKey: .period)
+        try container.encodeIfPresent(thesis, forKey: .thesis)
+        try container.encodeIfPresent(thesisL1, forKey: .thesisL1)
         try container.encodeIfPresent(note, forKey: .note)
     }
 }
@@ -1220,6 +1308,44 @@ public struct ExpeditionStats: Sendable, Codable, Equatable {
     }
 }
 
+/// Structured experience bullet with original per-archetype prose variants.
+public struct ExperienceBullet: Sendable, Codable, Equatable {
+    public var id: String?
+    public var tags: [String]
+    public var facts: [String]
+    public var variants: [String: String]
+
+    public init(id: String? = nil, tags: [String] = [], facts: [String] = [], variants: [String: String] = [:]) {
+        self.id = id
+        self.tags = tags
+        self.facts = facts
+        self.variants = variants
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case id
+        case tags
+        case facts
+        case variants
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(String.self, forKey: .id)
+        self.tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+        self.facts = try container.decodeIfPresent([String].self, forKey: .facts) ?? []
+        self.variants = try container.decodeIfPresent([String: String].self, forKey: .variants) ?? [:]
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(tags, forKey: .tags)
+        try container.encode(facts, forKey: .facts)
+        try container.encode(variants, forKey: .variants)
+    }
+}
+
 /// Sanitized candidate experience highlight without personal contact PII.
 public struct ExperienceHighlight: Sendable, Codable, Equatable {
     public var organization: String?
@@ -1229,8 +1355,10 @@ public struct ExperienceHighlight: Sendable, Codable, Equatable {
     public var titleVariants: [String: String]
     public var highlights: [String]
     public var technologies: [String]
+    public var id: String?
+    public var bullets: [ExperienceBullet]
 
-    public init(organization: String? = nil, role: String, location: String? = nil, period: String? = nil, titleVariants: [String: String] = [:], highlights: [String] = [], technologies: [String] = []) {
+    public init(organization: String? = nil, role: String, location: String? = nil, period: String? = nil, titleVariants: [String: String] = [:], highlights: [String] = [], technologies: [String] = [], id: String? = nil, bullets: [ExperienceBullet] = []) {
         self.organization = organization
         self.role = role
         self.location = location
@@ -1238,6 +1366,8 @@ public struct ExperienceHighlight: Sendable, Codable, Equatable {
         self.titleVariants = titleVariants
         self.highlights = highlights
         self.technologies = technologies
+        self.id = id
+        self.bullets = bullets
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -1248,6 +1378,8 @@ public struct ExperienceHighlight: Sendable, Codable, Equatable {
         case titleVariants = "title_variants"
         case highlights
         case technologies
+        case id
+        case bullets
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1259,6 +1391,8 @@ public struct ExperienceHighlight: Sendable, Codable, Equatable {
         self.titleVariants = try container.decodeIfPresent([String: String].self, forKey: .titleVariants) ?? [:]
         self.highlights = try container.decodeIfPresent([String].self, forKey: .highlights) ?? []
         self.technologies = try container.decodeIfPresent([String].self, forKey: .technologies) ?? []
+        self.id = try container.decodeIfPresent(String.self, forKey: .id)
+        self.bullets = try container.decodeIfPresent([ExperienceBullet].self, forKey: .bullets) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -1270,6 +1404,8 @@ public struct ExperienceHighlight: Sendable, Codable, Equatable {
         try container.encode(titleVariants, forKey: .titleVariants)
         try container.encode(highlights, forKey: .highlights)
         try container.encode(technologies, forKey: .technologies)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(bullets, forKey: .bullets)
     }
 }
 
@@ -2116,6 +2252,34 @@ public struct NotificationChannelsStatus: Sendable, Codable, Equatable {
     }
 }
 
+/// Optional academic experience section kept separate from core experience.
+public struct OptionalAcademicExperience: Sendable, Codable, Equatable {
+    public var includeByDefault: Bool
+    public var roles: [AcademicRole]
+
+    public init(includeByDefault: Bool = false, roles: [AcademicRole] = []) {
+        self.includeByDefault = includeByDefault
+        self.roles = roles
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case includeByDefault = "include_by_default"
+        case roles
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.includeByDefault = try container.decodeIfPresent(Bool.self, forKey: .includeByDefault) ?? false
+        self.roles = try container.decodeIfPresent([AcademicRole].self, forKey: .roles) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(includeByDefault, forKey: .includeByDefault)
+        try container.encode(roles, forKey: .roles)
+    }
+}
+
 /// Pending-flare job payload exported for Stage-3 AI scoring.
 public struct PendingBatchJobItem: Sendable, Codable, Equatable, Identifiable {
     public var id: String
@@ -2267,45 +2431,88 @@ public struct PendingBatchResponse: Sendable, Codable, Equatable {
     }
 }
 
+/// Structured publication entry preserving citation and author list.
+public struct PublicationRecord: Sendable, Codable, Equatable {
+    public var citation: String
+    public var authors: String?
+
+    public init(citation: String, authors: String? = nil) {
+        self.citation = citation
+        self.authors = authors
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case citation
+        case authors
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.citation = try container.decode(String.self, forKey: .citation)
+        self.authors = try container.decodeIfPresent(String.self, forKey: .authors)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(citation, forKey: .citation)
+        try container.encodeIfPresent(authors, forKey: .authors)
+    }
+}
+
 /// Target candidate role archetype for fit alignment.
 public struct RoleArchetype: Sendable, Codable, Equatable {
+    public var key: String?
     public var name: String
     public var description: String?
+    public var baseFile: String?
     public var targetTitles: [String]
     public var keyStrengths: [String]
+    public var priorityBullets: [String]
     public var priority: Int
 
-    public init(name: String, description: String? = nil, targetTitles: [String] = [], keyStrengths: [String] = [], priority: Int = 100) {
+    public init(key: String? = nil, name: String, description: String? = nil, baseFile: String? = nil, targetTitles: [String] = [], keyStrengths: [String] = [], priorityBullets: [String] = [], priority: Int = 100) {
+        self.key = key
         self.name = name
         self.description = description
+        self.baseFile = baseFile
         self.targetTitles = targetTitles
         self.keyStrengths = keyStrengths
+        self.priorityBullets = priorityBullets
         self.priority = priority
     }
 
     public enum CodingKeys: String, CodingKey {
+        case key
         case name
         case description
+        case baseFile = "base_file"
         case targetTitles = "target_titles"
         case keyStrengths = "key_strengths"
+        case priorityBullets = "priority_bullets"
         case priority
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.key = try container.decodeIfPresent(String.self, forKey: .key)
         self.name = try container.decode(String.self, forKey: .name)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
+        self.baseFile = try container.decodeIfPresent(String.self, forKey: .baseFile)
         self.targetTitles = try container.decodeIfPresent([String].self, forKey: .targetTitles) ?? []
         self.keyStrengths = try container.decodeIfPresent([String].self, forKey: .keyStrengths) ?? []
+        self.priorityBullets = try container.decodeIfPresent([String].self, forKey: .priorityBullets) ?? []
         self.priority = try container.decodeIfPresent(Int.self, forKey: .priority) ?? 100
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(key, forKey: .key)
         try container.encode(name, forKey: .name)
         try container.encodeIfPresent(description, forKey: .description)
+        try container.encodeIfPresent(baseFile, forKey: .baseFile)
         try container.encode(targetTitles, forKey: .targetTitles)
         try container.encode(keyStrengths, forKey: .keyStrengths)
+        try container.encode(priorityBullets, forKey: .priorityBullets)
         try container.encode(priority, forKey: .priority)
     }
 }
