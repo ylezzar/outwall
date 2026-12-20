@@ -91,6 +91,14 @@ public struct TerritoriesView: View {
                     }
                 }
 
+                if !viewModel.hasRemoteUS {
+                    Button {
+                        viewModel.addRemoteUSPreset()
+                    } label: {
+                        Label("Add Remote - US", systemImage: "globe")
+                    }
+                }
+
                 Button {
                     editingDraft = TerritoryDraft()
                 } label: {

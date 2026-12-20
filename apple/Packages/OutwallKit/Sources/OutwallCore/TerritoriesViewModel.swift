@@ -129,9 +129,23 @@ public final class TerritoriesViewModel {
         "newfoundland"
     ]
 
+    public static let remoteUSPatterns: [String] = [
+        "united states",
+        "usa",
+        "u.s.a.",
+        "u.s.",
+        "us"
+    ]
+
     public var hasRemoteCanada: Bool {
         drafts.contains {
             $0.slug.trimmingCharacters(in: .whitespacesAndNewlines) == "remote_canada"
+        }
+    }
+
+    public var hasRemoteUS: Bool {
+        drafts.contains {
+            $0.slug.trimmingCharacters(in: .whitespacesAndNewlines) == "remote_us"
         }
     }
 
@@ -172,6 +186,25 @@ public final class TerritoriesViewModel {
                 minBaseSalaryText: "155000",
                 priorityText: "7",
                 patternsText: Self.remoteCanadaPatterns.joined(separator: ", "),
+                excludePatternsText: "",
+                stateAbbrev: "",
+                ambiguousCityJson: [:],
+                remoteOnly: true
+            )
+        )
+    }
+
+    public func addRemoteUSPreset() {
+        guard !hasRemoteUS else { return }
+        addDraft(
+            TerritoryDraft(
+                slug: "remote_us",
+                label: "Remote - US",
+                country: "US",
+                currency: "USD",
+                minBaseSalaryText: "165000",
+                priorityText: "8",
+                patternsText: Self.remoteUSPatterns.joined(separator: ", "),
                 excludePatternsText: "",
                 stateAbbrev: "",
                 ambiguousCityJson: [:],

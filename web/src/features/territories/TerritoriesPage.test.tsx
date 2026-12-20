@@ -78,7 +78,7 @@ describe("TerritoriesPage", () => {
     expect(firstPut.territories[0].exclude_patterns_json).toEqual(["Toronto, OH"]);
   });
 
-  it("adds the Add Remote - Canada preset and persists Remote Only toggles and badges", async () => {
+  it("adds the Remote Canada and Remote US presets and persists Remote Only toggles and badges", async () => {
     const user = userEvent.setup();
     let territories = structuredClone(mockTerritories);
     const putBodies: Array<{ territories: Array<Record<string, unknown>> }> = [];
@@ -122,10 +122,10 @@ describe("TerritoriesPage", () => {
 
     renderWithProviders(<TerritoriesPage />);
 
-    const presetButton = await screen.findByRole("button", {
+    const canadaButton = await screen.findByRole("button", {
       name: /Add Remote - Canada/i,
     });
-    await user.click(presetButton);
+    await user.click(canadaButton);
 
     expect(
       screen.queryByRole("button", { name: /Add Remote - Canada/i }),
@@ -144,6 +144,26 @@ describe("TerritoriesPage", () => {
     expect(patternsBox.value).toContain("canada");
     expect(patternsBox.value).toContain("british columbia");
 
+    const usButton = screen.getByRole("button", { name: /Add Remote - US/i });
+    await user.click(usButton);
+    expect(
+      screen.queryByRole("button", { name: /Add Remote - US/i }),
+    ).not.toBeInTheDocument();
+
+    const remoteUsSection = screen.getByRole("region", {
+      name: "Territory Remote - US",
+    });
+    expect(within(remoteUsSection).getByLabelText("Remote Only")).toBeChecked();
+    expect(
+      within(remoteUsSection).getByText("Remote Only", { selector: "span" }),
+    ).toBeInTheDocument();
+    const usPatternsBox = within(remoteUsSection).getByLabelText(
+      /Match Patterns/i,
+    ) as HTMLTextAreaElement;
+    expect(usPatternsBox.value).toContain("united states");
+    expect(usPatternsBox.value).toContain("usa");
+    expect(usPatternsBox.value).toContain("us");
+
     const torontoSection = screen.getByRole("region", {
       name: "Territory Toronto / GTA (ON)",
     });
@@ -160,11 +180,11 @@ describe("TerritoriesPage", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Save Territories/i }));
-    expect(await screen.findByRole("status")).toHaveTextContent(/Saved 3 territories/i);
+    expect(await screen.findByRole("status")).toHaveTextContent(/Saved 4 territories/i);
     await waitFor(() => expect(putBodies).toHaveLength(1));
 
     const sent = putBodies[0].territories;
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(4);
     expect(sent.find((t) => t.slug === "toronto-on")?.remote_only).toBe(true);
     expect(sent.find((t) => t.slug === "seattle-wa")?.remote_only).toBe(false);
     const remoteCanada = sent.find((t) => t.slug === "remote_canada");
@@ -179,6 +199,19 @@ describe("TerritoriesPage", () => {
     });
     expect(remoteCanada?.patterns_json).toEqual(
       expect.arrayContaining(["canada", "ontario", "quebec", "british columbia"]),
+    );
+    const remoteUs = sent.find((t) => t.slug === "remote_us");
+    expect(remoteUs).toMatchObject({
+      label: "Remote - US",
+      country: "US",
+      currency: "USD",
+      min_base_salary: 165000,
+      priority: 8,
+      state_abbrev: null,
+      remote_only: true,
+    });
+    expect(remoteUs?.patterns_json).toEqual(
+      expect.arrayContaining(["united states", "usa", "u.s.", "us"]),
     );
   });
 });

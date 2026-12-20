@@ -53,3 +53,19 @@ When a territory has `remote_only == true`, `match_territories` SHALL match a po
 #### Scenario: Priority tie-breaking selects regional city territory before remote_canada
 - **WHEN** a posting lists `"Toronto, ON, Canada (Remote)"` and `toronto_on` has lower `priority` number than `remote_canada`
 - **THEN** `matched_territory` MUST be `toronto_on` and `matched_territories` MUST be `["toronto_on", "remote_canada"]`
+
+#### Scenario: Inline remote and US location variants match remote_us
+- **WHEN** a posting carries any of `"Remote - US"`, `"US Remote"`, `"United States (Remote)"`, `"Remote - USA"`, `"Remote - U.S."`, `"Remote (US/Canada)"`, `"Remote - North America (US only)"`, or `"Virtual Location - United States"`
+- **THEN** it MUST match `remote_us` (`remote_only == true`, `country == "US"`), and `"Remote (US/Canada)"` MUST match both `remote_canada` and `remote_us`
+
+#### Scenario: Structured workplace_type remote or standalone Remote token matches US location
+- **WHEN** a posting lists `locations: ["United States"]` with `workplace_type == "remote"`, or `locations: ["Remote", "USA"]` with `workplace_type == None`
+- **THEN** it MUST match `remote_us`; hybrid or on-site US postings and non-US remote postings (`"Remote - Canada"`, `"Toronto, ON, Canada (Remote)"`) MUST NOT match `remote_us`
+
+#### Scenario: Priority tie-breaking selects regional US territory before remote_us
+- **WHEN** a posting lists `"New York, NY, USA (Remote)"` and `new_york` has lower `priority` number than `remote_us`
+- **THEN** `matched_territory` MUST be `new_york` and `matched_territories` MUST be `["new_york", "remote_us"]`
+
+#### Scenario: Mixed US and Canada tokens do not leak across remote territories
+- **WHEN** a posting lists `["Remote - US", "Montreal, QC, Canada"]` with `workplace_type == None`
+- **THEN** it MUST match `remote_us` only and MUST NOT match `remote_canada`

@@ -6,11 +6,11 @@ Today there is no reliable way to target remote jobs in Canada inside Territorie
 
 1. **Flat OR-only literal phrase matching:** `backend/src/outwall/filtering/territory.py` checks whether any single phrase matches a location token. Adding `"canada"` matches on-site jobs anywhere in Canada (Montreal, Calgary, etc.), while listing literal phrases misses common formats such as `"Remote (US/Canada)"`, `"Remote - North America (US & Canada)"`, `"Remote, Ontario, Canada"`, `"Virtual Location - Canada"`, or `"Remote - CAN"`.
 2. **Dropped structured remote metadata from ATS connectors:** Six connectors (`ashby.py`, `lever.py`, `smartrecruiters.py`, `workday.py`, `apple.py`, `amazon.py`) discard structured remote/hybrid/onsite fields (`isRemote`, `workplaceType`, `location.remote`, `location.hybrid`, `remoteType`, `homeOffice`, virtual flags). A posting listed as `"Canada"` with `isRemote: true` never contains `"remote"` in `locations`.
-3. **Missing `remote_only` territory constraint and `remote_canada` preset/default:** `Territory` has no `remote_only` boolean, `Job` has no `workplace_type` column, and neither `backend/seed/defaults.json` nor the Web/Apple UIs provide a `remote_canada` default or one-click preset.
+3. **Missing `remote_only` territory constraint and remote presets/defaults:** `Territory` has no `remote_only` boolean, `Job` has no `workplace_type` column, and neither `backend/seed/defaults.json` nor the Web/Apple UIs provide `remote_canada` / `remote_us` defaults or one-click presets.
 
 ## What Changes
 
-Introduce **10-remote-territories** — a cohesive full-stack slice adding structured `workplace_type` normalization across ATS ingestion, `remote_only` territory matching with false-positive guardrails, a `remote_canada` default seed and one-click UI preset, OpenAPI 3.1 multi-client sync, and Web/Apple UI parity:
+Introduce **10-remote-territories** — a cohesive full-stack slice adding structured `workplace_type` normalization across ATS ingestion, `remote_only` territory matching with false-positive guardrails, `remote_canada` and `remote_us` default seeds and one-click UI presets, OpenAPI 3.1 multi-client sync, and Web/Apple UI parity:
 
 **In Scope:**
 - **Database Schema & Alembic Migration (`0007_remote_territories.py`):**
@@ -27,17 +27,17 @@ Introduce **10-remote-territories** — a cohesive full-stack slice adding struc
   - Prevent cross-token false positives on mixed multi-location postings (for example, `["Remote - US", "Montreal, QC, Canada"]` MUST NOT match `remote_canada`).
   - Preserve priority tie-breaking (`"Toronto, ON, Canada (Remote)"` matches `toronto_on` primary + `["toronto_on", "remote_canada"]`).
 - **Default Seed (`backend/seed/defaults.json` & `backend/src/outwall/seed.py`):**
-  - Add `remote_canada` (`label: "Remote - Canada"`, `country: "CA"`, `currency: "CAD"`, `min_base_salary: 155000`, `priority: 7`, `remote_only: true`, Canadian country/province patterns, `state_abbrev: null`) for fresh installs; existing DBs are never overwritten automatically.
+  - Add `remote_canada` (`label: "Remote - Canada"`, `country: "CA"`, `currency: "CAD"`, `min_base_salary: 155000`, `priority: 7`, `remote_only: true`, Canadian country/province patterns, `state_abbrev: null`) and `remote_us` (`label: "Remote - US"`, `country: "US"`, `currency: "USD"`, `min_base_salary: 165000`, `priority: 8`, `remote_only: true`, United States country patterns, `state_abbrev: null`) for fresh installs; existing DBs are never overwritten automatically.
 - **REST API & OpenAPI 3.1 Multi-Client Sync:**
   - Add `remote_only: bool = False` to `TerritoryUpsert` and `TerritoryResponse` (`GET`/`PUT /api/v1/territories`).
   - Add `workplace_type: Literal["remote", "hybrid", "onsite"] | None = None` to `JobSummaryResponse` (inherited by `JobDetailResponse`) and `PendingBatchJobItem`.
   - Add optional `workplace_type` query filter to `GET /api/v1/jobs` (`remote` | `hybrid` | `onsite`, returning `422` on invalid values).
   - Synchronize `docs/openapi.json`, `web/src/api/generated.ts`, and `apple/Packages/OutwallKit/Sources/OutwallAPI/Generated/` with zero drift.
 - **Web/PWA UI (`web/`):**
-  - `TerritoriesPage.tsx`: `Remote Only` toggle per territory, `Remote Only` badge, and one-click `Add Remote - Canada` preset button when `remote_canada` is not yet configured.
+  - `TerritoriesPage.tsx`: `Remote Only` toggle per territory, `Remote Only` badge, and one-click `Add Remote - Canada` / `Add Remote - US` preset buttons when the matching slug is not yet configured.
   - `JobListItem.tsx` & `FlareFeedPage.tsx`: compact `Remote` / `Hybrid` workplace pill when `workplace_type` is set, plus optional `Workplace` filter dropdown in Flare Feed.
 - **Apple Native SwiftUI Parity (`apple/Packages/OutwallKit/`):**
-  - `TerritoriesViewModel.swift` & `TerritoriesView.swift`: `remoteOnly` binding on `TerritoryDraft`, `Toggle("Remote Only", ...)` in editor sheet, `Remote Only` badge in list, and one-click `Add Remote - Canada` preset button when absent.
+  - `TerritoriesViewModel.swift` & `TerritoriesView.swift`: `remoteOnly` binding on `TerritoryDraft`, `Toggle("Remote Only", ...)` in editor sheet, `Remote Only` badge in list, and one-click `Add Remote - Canada` / `Add Remote - US` preset buttons when absent.
   - `FlareRowView.swift` & `JobDetailView.swift`: display `Remote` / `Hybrid` badge when `workplace_type` is set.
 - **Offline Verification & CI Coverage:** All new unit, API, Web (Vitest + Playwright), and Apple (Swift Testing) tests run offline using mocked fixtures under `make check`, `make web-check`, `make apple-check`, and `.github/workflows/ci.yml`.
 
@@ -55,9 +55,9 @@ Introduce **10-remote-territories** — a cohesive full-stack slice adding struc
 ### Modified Capabilities
 - `ats-ingestion`: Normalize structured `workplace_type` (`"remote" | "hybrid" | "onsite" | None`) across supported ATS connectors, persist on `jobs`, and preserve cached values during expedition detail reuse.
 - `territory-salary-filtering`: Add `remote_only` territory matching with per-token remote/non-remote gating, exact-case ISO-3 `CAN` matching, job-level remote context inheritance, mixed multi-location false-positive prevention, and priority tie-breaking.
-- `expedition-api`: Seed `remote_canada` on fresh installs, persist/return `remote_only` on territory endpoints, expose `workplace_type` on job payloads, add `GET /api/v1/jobs?workplace_type=...`, and sync OpenAPI-generated Web and Apple clients.
-- `scout-hq-web-app`: Add `Remote Only` toggle, badge, and one-click `Add Remote - Canada` preset to Territories, plus `Remote` / `Hybrid` workplace pills and a `Workplace` filter dropdown in Flare Feed.
-- `apple-scout-hq-parity`: Add native macOS/iOS `Remote Only` toggle, badge, and one-click `Add Remote - Canada` preset in Territories, plus `Remote` / `Hybrid` badges in Flare rows and job detail.
+- `expedition-api`: Seed `remote_canada` and `remote_us` on fresh installs, persist/return `remote_only` on territory endpoints, expose `workplace_type` on job payloads, add `GET /api/v1/jobs?workplace_type=...`, and sync OpenAPI-generated Web and Apple clients.
+- `scout-hq-web-app`: Add `Remote Only` toggle, badge, and one-click `Add Remote - Canada` / `Add Remote - US` presets to Territories, plus `Remote` / `Hybrid` workplace pills and a `Workplace` filter dropdown in Flare Feed.
+- `apple-scout-hq-parity`: Add native macOS/iOS `Remote Only` toggle, badge, and one-click `Add Remote - Canada` / `Add Remote - US` presets in Territories, plus `Remote` / `Hybrid` badges in Flare rows and job detail.
 
 ## Impact
 

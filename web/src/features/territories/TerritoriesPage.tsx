@@ -61,6 +61,20 @@ const REMOTE_CANADA_DRAFT: TerritoryUpsert = {
   remote_only: true,
 };
 
+const REMOTE_US_DRAFT: TerritoryUpsert = {
+  slug: "remote_us",
+  label: "Remote - US",
+  country: "US",
+  currency: "USD",
+  min_base_salary: 165000,
+  priority: 8,
+  patterns_json: ["united states", "usa", "u.s.a.", "u.s.", "us"],
+  exclude_patterns_json: [],
+  ambiguous_city_json: {},
+  state_abbrev: "",
+  remote_only: true,
+};
+
 export function TerritoriesPage() {
   const territoriesQuery = useTerritories();
   const replaceMutation = useReplaceTerritories();
@@ -119,6 +133,17 @@ export function TerritoriesPage() {
       prev.some((item) => item.slug.trim() === "remote_canada")
         ? prev
         : [...prev, toDraft(REMOTE_CANADA_DRAFT)],
+    );
+  };
+
+  const handleAddRemoteUs = () => {
+    setDirty(true);
+    setSaveMessage(null);
+    setValidationError(null);
+    setDrafts((prev) =>
+      prev.some((item) => item.slug.trim() === "remote_us")
+        ? prev
+        : [...prev, toDraft(REMOTE_US_DRAFT)],
     );
   };
 
@@ -197,6 +222,7 @@ export function TerritoriesPage() {
   };
 
   const hasRemoteCanada = drafts.some((item) => item.slug.trim() === "remote_canada");
+  const hasRemoteUs = drafts.some((item) => item.slug.trim() === "remote_us");
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-5 lg:p-8">
@@ -219,6 +245,16 @@ export function TerritoriesPage() {
             >
               <Plus className="h-3.5 w-3.5" />
               Add Remote - Canada
+            </button>
+          )}
+          {!hasRemoteUs && (
+            <button
+              type="button"
+              onClick={handleAddRemoteUs}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Remote - US
             </button>
           )}
           {dirty && (

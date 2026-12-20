@@ -532,13 +532,20 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   const remoteCanadaCard = page.getByRole("region", { name: "Territory Remote - Canada" });
   await expect(remoteCanadaCard.getByLabel("Remote Only")).toBeChecked();
   await expect(remoteCanadaCard.getByText("Remote Only").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add Remote - US/i })).toBeVisible();
+  await page.getByRole("button", { name: /Add Remote - US/i }).click();
+  await expect(page.getByRole("button", { name: /Add Remote - US/i })).toHaveCount(0);
+  const remoteUsCard = page.getByRole("region", { name: "Territory Remote - US" });
+  await expect(remoteUsCard.getByLabel("Remote Only")).toBeChecked();
+  await expect(remoteUsCard.getByText("Remote Only").first()).toBeVisible();
+  await expect(remoteUsCard.getByLabel(/Match Patterns/i)).toHaveValue(/united states/);
   const torontoCard = page.getByRole("region", { name: "Territory Toronto / GTA (ON)" });
   await torontoCard.getByLabel("Remote Only").check();
   await expect(torontoCard.getByText("Remote Only").first()).toBeVisible();
   const floorInput = page.locator("#terr-floor-0");
   await floorInput.fill("210000");
   await page.getByRole("button", { name: /Save Territories/i }).click();
-  await expect(page.getByText(/Saved 3 territories/i)).toBeVisible();
+  await expect(page.getByText(/Saved 4 territories/i)).toBeVisible();
   await expect(torontoCard.getByText("Remote Only").first()).toBeVisible();
 
   // 4. Dossier & YAML import + Experience & Seniority Guardrails

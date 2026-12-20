@@ -184,7 +184,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     territories = db_session.scalars(
         select(Territory).where(Territory.user_id == "local-default")
     ).all()
-    assert len(territories) == 7
+    assert len(territories) == 8
     assert {t.slug for t in territories} == {
         "bay_area",
         "washington_us",
@@ -193,6 +193,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "vancouver_bc",
         "toronto_on",
         "remote_canada",
+        "remote_us",
     }
     by_slug = {t.slug: t for t in territories}
     remote_canada = by_slug["remote_canada"]
@@ -202,8 +203,20 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     assert remote_canada.min_base_salary == 155000
     assert remote_canada.priority == 7
     assert remote_canada.state_abbrev is None
+    remote_us = by_slug["remote_us"]
+    assert remote_us.remote_only is True
+    assert remote_us.country == "US"
+    assert remote_us.currency == "USD"
+    assert remote_us.min_base_salary == 165000
+    assert remote_us.priority == 8
+    assert remote_us.state_abbrev is None
+    assert "united states" in remote_us.patterns_json
+    assert "usa" in remote_us.patterns_json
+    assert "us" in remote_us.patterns_json
     assert all(
-        t.remote_only is False for t in territories if t.slug != "remote_canada"
+        t.remote_only is False
+        for t in territories
+        if t.slug not in {"remote_canada", "remote_us"}
     )
 
     companies = db_session.scalars(select(Company)).all()

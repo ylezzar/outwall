@@ -469,9 +469,9 @@ struct ScoutHQParityTests {
         #expect(patchBody["applied_tailor_session_id"] as? String == "ts-1")
     }
 
-    @Test("TerritoriesViewModel adds Remote - Canada preset and persists remote_only via PUT")
+    @Test("TerritoriesViewModel adds Remote Canada and Remote US presets and persists remote_only via PUT")
     @MainActor
-    func territoriesRemoteCanadaPresetAndToggle() async throws {
+    func territoriesRemotePresetsAndToggle() async throws {
         let transport = MockHTTPTransport()
         let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
         let vm = TerritoriesViewModel(client: client)
@@ -498,6 +498,26 @@ struct ScoutHQParityTests {
         // Preset is a no-op when remote_canada already exists.
         vm.addRemoteCanadaPreset()
         #expect(vm.drafts.filter { $0.slug == "remote_canada" }.count == 1)
+
+        // Add the Remote - US preset and verify its defaults.
+        #expect(vm.hasRemoteUS == false)
+        vm.addRemoteUSPreset()
+        #expect(vm.hasRemoteUS == true)
+        let usPreset = try #require(vm.drafts.first(where: { $0.slug == "remote_us" }))
+        #expect(usPreset.remoteOnly == true)
+        #expect(usPreset.label == "Remote - US")
+        #expect(usPreset.country == "US")
+        #expect(usPreset.currency == "USD")
+        #expect(usPreset.minBaseSalaryText == "165000")
+        #expect(usPreset.priorityText == "8")
+        #expect(usPreset.stateAbbrev.isEmpty)
+        #expect(usPreset.patternsText.contains("united states"))
+        #expect(usPreset.patternsText.contains("usa"))
+        #expect(usPreset.patternsText.contains("us"))
+
+        // US preset is a no-op when remote_us already exists.
+        vm.addRemoteUSPreset()
+        #expect(vm.drafts.filter { $0.slug == "remote_us" }.count == 1)
 
         // Toggle Remote Only on an existing territory and verify PUT payload.
         var toronto = vm.drafts[0]
@@ -537,6 +557,21 @@ struct ScoutHQParityTests {
             "ambiguous_city_json": {},
             "state_abbrev": null,
             "remote_only": true
+          },
+          {
+            "id": "terr-remote-us",
+            "user_id": "local-default",
+            "slug": "remote_us",
+            "label": "Remote - US",
+            "country": "US",
+            "currency": "USD",
+            "min_base_salary": 165000,
+            "priority": 8,
+            "patterns_json": ["united states", "usa", "us"],
+            "exclude_patterns_json": [],
+            "ambiguous_city_json": {},
+            "state_abbrev": null,
+            "remote_only": true
           }
         ]
         """
@@ -557,6 +592,13 @@ struct ScoutHQParityTests {
         #expect(sentRemote["country"] as? String == "CA")
         #expect(sentRemote["min_base_salary"] as? Int == 155000)
         #expect(sentRemote["state_abbrev"] == nil)
+        let sentRemoteUS = try #require(sent.first(where: { $0["slug"] as? String == "remote_us" }))
+        #expect(sentRemoteUS["remote_only"] as? Bool == true)
+        #expect(sentRemoteUS["country"] as? String == "US")
+        #expect(sentRemoteUS["currency"] as? String == "USD")
+        #expect(sentRemoteUS["min_base_salary"] as? Int == 165000)
+        #expect(sentRemoteUS["priority"] as? Int == 8)
+        #expect(sentRemoteUS["state_abbrev"] == nil)
         #expect(vm.drafts.allSatisfy { $0.remoteOnly })
     }
 

@@ -277,6 +277,108 @@ def test_remote_only_canada_structured_and_standalone_remote_context(
     assert hybrid_structured.matched_territories == []
 
 
+def test_remote_only_us_matches_inline_remote_variants(db_session: Session) -> None:
+    territories = _load_territories(db_session)
+    variants = [
+        "Remote - US",
+        "US Remote",
+        "United States (Remote)",
+        "Remote - USA",
+        "Remote - U.S.",
+        "Remote - U.S.A.",
+        "Remote (US/Canada)",
+        "Remote - North America (US only)",
+        "Virtual Location - United States",
+    ]
+    for loc in variants:
+        result = match_territories([loc], loc, territories)
+        slugs = [t.slug for t in result.matched_territories]
+        assert "remote_us" in slugs, loc
+
+    only_remote = match_territories(["Remote - US"], "Remote - US", territories)
+    assert [t.slug for t in only_remote.matched_territories] == ["remote_us"]
+
+    shared = match_territories(
+        ["Remote (US/Canada)"], "Remote (US/Canada)", territories
+    )
+    assert [t.slug for t in shared.matched_territories] == [
+        "remote_canada",
+        "remote_us",
+    ]
+
+
+def test_remote_only_us_structured_and_standalone_remote_context(
+    db_session: Session,
+) -> None:
+    territories = _load_territories(db_session)
+
+    structured = match_territories(
+        ["United States"], "United States", territories, workplace_type="remote"
+    )
+    assert [t.slug for t in structured.matched_territories] == ["remote_us"]
+
+    standalone = match_territories(
+        ["Remote", "USA"], "Remote | USA", territories
+    )
+    assert [t.slug for t in standalone.matched_territories] == ["remote_us"]
+
+    onsite_standalone = match_territories(
+        ["Remote", "USA"], "Remote | USA", territories, workplace_type="onsite"
+    )
+    assert onsite_standalone.matched_territories == []
+
+    hybrid_structured = match_territories(
+        ["United States"], "United States", territories, workplace_type="hybrid"
+    )
+    assert hybrid_structured.matched_territories == []
+
+
+def test_remote_only_us_rejects_onsite_hybrid_and_non_us_remote_jobs(
+    db_session: Session,
+) -> None:
+    territories = _load_territories(db_session)
+    cases = [
+        ("Austin, TX, USA", None),
+        ("Austin, TX, USA", "onsite"),
+        ("Hybrid - United States", None),
+        ("United States", "hybrid"),
+        ("Remote - Canada", None),
+        ("Toronto, ON, Canada (Remote)", None),
+        ("Remote - CAN", None),
+        ("Montreal, QC, Canada", "remote"),
+    ]
+    for loc, workplace_type in cases:
+        result = match_territories([loc], loc, territories, workplace_type=workplace_type)
+        slugs = [t.slug for t in result.matched_territories]
+        assert "remote_us" not in slugs, (loc, workplace_type)
+
+
+def test_remote_only_us_priority_tie_breaking_prefers_regional_city(
+    db_session: Session,
+) -> None:
+    territories = _load_territories(db_session)
+    result = match_territories(
+        ["New York, NY, USA (Remote)"], "New York, NY, USA (Remote)", territories
+    )
+    assert result.matched_territory is not None
+    assert result.matched_territory.slug == "new_york"
+    assert [t.slug for t in result.matched_territories] == ["new_york", "remote_us"]
+
+
+def test_remote_only_us_and_canada_do_not_leak_across_mixed_tokens(
+    db_session: Session,
+) -> None:
+    territories = _load_territories(db_session)
+    result = match_territories(
+        ["Remote - US", "Montreal, QC, Canada"],
+        "Remote - US | Montreal, QC, Canada",
+        territories,
+    )
+    slugs = [t.slug for t in result.matched_territories]
+    assert slugs == ["remote_us"]
+    assert "remote_canada" not in slugs
+
+
 def test_remote_only_canada_rejects_onsite_hybrid_and_false_positives(
     db_session: Session,
 ) -> None:

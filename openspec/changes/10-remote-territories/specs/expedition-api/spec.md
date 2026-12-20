@@ -7,15 +7,15 @@ Extend seeded default territories, territory CRUD payloads, and job query/filter
 ## MODIFIED Requirements
 
 ### Requirement: Health Check and Seeded Local Default Context
-The API SHALL expose `GET /health` and automatically seed a default local user (`local-default`) with default territories (including `remote_canada` alongside the 6 regional territories), curated companies, and default schedule settings on first startup when empty, returning database connectivity plus additive worker and scheduler status summaries.
+The API SHALL expose `GET /health` and automatically seed a default local user (`local-default`) with default territories (including `remote_canada` and `remote_us` alongside the 6 regional territories), curated companies, and default schedule settings on first startup when empty, returning database connectivity plus additive worker and scheduler status summaries.
 
-#### Scenario: Fresh database initializes cleanly on startup with remote_canada
+#### Scenario: Fresh database initializes cleanly on startup
 - **WHEN** the FastAPI service starts against an empty database
-- **THEN** `GET /health` MUST return `200 OK` with database connectivity status, worker/scheduler status summaries, and default user `local-default` seeded with all 6 regional territories plus `remote_canada` (`country: "CA"`, `currency: "CAD"`, `min_base_salary: 155000`, `priority: 7`, `remote_only: true`, `state_abbrev: null`)
+- **THEN** `GET /health` MUST return `200 OK` with database connectivity status, worker/scheduler status summaries, and default user `local-default` seeded with all 6 regional territories plus `remote_canada` (`country: "CA"`, `currency: "CAD"`, `min_base_salary: 155000`, `priority: 7`, `remote_only: true`, `state_abbrev: null`) and `remote_us` (`country: "US"`, `currency: "USD"`, `min_base_salary: 165000`, `priority: 8`, `remote_only: true`, `state_abbrev: null`)
 
 #### Scenario: Seeding never overwrites existing user territories
 - **WHEN** `seed_defaults` runs against a database where the user already has one or more configured territories (including custom edits or removed defaults)
-- **THEN** existing territories MUST remain completely untouched and `remote_canada` MUST NOT be forcibly re-inserted
+- **THEN** existing territories MUST remain completely untouched and neither `remote_canada` nor `remote_us` MUST be forcibly re-inserted
 
 ### Requirement: Company and Territory Management Endpoints
 The API SHALL expose endpoints to list, create, update, toggle, delete (cascading ingested jobs), and live-check companies (`GET/POST /api/v1/companies`, `PATCH/DELETE /api/v1/companies/{id}`, `POST /api/v1/companies/check`, `POST /api/v1/companies/test`, `POST /api/v1/companies/parse-url`) and manage user territories (`GET/PUT /api/v1/territories`) including per-territory `remote_only`.

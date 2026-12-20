@@ -147,10 +147,12 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         }
 
         territories = client.get("/api/v1/territories").json()
-        assert len(territories) == 7
+        assert len(territories) == 8
         assert territories[0]["slug"] == "bay_area"
         remote = next(t for t in territories if t["slug"] == "remote_canada")
         assert remote["remote_only"] is True
+        remote_us = next(t for t in territories if t["slug"] == "remote_us")
+        assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
         assert len(companies) == 34
@@ -264,11 +266,13 @@ def test_territories_put_persists_remote_only(tmp_path: Path) -> None:
         assert by_slug["bay_area"]["remote_only"] is True
         assert by_slug["toronto_on"]["remote_only"] is False
         assert by_slug["remote_canada"]["remote_only"] is False
+        assert by_slug["remote_us"]["remote_only"] is False
 
         fetched = {t["slug"]: t for t in client.get("/api/v1/territories").json()}
         assert fetched["bay_area"]["remote_only"] is True
         assert fetched["toronto_on"]["remote_only"] is False
         assert fetched["remote_canada"]["remote_only"] is False
+        assert fetched["remote_us"]["remote_only"] is False
 
 
 def test_expedition_apple_workday_and_pending_batch(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ Currently:
 - `backend/src/outwall/filtering/territory.py` evaluates each location token against flat `patterns_json`, `exclude_patterns_json`, `ambiguous_city_json`, and `state_abbrev` using OR semantics. There is no concept of requiring a remote indicator alongside a geographic match.
 - `NormalizedJob` (`backend/src/outwall/connectors/base.py`) has no `workplace_type` field, so structured remote/hybrid/onsite metadata returned by Ashby, Lever, SmartRecruiters, Workday, Apple, and Amazon is dropped during ingestion.
 - `jobs` (shared catalog) has no `workplace_type` column, and `territories` (user-scoped) has no `remote_only` column.
-- `backend/seed/defaults.json` seeds 6 regional territories (`bay_area`, `washington_us`, `san_diego`, `new_york`, `vancouver_bc`, `toronto_on`), none representing remote roles across Canada. `seed_defaults()` intentionally skips seeding when a user already has territories, so existing databases need a non-destructive UI preset.
+- `backend/seed/defaults.json` seeds 6 regional territories (`bay_area`, `washington_us`, `san_diego`, `new_york`, `vancouver_bc`, `toronto_on`), none representing remote roles across Canada or the United States. `seed_defaults()` intentionally skips seeding when a user already has territories, so existing databases need non-destructive UI presets.
 
 ## Goals / Non-Goals
 
@@ -16,7 +16,7 @@ Currently:
 - Keep `workplace_type` on the shared `jobs` catalog and `remote_only` on user-scoped `territories` so multi-user isolation holds cleanly.
 - Normalize structured ATS remote/hybrid/onsite metadata consistently without fabricating `"remote"` for mixed on-site + virtual postings.
 - Guarantee zero regression for existing `remote_only == False` territories and reject false positives (`"Montreal, QC, Canada"`, `"Remote - CA"`, `"Remote (Candidates can be based in US)"`, mixed `["Remote - US", "Montreal, QC, Canada"]`).
-- Give fresh databases `remote_canada` automatically while offering existing databases a safe, one-click `Add Remote - Canada` preset in both Web and Apple clients.
+- Give fresh databases `remote_canada` and `remote_us` automatically while offering existing databases safe, one-click `Add Remote - Canada` and `Add Remote - US` presets in both Web and Apple clients.
 - Maintain byte-for-byte OpenAPI 3.1 contract parity across backend, Web, and Apple generated clients.
 
 **Non-Goals:**
@@ -81,7 +81,7 @@ _STANDALONE_REMOTE_RE = re.compile(
 )
 ```
 
-For each `territory` ordered by `(priority, slug)`:
+For each `territory` ordered by `(priority, slug)` (the same algorithm applies to any `remote_only` territory, including `remote_canada` and `remote_us`):
 - If `not territory.remote_only`: run existing `_matches_territory_token(tok, territory)` logic unchanged.
 - If `territory.remote_only`:
   1. Compute job-level remote context:
@@ -101,7 +101,7 @@ For each `territory` ordered by `(priority, slug)`:
 
 ### 4. Default Seed & Existing-DB Upgrade Experience
 
-- Add `remote_canada` to `backend/seed/defaults.json`:
+- Add `remote_canada` and `remote_us` to `backend/seed/defaults.json`:
   ```json
   {
     "slug": "remote_canada",
@@ -128,11 +128,31 @@ For each `territory` ordered by `(priority, slug)`:
     ],
     "exclude_patterns": [],
     "ambiguous_city": {}
+  },
+  {
+    "slug": "remote_us",
+    "label": "Remote - US",
+    "country": "US",
+    "currency": "USD",
+    "min_base_salary": 165000,
+    "priority": 8,
+    "state_abbrev": null,
+    "remote_only": true,
+    "patterns": [
+      "united states",
+      "usa",
+      "u.s.a.",
+      "u.s.",
+      "us"
+    ],
+    "exclude_patterns": [],
+    "ambiguous_city": {}
   }
   ```
-- Patterns are kept strictly to Canadian country/province names (no broad `"north america"` or `"americas"`) so `"Remote - North America (US only)"` never false-matches, while `"Remote - North America (US & Canada)"` still matches via `"canada"`.
+- Canada patterns are kept strictly to Canadian country/province names (no broad `"north america"` or `"americas"`) so `"Remote - North America (US only)"` never false-matches `remote_canada`, while `"Remote - North America (US & Canada)"` still matches via `"canada"` and `remote_us` matches via `"us"` in `"US only"`.
+- US patterns use word-bounded country names (`united states`, `usa`, `u.s.a.`, `u.s.`, `us`) and no two-letter state codes, so state abbreviations such as `CA` or `OR` never match English prose or Canadian country codes.
 - `seed_defaults()` copies `remote_only=bool(item.get("remote_only", False))` and still ONLY runs when a user has zero territories — never clobbering existing DBs.
-- Both Web (`TerritoriesPage.tsx`) and Apple (`TerritoriesView.swift`) offer a one-click **`Add Remote - Canada`** preset button whenever no draft has `slug == "remote_canada"`.
+- Both Web (`TerritoriesPage.tsx`) and Apple (`TerritoriesView.swift`) offer one-click **`Add Remote - Canada`** and **`Add Remote - US`** preset buttons whenever no draft has the matching `remote_canada` / `remote_us` slug.
 
 ### 5. REST API, OpenAPI 3.1, and Client Contracts
 
@@ -148,12 +168,12 @@ For each `territory` ordered by `(priority, slug)`:
 - **Mixed multi-location postings (e.g. `["Remote - US", "Montreal, QC, Canada"]` or Amazon city + virtual)** -> Mitigated by per-token matching, strict standalone-only remote token inference, and Amazon only emitting `"remote"` when all locations are virtual or `location_type` is virtual.
 - **Hybrid postings masquerading as remote** -> Mitigated by rejecting `_NON_REMOTE_TOKEN_RE` tokens and honoring `workplace_type in {"hybrid", "onsite"}` over standalone `"Remote"` tokens.
 - **Existing Workday jobs missing `remoteType` in summary rows** -> Mitigated by persisting `jobs.workplace_type` and reusing it on placeholder summary rows in `run_expedition()`.
-- **Existing user DBs won't automatically receive `remote_canada`** -> Intentional to respect user deletions/customizations; mitigated by the prominent one-click `Add Remote - Canada` preset button in both Web and Apple UIs.
+- **Existing user DBs won't automatically receive `remote_canada` or `remote_us`** -> Intentional to respect user deletions/customizations; mitigated by the prominent one-click `Add Remote - Canada` and `Add Remote - US` preset buttons in both Web and Apple UIs.
 - **Previously `filtered_location` jobs stay filtered after enabling `remote_canada`** -> Documented as out-of-scope for synchronous territory saves; they automatically re-evaluate on the next expedition run.
 
 ## Migration Plan
 
 1. Run Alembic migration `0007_remote_territories` (`alembic -c backend/alembic.ini upgrade head`), adding nullable `jobs.workplace_type` and `territories.remote_only` (server default `false`/`0`).
 2. Deploy updated backend, OpenAPI schema, Web bundle, and Apple generated DTOs.
-3. Existing users click **Add Remote - Canada** in Territories (Web or Apple) and save, then run an expedition to capture remote Canada postings.
+3. Existing users click **Add Remote - Canada** and/or **Add Remote - US** in Territories (Web or Apple) and save, then run an expedition to capture remote postings.
 4. Rollback: Run `alembic downgrade 0006_dossier_experience_guardrails` (safely drops `jobs.workplace_type` and `territories.remote_only` via `batch_alter_table`).
