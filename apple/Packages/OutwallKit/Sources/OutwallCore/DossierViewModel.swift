@@ -10,6 +10,10 @@ public final class DossierViewModel {
     public private(set) var needsOnboarding: Bool = false
     public private(set) var isLoading: Bool = false
     public private(set) var isSaving: Bool = false
+    public private(set) var isExporting: Bool = false
+    public private(set) var exportedYAML: String?
+    public private(set) var exportedFilename: String?
+    public private(set) var exportedFileURL: URL?
 
     public var headline: String = ""
     public var summary: String = ""
@@ -252,6 +256,35 @@ public final class DossierViewModel {
             return true
         } catch {
             // Preserve yamlDraft on 422 validation or parse errors.
+            self.errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func exportYAML() async -> Bool {
+        isExporting = true
+        errorMessage = nil
+        saveConfirmation = nil
+        defer { isExporting = false }
+
+        do {
+            let exported = try await client.getDossierYAMLExport()
+            let rawName = exported.filename.trimmingCharacters(in: .whitespacesAndNewlines)
+            let filename = rawName.isEmpty
+                ? "master_experience.yaml"
+                : URL(fileURLWithPath: rawName).lastPathComponent
+            let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try exported.yamlContent.write(to: fileURL, atomically: true, encoding: .utf8)
+            self.exportedYAML = exported.yamlContent
+            self.exportedFilename = filename
+            self.exportedFileURL = fileURL
+            self.saveConfirmation = "Exported \(filename)"
+            return true
+        } catch {
+            self.exportedYAML = nil
+            self.exportedFilename = nil
+            self.exportedFileURL = nil
             self.errorMessage = error.localizedDescription
             return false
         }

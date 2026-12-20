@@ -81,6 +81,13 @@ struct ScoutHQParityTests {
     }
     """
 
+    private static let dossierYAMLExportJSON = #"""
+    {
+      "filename": "master_experience.yaml",
+      "yaml_content": "headline: Staff Systems Engineer\nskills:\n  - category: Systems\n    items:\n      - Linux\n"
+    }
+    """#
+
     private static let awaitingTailorSessionJSON = """
     {
       "id": "ts-1",
@@ -341,6 +348,61 @@ struct ScoutHQParityTests {
         #expect(bodyObj["years_of_experience"] as? Double == 5.75)
         #expect(bodyObj["yoe_green_max_overage"] as? Int == 2)
         #expect(bodyObj["yoe_amber_max_overage"] as? Int == 4)
+    }
+
+    @Test("DossierViewModel exports YAML via GET /api/v1/dossier/export-yaml and writes a shareable file")
+    @MainActor
+    func dossierYAMLExportSuccess() async throws {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = DossierViewModel(client: client)
+
+        transport.enqueue(jsonString: Self.dossierJSON)
+        await vm.loadDossier()
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+
+        transport.enqueue(jsonString: Self.dossierYAMLExportJSON)
+        let exported = await vm.exportYAML()
+        #expect(exported == true)
+        let request = try #require(transport.recordedRequests.last)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/api/v1/dossier/export-yaml")
+        #expect(vm.isExporting == false)
+        #expect(vm.exportedFilename == "master_experience.yaml")
+        #expect(vm.exportedYAML == "headline: Staff Systems Engineer\nskills:\n  - category: Systems\n    items:\n      - Linux\n")
+        let fileURL = try #require(vm.exportedFileURL)
+        #expect(fileURL.lastPathComponent == "master_experience.yaml")
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == vm.exportedYAML)
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+        #expect(vm.errorMessage == nil)
+    }
+
+    @Test("DossierViewModel surfaces YAML export errors and clears loading state")
+    @MainActor
+    func dossierYAMLExportFailure() async {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = DossierViewModel(client: client)
+
+        transport.enqueue(jsonString: Self.dossierJSON)
+        await vm.loadDossier()
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+
+        transport.enqueue(
+            statusCode: 404,
+            jsonString: #"{"detail":"Dossier not configured for current user."}"#
+        )
+        let exported = await vm.exportYAML()
+        #expect(exported == false)
+        #expect(vm.isExporting == false)
+        #expect(vm.errorMessage?.contains("Dossier not configured for current user.") == true)
+        #expect(vm.exportedYAML == nil)
+        #expect(vm.exportedFilename == nil)
+        #expect(vm.exportedFileURL == nil)
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+        let request = transport.recordedRequests.last
+        #expect(request?.method == "GET")
+        #expect(request?.url.path == "/api/v1/dossier/export-yaml")
     }
 
     @Test("ScheduleViewModel loads, saves PUT /api/v1/schedule, and triggers test notifications")

@@ -1,3 +1,8 @@
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 import OutwallAPI
 import OutwallCore
 import SwiftUI
@@ -8,6 +13,7 @@ public struct DossierView: View {
     @Bindable public var viewModel: DossierViewModel
     @State private var isImportPresented: Bool = false
     @State private var isQuickAddPresented: Bool = false
+    @State private var isExportPresented: Bool = false
 
     public init(viewModel: DossierViewModel) {
         self.viewModel = viewModel
@@ -228,6 +234,20 @@ public struct DossierView: View {
                     Label("Import YAML", systemImage: "square.and.arrow.down")
                 }
 
+                Button {
+                    Task {
+                        if await viewModel.exportYAML() {
+                            isExportPresented = true
+                        }
+                    }
+                } label: {
+                    Label(
+                        viewModel.isExporting ? "Exporting…" : "Export YAML",
+                        systemImage: "square.and.arrow.up"
+                    )
+                }
+                .disabled(viewModel.isExporting)
+
                 Button(viewModel.isSaving ? "Saving…" : "Save") {
                     Task { _ = await viewModel.saveDossier() }
                 }
@@ -247,6 +267,9 @@ public struct DossierView: View {
         }
         .sheet(isPresented: $isImportPresented) {
             DossierYAMLImportSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isExportPresented) {
+            DossierYAMLExportSheet(viewModel: viewModel)
         }
     }
 }
@@ -304,6 +327,73 @@ private struct DossierQuickAddSheet: View {
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 380)
+        #endif
+    }
+}
+
+private struct DossierYAMLExportSheet: View {
+    @Bindable var viewModel: DossierViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                if let error = viewModel.errorMessage {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(OutwallTheme.crimson)
+                }
+
+                if let exportedYAML = viewModel.exportedYAML {
+                    TextEditor(text: .constant(exportedYAML))
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(8)
+                        .background(OutwallTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(OutwallTheme.border, lineWidth: 1))
+                }
+
+                HStack {
+                    Button {
+                        Self.copyToPasteboard(viewModel.exportedYAML ?? "")
+                        viewModel.saveConfirmation = "Copied YAML to the clipboard"
+                    } label: {
+                        Label("Copy YAML", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(viewModel.exportedYAML == nil)
+
+                    Spacer()
+
+                    if let fileURL = viewModel.exportedFileURL {
+                        ShareLink(item: fileURL) {
+                            Label("Share / Save YAML", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .padding(16)
+            .navigationTitle("Export Dossier YAML")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 560, minHeight: 460)
+        #endif
+    }
+
+    private static func copyToPasteboard(_ text: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
         #endif
     }
 }

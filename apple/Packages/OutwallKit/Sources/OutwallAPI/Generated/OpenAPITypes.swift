@@ -796,6 +796,34 @@ public struct DossierUpsertRequest: Sendable, Codable, Equatable {
     }
 }
 
+/// Exported master_experience.yaml payload for the active user's Dossier.
+public struct DossierYamlExportResponse: Sendable, Codable, Equatable {
+    public var filename: String
+    public var yamlContent: String
+
+    public init(filename: String, yamlContent: String) {
+        self.filename = filename
+        self.yamlContent = yamlContent
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case filename
+        case yamlContent = "yaml_content"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.filename = try container.decode(String.self, forKey: .filename)
+        self.yamlContent = try container.decode(String.self, forKey: .yamlContent)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(filename, forKey: .filename)
+        try container.encode(yamlContent, forKey: .yamlContent)
+    }
+}
+
 /// Runtime YAML payload (e.g., master_experience.yaml) to import into a Dossier.
 public struct DossierYamlImportRequest: Sendable, Codable, Equatable {
     public var yamlContent: String
