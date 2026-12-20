@@ -2,102 +2,93 @@
 
 ## Context
 
-`backend/src/outwall/services/dossier.py` already owns `parse_experience_yaml()` (`POST /api/v1/dossier/import-yaml`) and `upsert_dossier()`/`append_to_dossier()`. The `dossiers` table has no schema changes needed: `headline`, `summary`, `work_authorization_json`, `role_archetypes_json`, `skills_json`, `verified_skills_json`, `experience_highlights_json`, `verified_facts_json`, `education_json`, `publications_json`, `non_experience_guardrails_json`, `years_of_experience`, and YoE overage columns already hold every exported field.
+`backend/src/outwall/services/dossier.py` owns `parse_experience_yaml()` (`POST /api/v1/dossier/import-yaml`), `dossier_to_response()`, `export_dossier_yaml()`, and `upsert_dossier()`/`append_to_dossier()`. The original local `master_experience.yaml` uses a distinct layout (`contact`, string `guardrails`, `archetypes` mapping, `skills` mapping, `experience` roles with structured bullets and four prose variants, `optional_academic_experience`, `education` with `dates`/`thesis`/`thesis_l1`, and `publications` dicts with `authors`). The earlier export emitted the canonical Dossier format only, so it could not replace the original file.
 
-Current import behavior that blocks a lossless round-trip:
-- `_flatten_strings()` splits every string on `,` unconditionally, fragmenting labels like `DPDK (mbuf, memif, eventdev/DSW, trace)`.
-- `parse_experience_yaml()` chooses `verified_skills` before `skills`, so categorized `skills` lose categories when both keys exist.
-- `_parse_experience_highlights_with_facts()` only reads `titles` and `title_*` keys, ignoring `title_variants`.
-- `_parse_work_authorization()` always ORs explicit flags with derived citizenship/clearance values, so an explicit `false` flag cannot round-trip when a related flag is `true`.
-
-Clients are generated from `docs/openapi.json` (`web/src/api/generated.ts`, Apple `OutwallAPI/Generated/*.swift`) and checked for drift in CI.
+Existing consumers still rely on flattened `ExperienceHighlight.highlights`/`technologies`, `skills` categories, and `publications: list[str]`, so new structured fields must be additive. Clients are generated from `docs/openapi.json` and drift-checked in CI.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Produce deterministic, import-compatible `master_experience.yaml` content in memory with a fixed canonical key order.
-- Guarantee export → import equivalence for every structured Dossier field except regenerated fact ids/timestamps and `source_format`.
-- Keep user scoping identical to existing Dossier endpoints and never expose contact PII or local header files.
-- Keep the OpenAPI 3.1 contract and both generated clients in sync and all new verification offline.
+- Export `master_experience.yaml` in the original layout, with Dossier-only metadata in deterministic trailing extension keys, so it can replace the original local file.
+- Preserve every original field (contact from the local gitignored header only, archetype `base_file`/`priority_skills`/`priority_bullets`, bullet ids/tags/facts/4 variants, optional academic roles, education thesis/thesis_l1, publication authors) and all app-added Dossier data.
+- Keep export→import round-trip equivalence and deterministic output.
+- Never store or commit personal contact data in git, Dossier responses, tests, or source; inject contact only from the local gitignored header at runtime.
+- Keep OpenAPI and both generated clients in sync; all tests offline with synthetic data.
 
 **Non-Goals:**
-- Database schema changes, Alembic migrations, or new tables.
-- Server-side file writing, filesystem watching, or YAML-vs-Dossier merge/conflict resolution.
-- Exporting tailored resumes/PDFs, contact headers, or `.env` secrets.
-- Changing scoring, tailoring, ingestion, territories, or filtering behavior.
+- Writing `master_experience.yaml` on the server filesystem or automatic file sync/merge.
+- Including contact PII in Dossier responses, database rows, or LLM payloads.
+- Committing real YAML, headers, or `.cloud-attachments/`.
+- Changing scoring, tailoring generation, ingestion, territories, or filtering behavior.
 
 ## Decisions
 
-### 1. Data Model & User-Scoped Table Boundary
+### 1. Data Model & Migration Boundary
 
-- **Shared Ingestion tables (unchanged):** `companies`, `jobs`, `expeditions`.
-- **User-Scoped table (read-only in this slice):** `dossiers` keyed by `user_id` FK. The export endpoint resolves the Dossier via `get_dossier(db, user_id)` with the `get_current_user_id` dependency, matching `GET /api/v1/dossier`. No migration is added.
-- **Export schema (`backend/src/outwall/schemas.py`):** `DossierYamlExportResponse { filename: str; yaml_content: str }`.
-- **Route (`backend/src/outwall/api/routes_dossier.py`):** `GET /api/v1/dossier/export-yaml` returns `200 OK` with `filename="master_experience.yaml"` and `export_dossier_yaml(dossier)`, or `404 Not Found` (`"Dossier not configured for current user."`) when no row exists. The route never touches `data/resumes/<user_id>_header.json` or `tailor_output_dir`; the header stays exactly as written by the import/tailoring local flow.
+- **New Dossier columns (`backend/src/outwall/models.py`, Alembic `0008_dossier_original_yaml_fields`):**
+  - `optional_academic_experience_json` (`JSON NOT NULL DEFAULT '{}'`).
+  - `publication_records_json` (`JSON NOT NULL DEFAULT '[]'`).
+  - Migration uses `batch_alter_table` + inspector checks (`sa.JSON`, server defaults `'{}'`/`'[]'`) matching prior migrations and drops both columns in `downgrade()`.
+- **Schemas (`backend/src/outwall/schemas.py`):**
+  - `RoleArchetype`: additive `key` (defaults to slugified `name` via model validator), `base_file`, `priority_bullets`.
+  - `ExperienceBullet { id, tags, facts, variants }`; `ExperienceHighlight` adds `id` and `bullets` while retaining `organization`, `role`, `location`, `period`, `title_variants`, `highlights`, `technologies`.
+  - `EducationEntry` adds `thesis`, `thesis_l1`; validator derives `thesis` from legacy `"Thesis: ..."` notes.
+  - `PublicationRecord { citation, authors }`; `AcademicRole` and `OptionalAcademicExperience { include_by_default, roles }`.
+  - `DossierUpsertRequest`/`DossierResponse` add `publication_records` and `optional_academic_experience`.
+  - `CandidateHeaderInput` adds `work_authorization` and `work_authorization_long` (local-only header file).
+- **Persistence:** `upsert_dossier()` stores new JSON columns; updates replace `publication_records`/`optional_academic_experience` only when present in `model_fields_set` (same preservation rule as education/publications for JSON PUTs); `dossier_to_response()` validates and returns them.
 
-### 2. Deterministic Canonical YAML Serialization
+### 2. Original-Layout YAML Serialization
 
-Add `export_dossier_yaml(dossier: Dossier) -> str` in `backend/src/outwall/services/dossier.py`:
+`export_dossier_yaml(dossier, *, header=None)` builds an ordered dict:
 
-- Convert the ORM row through `dossier_to_response()` (or model validation) so Pydantic defaults and field bounds apply, then build an ordered Python dict with exactly these top-level keys in this order:
-  `headline`, `summary`, `work_authorization`, `role_archetypes`, `skills`, `experience_highlights`, `verified_facts`, `education`, `publications`, `non_experience_guardrails`, `years_of_experience`, `yoe_green_max_overage`, `yoe_amber_max_overage`.
-- Nested keys in fixed order:
-  - `work_authorization`: `us_citizen`, `canadian_citizen`, `us_work_authorized`, `canada_work_authorized`, `requires_sponsorship`, `has_security_clearance`, `security_clearances`, `itar_eligible`, `notes`.
-  - `role_archetypes[]`: `name`, `description`, `target_titles`, `key_strengths`, `priority`.
-  - `skills[]`: `{ category, items }` list entries (accepted by `_parse_categorized_skills` list-of-dicts branch, avoids mapping-key ambiguity and preserves exact category order/names and item strings without splitting).
-  - `experience_highlights[]`: `organization`, `role`, `location`, `period`, `title_variants`, `highlights`, `technologies`.
-  - `verified_facts[]`: `category`, `statement`, `tags`, `source` (omit `id` and `created_at`).
-  - `education[]`: `degree`, `institution`, `location`, `period`, `note`.
-  - `publications`: list of strings.
-  - `non_experience_guardrails[]`: `skill`, `keywords`, `reason`, `require_mandatory_context`, `do_not_claim`, `do_not_ask_again` (omit `added_at`).
-- Always include the top-level keys and the listed nested keys (using `null`/empty collections when absent) so key order and presence are deterministic. Omit all derived/server-owned keys: `id`, `user_id`, `verified_skills`, `effective_years_of_experience`, `source_format`, `created_at`, `updated_at`, guardrail `added_at`.
-- Serialize with `yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, default_flow_style=False)`. No filesystem writes anywhere in the service.
+1. `contact` (only when `header` is not None and yields at least one field): `name`, `location`, `phone`, `email`, `linkedin`, optional `github`/`website` when present, `work_authorization` (header value or Dossier work-auth notes fallback), `work_authorization_long`. Values come only from the runtime-injected local header, never hardcoded.
+2. `guardrails`: list of rule strings; structured guardrails use `skill` unless a distinct `reason` exists, then `"skill: reason"`.
+3. `archetypes`: mapping from `key` (or slugified name with deterministic dedupe suffix) to `{label, base_file?, summary_template?, priority_skills?, priority_bullets?, target_titles?, priority?}`; `priority` is emitted only when it differs from `(idx + 1) * 10`.
+4. `skills`: mapping category → item list preserving order and exact strings.
+5. `experience`: list entries with `id` (stored or slugified fallback), title variants as `title_<key>` (`title` emitted when no variants or when role differs from the first variant), `company`, `location`, `dates`, `bullets`, and `technologies` only when stored technologies differ from the bullet-tag union. Each bullet emits `{id?, tags, facts, <variant key>: prose...}` in stored order. Legacy/JSON-created highlights with no `bullets` synthesize deterministic `{role_key}_b{n}` bullets with all four variant keys set to each highlight string; `technologies` is then emitted as an extension to preserve exact data.
+6. `optional_academic_experience`: `{include_by_default, roles:[{id, title, company, location, dates, bullets}]}`.
+7. `education`: `{degree, institution, location?, dates?, thesis?, thesis_l1?, note?}` where `dates` maps from `period`, `thesis` is derived from `thesis` or legacy `"Thesis: ..."` note, and `note` is emitted only when it is not derived from `thesis`.
+8. `publications`: list of `{citation}`/`{citation, authors}` from `publication_records`, falling back to `publications` strings as `{citation}` for legacy rows.
+9. Extension keys in fixed order: `headline`, `summary`, `work_authorization`, `verified_facts`, `non_experience_guardrails`, `years_of_experience`, `yoe_green_max_overage`, `yoe_amber_max_overage`.
 
-### 3. Comma-Preserving Skill Normalization
+Serialization stays deterministic via `yaml.safe_dump(payload, sort_keys=False, allow_unicode=True, default_flow_style=False)` in memory.
 
-Replace unconditional splitting in `_flatten_strings()` with a depth-aware splitter for string values:
-- Walk characters tracking nesting depth for `(`/`)` and `[`/`]`; split on `,` only when depth is zero.
-- Keep characters inside brackets/parentheses (and the surrounding label) in one item, so `"DPDK (mbuf, memif, eventdev/DSW, trace)"` remains one skill and `"Tools [a, b]"` remains one item.
-- Legacy flat strings without brackets such as `"C++, Python, Go"` split identically to today, with existing strip + case-insensitive dedupe.
-- Unbalanced brackets degrade safely by not splitting beyond an unclosed opener rather than raising.
+### 3. Local Header Injection & Privacy Boundary
 
-### 4. Import Precedence and Round-Trip Fixes
+- Import route keeps extracting contact before PII stripping and saving `data/resumes/<user_id>_header.json` via `save_local_candidate_header()`; extraction now includes `work_authorization`/`work_authorization_long`.
+- Export route loads the local header read-only via `load_local_candidate_header(user_id, get_settings().tailor_output_dir)` and passes it to `export_dossier_yaml(dossier, header=header)`. The route never writes files, and tests verify header bytes are unchanged.
+- Direct serializer calls without `header` omit `contact` entirely. Dossier responses and database rows never contain contact PII; all tests use synthetic values; `.cloud-attachments/` is gitignored.
 
-In `parse_experience_yaml()` / helpers:
-- **Categorized skills precedence:** If `skills` is present and yields categorized entries via `_parse_categorized_skills`, use it as the category source and still compute `explicit_flat = _flatten_strings(sanitized.get("verified_skills"))` so `_sync_verified_skills()` derives the union. If categorized `skills` is absent/empty, fall back to `verified_skills` (which may be flat or categorized) or legacy aliases (`technical_skills`, `core_skills`).
-- **`title_variants` alias:** In `_parse_experience_highlights_with_facts()`, read an optional `title_variants` mapping into the variants dict before `titles` and `title_*` keys (later sources overwrite/merge on the same key, deterministic). Export writes `title_variants` directly, so role variants survive round-trip; existing `titles`/`title_*` YAML continues to work.
-- **Explicit work-authorization flags:** In `_parse_work_authorization()`, when a boolean key (`us_work_authorized`, `canada_work_authorized`, `has_security_clearance`, `itar_eligible`, etc.) is explicitly present in a mapping, honor its boolean value instead of OR-ing it with derived citizenship/clearance values; derive only when the key is absent. String work-authorization parsing and legacy YAML without explicit flags keep current derivation behavior. This makes `PUT`-stored combinations (e.g., `us_citizen: true`, `itar_eligible: false`) round-trip exactly.
-- **Round-trip equivalence:** Exported YAML imports through `parse_experience_yaml()` to an equivalent `DossierUpsertRequest`; `verified_facts` ids and timestamps are regenerated (explicitly ignored), `source_format` becomes `"yaml"`, and experience `highlights` are exported as plain strings so no duplicate `experience_fact` entries are synthesized on import.
-- **Derived `verified_skills`:** `skills` categories are the canonical skill source in exported YAML; `verified_skills` is omitted and re-derived on import via `_sync_verified_skills()`.
+### 4. Import Parsing & Round-Trip Fidelity
 
-### 5. OpenAPI Contract and Client Generation
+- `_parse_archetypes()` reads mapping keys into `key`, `base_file`, and `priority_bullets`, and uses a comma-preserving list helper for `priority_skills`/`target_titles`.
+- `_parse_experience_bullets()` returns primary bullet texts, tags, verified facts, and `ExperienceBullet` records with ids/tags/facts/variants; highlight parsing stores `id`, `bullets`, and derives `highlights`/`technologies` for backward compatibility.
+- `_parse_skill_items()` preserves commas inside discrete skill list entries while still flattening legacy flat strings; tags and guardrail keywords use the same comma-preserving helper.
+- `_parse_education()` reads `dates`, `thesis`, and `thesis_l1`, keeping the legacy `"Thesis: ..."` note behavior.
+- `_parse_publication_records()` returns both citation strings and `PublicationRecord` records (joining list authors with `", "` and preserving string authors); `_parse_optional_academic_experience()` parses the original academic roles.
+- `_parse_work_authorization()` string parsing recognizes TN eligibility wording (`TN visa`, `TN status`, `TN Eligible`) in addition to existing rules; explicit structured flag handling is unchanged.
+- `verified_facts` top-level extension plus bullet facts dedupe by statement with top-level metadata preferred, preserving exported fact order.
 
-Regenerate from the app schema with existing commands (`make openapi`, `make web-types`, `make apple-types`) so `docs/openapi.json`, `web/src/api/generated.ts`, and Apple generated Swift types/operations include `DossierYamlExportResponse` and the `GET /api/v1/dossier/export-yaml` operation with zero drift. `web/src/api/types.ts` exports `DossierYamlExportResponse` from generated schemas. `OutwallAPIClientProtocol`/`OutwallAPIClient` add `getDossierYAMLExport()` (GET `/api/v1/dossier/export-yaml`).
+### 5. OpenAPI & Multi-Client Pass-Through
 
-### 6. Web/PWA Export Flow
-
-- `apiClient.exportDossierYaml()` calls `GET /api/v1/dossier/export-yaml`; `useExportDossierYaml()` wraps it as a React Query mutation.
-- `DossierPage` renders `Export Master YAML` in the `Import Runtime YAML` card (visible when a Dossier is loaded), wires loading label (`Exporting...`), disables duplicate clicks, and on success triggers a browser download: create a `Blob` from `yaml_content` (`application/x-yaml`), `URL.createObjectURL`, click a temporary `<a download={filename}>`, then revoke the URL. Success sets a status message; errors surface `ApiError.detail` in the existing alert. Import code path is unchanged.
-- Client-side tests stub `URL.createObjectURL`/`revokeObjectURL` and anchor click in Vitest, and use Playwright `waitForEvent("download")` with the offline route mock.
-
-### 7. Apple SwiftUI Export Flow
-
-- `DossierViewModel` adds export state (`isExporting`, `exportedYAML`, `exportedFilename`, optional `exportedFileURL`) and `exportYAML() async -> Bool`: calls `client.getDossierYAMLExport()`, stores content, writes `master_experience.yaml` into a temporary file for sharing via `ShareLink`, sets a confirmation, and on error clears loading while setting `errorMessage`.
-- `DossierView` adds an `Export YAML` toolbar action (and/or sheet) showing progress, the exported YAML with a Copy action using platform pasteboard (`UIPasteboard` on iOS, `NSPasteboard` on macOS behind `#if os`), and a `ShareLink` to save/share the file locally.
-- Tests use the existing `OutwallAPIClient` + `MockHTTPTransport` pattern to verify request method/path, decoding, success state, and failure state offline.
+- Regenerate `docs/openapi.json`, `web/src/api/generated.ts`, and Apple generated Swift types/operations from the updated schemas (`make openapi web-types apple-types`).
+- Web `dossierToDraft()` copies `publication_records` and `optional_academic_experience` from the loaded Dossier into the PUT draft, preserving them on save.
+- Apple `DossierViewModel` stores `publicationRecords`/`optionalAcademicExperience` from responses and includes them in `DossierUpsertRequest`.
+- Existing export endpoints/UI actions remain intact; Web fixture and Apple tests use synthetic data.
 
 ## Failure Modes & Idempotency
 
-- **No Dossier configured:** `GET /api/v1/dossier/export-yaml` returns `404` and writes nothing; repeated calls remain side-effect free.
-- **Export idempotency:** `export_dossier_yaml()` is a pure read/serialization; repeated calls on unchanged data return byte-identical YAML (deterministic key order, no timestamps/ids emitted).
-- **Malformed stored JSON:** `dossier_to_response()` Pydantic validation behavior is unchanged; export reuses the same validated models.
-- **Import failure:** Malformed exported/imported YAML still returns `422` without modifying the persisted Dossier; PII stripping runs before parsing as today.
-- **Bracket edge cases:** Unbalanced parentheses/brackets in a skill string never raise; splitting stops at the unclosed opener.
-- **Client download/share failures:** Blob/download errors are caught in the Web handler and shown in the alert; Apple errors surface through `errorMessage` and reset `isExporting`.
+- **No Dossier:** `GET /api/v1/dossier/export-yaml` returns `404` and writes nothing.
+- **Missing/bad header file:** `load_local_candidate_header()` returns `None`; export omits `contact` without failing.
+- **Determinism:** Repeated exports of unchanged data return byte-identical YAML; synthetic bullet/role ids and slugified archetype keys are deterministic.
+- **Legacy rows:** Dossiers created before the new fields export valid original layout using fallbacks (slug keys, synthesized bullets, publication strings, thesis derived from note); after the user re-imports the original YAML once under the new code, all original fields and header work-auth strings are populated.
+- **Malformed YAML:** Import still returns `422` without modifying the Dossier; PII stripping runs before parsing.
+- **Client save preservation:** Web/Apple drafts include the new fields so `PUT` does not clear stored `publication_records` or `optional_academic_experience`.
 
 ## Risks / Trade-offs
 
-- **Canonical skills list shape:** Export uses a list of `{category, items}` objects instead of a category mapping. Importer already supports this form; external consumers expecting a mapping can still parse the objects. Order and duplicate-safety are strictly better.
-- **Work-authorization derivation semantics:** Honoring explicit boolean flags on import changes behavior only when a YAML mapping explicitly sets a flag that contradicts its citizenship/clearance derivation; legacy YAML omitting explicit flags keeps prior derivation.
-- **Flat-only legacy skills:** Export intentionally omits `verified_skills`; a Dossier whose `skills` categories are empty but `verified_skills` is non-empty relies on the existing invariant that categorized `skills` are canonical. Tests cover categorized skills added via import/PUT/PATCH.
-- **Offline download testing in jsdom:** Vitest must stub object URLs and anchor clicks; Playwright verifies the real browser download stream offline.
+- **Duplicate metadata:** Exported YAML includes both original `guardrails`/`archetypes`/`skills`/`experience`/`education`/`publications` and trailing extension keys. Original tooling reads the original sections; Outwall re-import prefers structured extensions for lossless fidelity. External edits to derived `guardrails` while extension data exists are not merged.
+- **Legacy JSON-created highlights:** Export synthesizes deterministic bullets/ids (and a `technologies` extension when needed); re-import produces structured bullets, which is a compatible schema enrichment rather than an exact old-shape match.
+- **Comma preservation scope:** Commas inside discrete list items are preserved; flattening legacy single-string values (`"C++, Python"`) still splits at depth-zero commas.
+- **Migration backfill:** Existing Dossier rows get empty `optional_academic_experience_json`/`publication_records_json`; users re-import the original YAML once to populate original-only fields (documented in final notes).

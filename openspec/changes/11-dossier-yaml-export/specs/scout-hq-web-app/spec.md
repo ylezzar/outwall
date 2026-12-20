@@ -20,3 +20,10 @@ The Dossier view SHALL provide an `Export Master YAML` button next to the runtim
 #### Scenario: Existing YAML import behavior remains unchanged
 - **WHEN** the user imports YAML through the import card while the export action exists
 - **THEN** the client MUST continue posting `{ yaml_content }` to `POST /api/v1/dossier/import-yaml` and preserve pasted drafts on `422` errors as before
+
+### Requirement: Dossier UI Save Preserves New Structured Fields
+The Dossier edit draft SHALL carry `publication_records` and `optional_academic_experience` from the loaded `DossierResponse` into the `PUT /api/v1/dossier` payload so saving other fields in the Web UI never wipes publication authors or optional academic roles.
+
+#### Scenario: Saving the Web Dossier form preserves publication records and optional academic roles
+- **WHEN** a user loads a Dossier containing `publication_records` and `optional_academic_experience`, changes headline or YoE fields, and clicks `Save Dossier`
+- **THEN** the `PUT /api/v1/dossier` request body MUST include the unchanged `publication_records` and `optional_academic_experience` values from the loaded Dossier

@@ -16,3 +16,10 @@ The native macOS and iOS Dossier view SHALL provide an export action that calls 
 #### Scenario: Export view model behavior is verified offline
 - **WHEN** offline Swift Testing runs `ScoutHQParityTests` with a mocked `OutwallAPIClientProtocol`
 - **THEN** tests MUST verify export response decoding, the correct request path/method, loading and success state, and error handling with zero live network calls
+
+### Requirement: Native Dossier Load and Save Preserve New Structured Fields
+`DossierViewModel` SHALL store `publicationRecords` and `optionalAcademicExperience` decoded from `DossierResponse` and SHALL include both fields in the `DossierUpsertRequest` sent by `PUT /api/v1/dossier` so native saves do not clear them.
+
+#### Scenario: Loading and saving a Dossier carries publication records and optional academic experience
+- **WHEN** `DossierViewModel.loadDossier()` decodes a Dossier containing `publication_records` with authors and `optional_academic_experience` roles, and the user calls `saveDossier()`
+- **THEN** the view model properties MUST hold the decoded values and the `PUT /api/v1/dossier` JSON body MUST include the same `publication_records` and `optional_academic_experience` fields

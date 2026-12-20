@@ -33,6 +33,15 @@
 
 - [x] 6.1 Confirm all updated and new backend, Web, and Apple tests execute automatically under `.github/workflows/ci.yml` and `Makefile`, and run `make check`, `make web-check`, and `make apple-check` locally with zero live network calls.
 
+## 7. Original `master_experience.yaml` Replacement Layout
+
+- [x] 7.1 Extend `backend/src/outwall/schemas.py` with `CandidateHeaderInput.work_authorization`/`work_authorization_long`, `RoleArchetype.key`/`base_file`/`priority_bullets`, `ExperienceBullet`, `ExperienceHighlight.id`/`bullets`, `EducationEntry.thesis`/`thesis_l1`, `PublicationRecord`, `AcademicRole`, `OptionalAcademicExperience`, and Dossier `publication_records`/`optional_academic_experience` fields; add `dossiers.publication_records_json` and `dossiers.optional_academic_experience_json` models plus Alembic migration `0008_dossier_original_yaml_fields` with upgrade/downgrade tests.
+- [x] 7.2 Rewrite `export_dossier_yaml(dossier, *, header=None)` to emit the original layout first (`contact` when header supplied, `guardrails`, `archetypes` mapping, `skills` mapping, `experience` with structured bullets/variants, `optional_academic_experience`, `education`, `publications`) plus trailing Dossier extension keys, deterministic fallbacks for legacy JSON-created data, and no server-owned fields.
+- [x] 7.3 Update `extract_candidate_header_from_yaml()`/`CandidateHeaderInput` to capture contact work authorization strings, and update `GET /api/v1/dossier/export-yaml` to load the local gitignored header read-only via `load_local_candidate_header()` and inject contact without changing header bytes; verify with synthetic-header API tests and no-contact tests when header is absent.
+- [x] 7.4 Fix importer fidelity: comma-preserving discrete list items for skills/archetypes/tags/guardrail keywords, archetype mapping key/base_file/priority_bullets, bullet ids/tags/facts/variants, education `dates`/`thesis`/`thesis_l1` with legacy note derivation, publication authors/records, optional academic experience, TN-eligible string work-authorization parsing, and verified-fact merge order.
+- [x] 7.5 Regenerate OpenAPI and Web/Apple clients; update Web `dossierToDraft()` and Apple `DossierViewModel` to carry `publication_records`/`optional_academic_experience` through load and `PUT` save, with updated Web/Apple offline tests.
+- [x] 7.6 Add synthetic original-layout import/export/round-trip backend tests (contact, guardrails, archetypes, skills, experience variants, optional academic, education thesis fields, publication authors), migration tests, and pass-through tests; keep all fixtures synthetic, add `.cloud-attachments/` to `.gitignore`, and run `make check`, `make web-check`, `make apple-check`, and `openspec validate "11-dossier-yaml-export" --strict`.
+
 ## Workflow follow-up
 
 - Sync delta specs (`dossier-management`, `scout-hq-web-app`, `apple-scout-hq-parity`) and archive `11-dossier-yaml-export` under `openspec/changes/archive/` after implementation and verification complete.
