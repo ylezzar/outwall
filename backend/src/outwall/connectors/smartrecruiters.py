@@ -9,6 +9,7 @@ from outwall.connectors.base import (
     ConnectorError,
     HealthCheckResult,
     NormalizedJob,
+    WorkplaceType,
     dedupe_preserve_order,
     html_to_text,
 )
@@ -29,6 +30,16 @@ def _format_sr_location(loc_obj: Any) -> str:
         str(loc_obj.get("country") or "").strip(),
     ]
     return ", ".join([p for p in parts if p])
+
+
+def _sr_workplace_type(loc_obj: Any) -> WorkplaceType | None:
+    if not isinstance(loc_obj, dict):
+        return None
+    if loc_obj.get("hybrid") is True:
+        return "hybrid"
+    if loc_obj.get("remote") is True:
+        return "remote"
+    return None
 
 
 class SmartRecruitersConnector(BaseConnector):
@@ -116,6 +127,7 @@ class SmartRecruitersConnector(BaseConnector):
                         team=team,
                         url=posting_url,
                         posted_date=str(row["releasedDate"]) if row.get("releasedDate") else None,
+                        workplace_type=_sr_workplace_type(row.get("location")),
                     )
                 )
 
@@ -141,6 +153,10 @@ class SmartRecruitersConnector(BaseConnector):
         if loc_str:
             job.locations = dedupe_preserve_order(job.locations + [loc_str])
             job.location_raw = " | ".join(job.locations)
+
+        detail_wt = _sr_workplace_type(data.get("location"))
+        if detail_wt is not None:
+            job.workplace_type = detail_wt
 
         job_ad = data.get("jobAd") or {}
         sections_obj = job_ad.get("sections") if isinstance(job_ad, dict) else {}

@@ -7,10 +7,32 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 if TYPE_CHECKING:
     from outwall.connectors.http_client import PoliteHttpClient
+
+WorkplaceType = Literal["remote", "hybrid", "onsite"]
+
+_REMOTE_KEYS = frozenset(
+    {"remote", "fullyremote", "virtual", "wfh", "workfromhome", "telecommute"}
+)
+_HYBRID_KEYS = frozenset({"hybrid"})
+_ONSITE_KEYS = frozenset({"onsite", "office", "inoffice", "inperson"})
+
+
+def normalize_workplace_type(raw: object) -> WorkplaceType | None:
+    """Map a structured ATS workplace string to a canonical workplace type."""
+    if not isinstance(raw, str):
+        return None
+    key = re.sub(r"[\s_\-]+", "", raw.strip().lower())
+    if key in _REMOTE_KEYS:
+        return "remote"
+    if key in _HYBRID_KEYS:
+        return "hybrid"
+    if key in _ONSITE_KEYS:
+        return "onsite"
+    return None
 
 
 class ConnectorError(Exception):
@@ -143,6 +165,7 @@ class NormalizedJob:
     posted_date: str | None = None
     description_text: str | None = None
     salary_raw: str | None = None
+    workplace_type: WorkplaceType | None = None
     detail_fetched: bool = False
     raw_metadata: dict[str, Any] = field(default_factory=dict)
 

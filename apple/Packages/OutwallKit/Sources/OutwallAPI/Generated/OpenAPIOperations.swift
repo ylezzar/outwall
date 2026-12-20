@@ -137,7 +137,7 @@ public enum OpenAPIOperations {
             method: "GET",
             path: "/api/v1/jobs",
             pathParameters: [],
-            queryParameters: ["company_id", "flare", "landing_odds", "limit", "min_pre_score", "offset", "salary_status", "search", "territory_id", "triage_status"]
+            queryParameters: ["company_id", "flare", "landing_odds", "limit", "min_pre_score", "offset", "salary_status", "search", "territory_id", "triage_status", "workplace_type"]
         ),
         OpenAPIOperation(
             id: "get_pending_batch_api_v1_jobs_pending_batch_get",

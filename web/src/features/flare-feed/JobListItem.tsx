@@ -69,6 +69,16 @@ export function JobListItem({
             {job.matched_territory}
           </span>
         )}
+        {job.workplace_type === "remote" && (
+          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/30">
+            Remote
+          </span>
+        )}
+        {job.workplace_type === "hybrid" && (
+          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/30">
+            Hybrid
+          </span>
+        )}
         <span className="font-mono-tabular text-slate-300">{salaryText}</span>
         {job.landing_odds && (
           <span className="text-slate-400">· {job.landing_odds}</span>

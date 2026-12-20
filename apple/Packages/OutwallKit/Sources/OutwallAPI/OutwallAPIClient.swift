@@ -6,6 +6,7 @@ public struct JobListQuery: Sendable, Equatable {
     public var flare: String?
     public var landingOdds: String?
     public var salaryStatus: String?
+    public var workplaceType: String?
     public var companyId: String?
     public var territoryId: String?
     public var minPreScore: Int?
@@ -18,6 +19,7 @@ public struct JobListQuery: Sendable, Equatable {
         flare: String? = nil,
         landingOdds: String? = nil,
         salaryStatus: String? = nil,
+        workplaceType: String? = nil,
         companyId: String? = nil,
         territoryId: String? = nil,
         minPreScore: Int? = nil,
@@ -29,6 +31,7 @@ public struct JobListQuery: Sendable, Equatable {
         self.flare = flare
         self.landingOdds = landingOdds
         self.salaryStatus = salaryStatus
+        self.workplaceType = workplaceType
         self.companyId = companyId
         self.territoryId = territoryId
         self.minPreScore = minPreScore
@@ -112,6 +115,9 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
         }
         if let salaryStatus = query.salaryStatus, !salaryStatus.isEmpty {
             items.append(URLQueryItem(name: "salary_status", value: salaryStatus))
+        }
+        if let workplaceType = query.workplaceType, !workplaceType.isEmpty {
+            items.append(URLQueryItem(name: "workplace_type", value: workplaceType))
         }
         if let companyId = query.companyId, !companyId.isEmpty {
             items.append(URLQueryItem(name: "company_id", value: companyId))

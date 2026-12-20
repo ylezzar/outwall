@@ -11,6 +11,7 @@ from outwall.connectors.base import (
     NormalizedJob,
     dedupe_preserve_order,
     html_to_text,
+    normalize_workplace_type,
 )
 
 _LEVER_POSTINGS_URL = "https://api.lever.co/v0/postings/{site}"
@@ -133,6 +134,7 @@ class LeverConnector(BaseConnector):
                     posted_date=str(created_at) if created_at is not None else None,
                     description_text=desc or None,
                     salary_raw=salary_raw,
+                    workplace_type=normalize_workplace_type(row.get("workplaceType")),
                     detail_fetched=bool(desc),
                 )
             )

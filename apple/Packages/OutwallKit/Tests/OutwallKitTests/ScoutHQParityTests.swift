@@ -468,4 +468,166 @@ struct ScoutHQParityTests {
         #expect(patchBody["triage_status"] as? String == "applied")
         #expect(patchBody["applied_tailor_session_id"] as? String == "ts-1")
     }
+
+    @Test("TerritoriesViewModel adds Remote Canada and Remote US presets and persists remote_only via PUT")
+    @MainActor
+    func territoriesRemotePresetsAndToggle() async throws {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = TerritoriesViewModel(client: client)
+
+        transport.enqueue(jsonString: TestFixtures.territoriesJSON)
+        await vm.loadTerritories()
+        #expect(vm.drafts.count == 1)
+        #expect(vm.hasRemoteCanada == false)
+        #expect(vm.drafts[0].remoteOnly == false)
+
+        vm.addRemoteCanadaPreset()
+        #expect(vm.hasRemoteCanada == true)
+        let preset = try #require(vm.drafts.first(where: { $0.slug == "remote_canada" }))
+        #expect(preset.remoteOnly == true)
+        #expect(preset.label == "Remote - Canada")
+        #expect(preset.country == "CA")
+        #expect(preset.currency == "CAD")
+        #expect(preset.minBaseSalaryText == "155000")
+        #expect(preset.priorityText == "7")
+        #expect(preset.stateAbbrev.isEmpty)
+        #expect(preset.patternsText.contains("canada"))
+        #expect(preset.patternsText.contains("british columbia"))
+
+        // Preset is a no-op when remote_canada already exists.
+        vm.addRemoteCanadaPreset()
+        #expect(vm.drafts.filter { $0.slug == "remote_canada" }.count == 1)
+
+        // Add the Remote - US preset and verify its defaults.
+        #expect(vm.hasRemoteUS == false)
+        vm.addRemoteUSPreset()
+        #expect(vm.hasRemoteUS == true)
+        let usPreset = try #require(vm.drafts.first(where: { $0.slug == "remote_us" }))
+        #expect(usPreset.remoteOnly == true)
+        #expect(usPreset.label == "Remote - US")
+        #expect(usPreset.country == "US")
+        #expect(usPreset.currency == "USD")
+        #expect(usPreset.minBaseSalaryText == "165000")
+        #expect(usPreset.priorityText == "8")
+        #expect(usPreset.stateAbbrev.isEmpty)
+        #expect(usPreset.patternsText.contains("united states"))
+        #expect(usPreset.patternsText.contains("usa"))
+        #expect(usPreset.patternsText.contains("us"))
+
+        // US preset is a no-op when remote_us already exists.
+        vm.addRemoteUSPreset()
+        #expect(vm.drafts.filter { $0.slug == "remote_us" }.count == 1)
+
+        // Toggle Remote Only on an existing territory and verify PUT payload.
+        var toronto = vm.drafts[0]
+        toronto.remoteOnly = true
+        vm.updateDraft(toronto)
+        let upsert = try #require(toronto.toUpsert())
+        #expect(upsert.remoteOnly == true)
+
+        let savedJSON = """
+        [
+          {
+            "id": "terr-toronto",
+            "user_id": "local-default",
+            "slug": "toronto",
+            "label": "Toronto, ON",
+            "country": "CA",
+            "currency": "CAD",
+            "min_base_salary": 190000,
+            "priority": 10,
+            "patterns_json": ["toronto", "ontario"],
+            "exclude_patterns_json": ["intern"],
+            "ambiguous_city_json": {},
+            "state_abbrev": "ON",
+            "remote_only": true
+          },
+          {
+            "id": "terr-remote",
+            "user_id": "local-default",
+            "slug": "remote_canada",
+            "label": "Remote - Canada",
+            "country": "CA",
+            "currency": "CAD",
+            "min_base_salary": 155000,
+            "priority": 7,
+            "patterns_json": ["canada"],
+            "exclude_patterns_json": [],
+            "ambiguous_city_json": {},
+            "state_abbrev": null,
+            "remote_only": true
+          },
+          {
+            "id": "terr-remote-us",
+            "user_id": "local-default",
+            "slug": "remote_us",
+            "label": "Remote - US",
+            "country": "US",
+            "currency": "USD",
+            "min_base_salary": 165000,
+            "priority": 8,
+            "patterns_json": ["united states", "usa", "us"],
+            "exclude_patterns_json": [],
+            "ambiguous_city_json": {},
+            "state_abbrev": null,
+            "remote_only": true
+          }
+        ]
+        """
+        transport.enqueue(jsonString: savedJSON)
+        let saved = await vm.saveTerritories()
+        #expect(saved == true)
+        let putReq = try #require(transport.recordedRequests.last)
+        #expect(putReq.method == "PUT")
+        #expect(putReq.url.path == "/api/v1/territories")
+        let bodyData = try #require(putReq.body)
+        let bodyObj = try #require(JSONSerialization.jsonObject(with: bodyData) as? [String: Any])
+        let sent = try #require(bodyObj["territories"] as? [[String: Any]])
+
+        let sentToronto = try #require(sent.first(where: { $0["slug"] as? String == "toronto" }))
+        #expect(sentToronto["remote_only"] as? Bool == true)
+        let sentRemote = try #require(sent.first(where: { $0["slug"] as? String == "remote_canada" }))
+        #expect(sentRemote["remote_only"] as? Bool == true)
+        #expect(sentRemote["country"] as? String == "CA")
+        #expect(sentRemote["min_base_salary"] as? Int == 155000)
+        #expect(sentRemote["state_abbrev"] == nil)
+        let sentRemoteUS = try #require(sent.first(where: { $0["slug"] as? String == "remote_us" }))
+        #expect(sentRemoteUS["remote_only"] as? Bool == true)
+        #expect(sentRemoteUS["country"] as? String == "US")
+        #expect(sentRemoteUS["currency"] as? String == "USD")
+        #expect(sentRemoteUS["min_base_salary"] as? Int == 165000)
+        #expect(sentRemoteUS["priority"] as? Int == 8)
+        #expect(sentRemoteUS["state_abbrev"] == nil)
+        #expect(vm.drafts.allSatisfy { $0.remoteOnly })
+    }
+
+    @Test("Workplace badges render Remote and Hybrid only")
+    func workplaceBadgeRules() throws {
+        let decoder = OutwallJSONCoding.makeDecoder()
+        let remote = try decoder.decode(
+            JobSummaryResponse.self,
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "remote").utf8)
+        )
+        let hybrid = try decoder.decode(
+            JobSummaryResponse.self,
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "hybrid").utf8)
+        )
+        let onsite = try decoder.decode(
+            JobSummaryResponse.self,
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "onsite").utf8)
+        )
+        let unset = try decoder.decode(
+            JobSummaryResponse.self,
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: nil).utf8)
+        )
+
+        #expect(remote.workplaceType == "remote")
+        #expect(hybrid.workplaceType == "hybrid")
+        #expect(WorkplaceBadge.label(for: remote.workplaceType) == "Remote")
+        #expect(WorkplaceBadge.label(for: hybrid.workplaceType) == "Hybrid")
+        #expect(WorkplaceBadge.label(for: onsite.workplaceType) == nil)
+        #expect(WorkplaceBadge.label(for: unset.workplaceType) == nil)
+        #expect(WorkplaceBadge.label(for: nil) == nil)
+    }
 }

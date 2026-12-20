@@ -15,6 +15,7 @@ public struct TerritoryDraft: Identifiable, Sendable, Equatable {
     public var excludePatternsText: String
     public var stateAbbrev: String
     public var ambiguousCityJson: [String: JSONValue]
+    public var remoteOnly: Bool
 
     public init(
         id: UUID = UUID(),
@@ -27,7 +28,8 @@ public struct TerritoryDraft: Identifiable, Sendable, Equatable {
         patternsText: String = "",
         excludePatternsText: String = "",
         stateAbbrev: String = "",
-        ambiguousCityJson: [String: JSONValue] = [:]
+        ambiguousCityJson: [String: JSONValue] = [:],
+        remoteOnly: Bool = false
     ) {
         self.id = id
         self.slug = slug
@@ -40,6 +42,7 @@ public struct TerritoryDraft: Identifiable, Sendable, Equatable {
         self.excludePatternsText = excludePatternsText
         self.stateAbbrev = stateAbbrev
         self.ambiguousCityJson = ambiguousCityJson
+        self.remoteOnly = remoteOnly
     }
 
     public init(from response: TerritoryResponse) {
@@ -54,6 +57,7 @@ public struct TerritoryDraft: Identifiable, Sendable, Equatable {
         self.excludePatternsText = response.excludePatternsJson.joined(separator: ", ")
         self.stateAbbrev = response.stateAbbrev ?? ""
         self.ambiguousCityJson = response.ambiguousCityJson
+        self.remoteOnly = response.remoteOnly
     }
 
     public func toUpsert() -> TerritoryUpsert? {
@@ -86,7 +90,8 @@ public struct TerritoryDraft: Identifiable, Sendable, Equatable {
             patternsJson: patterns,
             excludePatternsJson: excludes,
             ambiguousCityJson: ambiguousCityJson,
-            stateAbbrev: state.isEmpty ? nil : state
+            stateAbbrev: state.isEmpty ? nil : state,
+            remoteOnly: remoteOnly
         )
     }
 
@@ -108,6 +113,41 @@ public final class TerritoriesViewModel {
     public var saveConfirmation: String?
 
     public var onTerritoriesSaved: (@MainActor () async -> Void)?
+
+    public static let remoteCanadaPatterns: [String] = [
+        "canada",
+        "british columbia",
+        "alberta",
+        "saskatchewan",
+        "manitoba",
+        "ontario",
+        "quebec",
+        "québec",
+        "new brunswick",
+        "nova scotia",
+        "prince edward island",
+        "newfoundland"
+    ]
+
+    public static let remoteUSPatterns: [String] = [
+        "united states",
+        "usa",
+        "u.s.a.",
+        "u.s.",
+        "us"
+    ]
+
+    public var hasRemoteCanada: Bool {
+        drafts.contains {
+            $0.slug.trimmingCharacters(in: .whitespacesAndNewlines) == "remote_canada"
+        }
+    }
+
+    public var hasRemoteUS: Bool {
+        drafts.contains {
+            $0.slug.trimmingCharacters(in: .whitespacesAndNewlines) == "remote_us"
+        }
+    }
 
     private let client: any OutwallAPIClientProtocol
 
@@ -133,6 +173,44 @@ public final class TerritoriesViewModel {
         drafts.append(draft)
         saveConfirmation = nil
         errorMessage = nil
+    }
+
+    public func addRemoteCanadaPreset() {
+        guard !hasRemoteCanada else { return }
+        addDraft(
+            TerritoryDraft(
+                slug: "remote_canada",
+                label: "Remote - Canada",
+                country: "CA",
+                currency: "CAD",
+                minBaseSalaryText: "155000",
+                priorityText: "7",
+                patternsText: Self.remoteCanadaPatterns.joined(separator: ", "),
+                excludePatternsText: "",
+                stateAbbrev: "",
+                ambiguousCityJson: [:],
+                remoteOnly: true
+            )
+        )
+    }
+
+    public func addRemoteUSPreset() {
+        guard !hasRemoteUS else { return }
+        addDraft(
+            TerritoryDraft(
+                slug: "remote_us",
+                label: "Remote - US",
+                country: "US",
+                currency: "USD",
+                minBaseSalaryText: "165000",
+                priorityText: "8",
+                patternsText: Self.remoteUSPatterns.joined(separator: ", "),
+                excludePatternsText: "",
+                stateAbbrev: "",
+                ambiguousCityJson: [:],
+                remoteOnly: true
+            )
+        )
     }
 
     public func updateDraft(_ draft: TerritoryDraft) {

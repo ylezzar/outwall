@@ -21,6 +21,7 @@ function toDraft(t: TerritoryUpsert): TerritoryDraft {
     exclude_patterns_json: t.exclude_patterns_json ?? [],
     ambiguous_city_json: t.ambiguous_city_json ?? {},
     state_abbrev: t.state_abbrev ?? "",
+    remote_only: t.remote_only ?? false,
     patternsText: (t.patterns_json ?? []).join("\n"),
     excludePatternsText: (t.exclude_patterns_json ?? []).join("\n"),
   };
@@ -32,6 +33,47 @@ function parseLineList(raw: string): string[] {
     .map((item) => item.trim())
     .filter(Boolean);
 }
+
+const REMOTE_CANADA_DRAFT: TerritoryUpsert = {
+  slug: "remote_canada",
+  label: "Remote - Canada",
+  country: "CA",
+  currency: "CAD",
+  min_base_salary: 155000,
+  priority: 7,
+  patterns_json: [
+    "canada",
+    "british columbia",
+    "alberta",
+    "saskatchewan",
+    "manitoba",
+    "ontario",
+    "quebec",
+    "québec",
+    "new brunswick",
+    "nova scotia",
+    "prince edward island",
+    "newfoundland",
+  ],
+  exclude_patterns_json: [],
+  ambiguous_city_json: {},
+  state_abbrev: "",
+  remote_only: true,
+};
+
+const REMOTE_US_DRAFT: TerritoryUpsert = {
+  slug: "remote_us",
+  label: "Remote - US",
+  country: "US",
+  currency: "USD",
+  min_base_salary: 165000,
+  priority: 8,
+  patterns_json: ["united states", "usa", "u.s.a.", "u.s.", "us"],
+  exclude_patterns_json: [],
+  ambiguous_city_json: {},
+  state_abbrev: "",
+  remote_only: true,
+};
 
 export function TerritoriesPage() {
   const territoriesQuery = useTerritories();
@@ -78,8 +120,31 @@ export function TerritoriesPage() {
         exclude_patterns_json: [],
         ambiguous_city_json: {},
         state_abbrev: "",
+        remote_only: false,
       }),
     ]);
+  };
+
+  const handleAddRemoteCanada = () => {
+    setDirty(true);
+    setSaveMessage(null);
+    setValidationError(null);
+    setDrafts((prev) =>
+      prev.some((item) => item.slug.trim() === "remote_canada")
+        ? prev
+        : [...prev, toDraft(REMOTE_CANADA_DRAFT)],
+    );
+  };
+
+  const handleAddRemoteUs = () => {
+    setDirty(true);
+    setSaveMessage(null);
+    setValidationError(null);
+    setDrafts((prev) =>
+      prev.some((item) => item.slug.trim() === "remote_us")
+        ? prev
+        : [...prev, toDraft(REMOTE_US_DRAFT)],
+    );
   };
 
   const handleRemove = (index: number) => {
@@ -141,6 +206,7 @@ export function TerritoriesPage() {
       exclude_patterns_json: parseLineList(d.excludePatternsText),
       ambiguous_city_json: d.ambiguous_city_json ?? {},
       state_abbrev: d.state_abbrev?.trim() || null,
+      remote_only: Boolean(d.remote_only),
     }));
 
     try {
@@ -155,6 +221,9 @@ export function TerritoriesPage() {
     }
   };
 
+  const hasRemoteCanada = drafts.some((item) => item.slug.trim() === "remote_canada");
+  const hasRemoteUs = drafts.some((item) => item.slug.trim() === "remote_us");
+
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-5 lg:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -167,7 +236,27 @@ export function TerritoriesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!hasRemoteCanada && (
+            <button
+              type="button"
+              onClick={handleAddRemoteCanada}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Remote - Canada
+            </button>
+          )}
+          {!hasRemoteUs && (
+            <button
+              type="button"
+              onClick={handleAddRemoteUs}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Remote - US
+            </button>
+          )}
           {dirty && (
             <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300">
               Unsaved changes
@@ -229,6 +318,11 @@ export function TerritoriesPage() {
                   <h2 className="text-sm font-semibold text-slate-100">
                     {row.label || "Untitled Territory"}
                   </h2>
+                  {row.remote_only && (
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+                      Remote Only
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1">
@@ -398,6 +492,27 @@ export function TerritoriesPage() {
                     className="mt-1 w-full rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#090d16] px-3 py-2">
+                <label
+                  htmlFor={`terr-remote-only-${idx}`}
+                  className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-200"
+                >
+                  <input
+                    id={`terr-remote-only-${idx}`}
+                    type="checkbox"
+                    checked={Boolean(row.remote_only)}
+                    onChange={(e) =>
+                      updateField(idx, "remote_only", e.target.checked)
+                    }
+                    className="h-4 w-4 rounded border-slate-700 bg-[#090d16] accent-emerald-500"
+                  />
+                  Remote Only
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  Requires a remote cue on the matched location token; rejects hybrid and on-site postings.
+                </span>
               </div>
             </section>
           ))}

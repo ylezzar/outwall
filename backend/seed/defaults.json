@@ -166,6 +166,51 @@
       ],
       "exclude_patterns": [],
       "ambiguous_city": {}
+    },
+    {
+      "slug": "remote_canada",
+      "label": "Remote - Canada",
+      "country": "CA",
+      "currency": "CAD",
+      "min_base_salary": 155000,
+      "priority": 7,
+      "state_abbrev": null,
+      "remote_only": true,
+      "patterns": [
+        "canada",
+        "british columbia",
+        "alberta",
+        "saskatchewan",
+        "manitoba",
+        "ontario",
+        "quebec",
+        "québec",
+        "new brunswick",
+        "nova scotia",
+        "prince edward island",
+        "newfoundland"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
+    },
+    {
+      "slug": "remote_us",
+      "label": "Remote - US",
+      "country": "US",
+      "currency": "USD",
+      "min_base_salary": 165000,
+      "priority": 8,
+      "state_abbrev": null,
+      "remote_only": true,
+      "patterns": [
+        "united states",
+        "usa",
+        "u.s.a.",
+        "u.s.",
+        "us"
+      ],
+      "exclude_patterns": [],
+      "ambiguous_city": {}
     }
   ],
   "filter_config": {

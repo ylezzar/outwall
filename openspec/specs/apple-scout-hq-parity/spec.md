@@ -51,3 +51,14 @@ The native macOS and iOS Dossier view SHALL display `effective_years_of_experien
 #### Scenario: Native Dossier displays effective YoE and validates overage bounds before save
 - **WHEN** the user loads a Dossier with `effective_years_of_experience == 6`, `yoe_green_max_overage == 2`, and `yoe_amber_max_overage == 4`, then enters invalid overages (`amber < green`) or valid updated values and saves
 - **THEN** invalid input MUST display an inline validation error without calling `PUT /api/v1/dossier`, while valid input MUST persist via `PUT /api/v1/dossier` and update displayed band previews (`Green: 0–8 yrs`, `Amber: 9–10 yrs`, `Red: 11+ yrs`), verified offline in `ScoutHQParityTests`
+
+### Requirement: Native Remote-Only Territory Toggle, Preset, and Workplace Badges
+The native Apple client SHALL support `remoteOnly` on `TerritoryDraft` with a `Toggle("Remote Only", ...)` in `TerritoryEditorSheet`, render a `Remote Only` badge in `TerritoriesView`, offer one-click `Add Remote - Canada` and `Add Remote - US` preset buttons when `remote_canada` / `remote_us` are absent, and render `Remote` / `Hybrid` badges in `FlareRowView` and `JobDetailView` when `workplace_type` is set.
+
+#### Scenario: Native Territories presets and Remote Only toggle persist via PUT
+- **WHEN** the user loads Territories without `remote_canada` / `remote_us`, taps `Add Remote - Canada` and/or `Add Remote - US` (or toggles `Remote Only` in `TerritoryEditorSheet`), and taps `Save`
+- **THEN** the Canada draft MUST carry `remoteOnly == true` with the pre-filled Canadian remote patterns (`country: "CA"`, `currency: "CAD"`, `min_base_salary: 155000`, `priority: 7`), the US draft MUST carry `remoteOnly == true` with the pre-filled US remote patterns (`country: "US"`, `currency: "USD"`, `min_base_salary: 165000`, `priority: 8`), each MUST display a `Remote Only` badge in the list, and both MUST send `remote_only: true` via `PUT /api/v1/territories`, verified offline in `ScoutHQParityTests`
+
+#### Scenario: Flare rows and detail view render Remote and Hybrid badges
+- **WHEN** a job returned by `GET /api/v1/jobs` or `GET /api/v1/jobs/{id}` has `workplaceType == "remote"` or `"hybrid"`
+- **THEN** `FlareRowView` and `JobDetailView` MUST display the matching `Remote` or `Hybrid` badge and omit it when `workplaceType` is `nil` or `"onsite"`, verified offline in `ScoutHQParityTests`

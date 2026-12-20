@@ -127,6 +127,16 @@ export function JobInspector({
             salaryCurrency={job.salary_currency}
             salaryRaw={job.salary_raw}
           />
+          {job.workplace_type === "remote" && (
+            <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-300">
+              Remote
+            </span>
+          )}
+          {job.workplace_type === "hybrid" && (
+            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">
+              Hybrid
+            </span>
+          )}
           {typeof job.min_base_floor === "number" && (
             <span className="font-mono-tabular rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-xs text-slate-400">
               Floor: ${Math.round(job.min_base_floor / 1000)}k{" "}

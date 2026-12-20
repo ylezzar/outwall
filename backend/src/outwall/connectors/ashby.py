@@ -9,6 +9,7 @@ from outwall.connectors.base import (
     NormalizedJob,
     dedupe_preserve_order,
     html_to_text,
+    normalize_workplace_type,
 )
 
 _ASHBY_BOARD_URL = "https://api.ashbyhq.com/posting-api/job-board/{board_name}"
@@ -90,6 +91,9 @@ class AshbyConnector(BaseConnector):
             team = (
                 str(row.get("department") or row.get("team") or "").strip() or None
             )
+            workplace_type = normalize_workplace_type(row.get("workplaceType"))
+            if workplace_type is None and row.get("isRemote") is True:
+                workplace_type = "remote"
             results.append(
                 NormalizedJob(
                     external_id=ext_id,
@@ -101,6 +105,7 @@ class AshbyConnector(BaseConnector):
                     posted_date=str(row["publishedAt"]) if row.get("publishedAt") else None,
                     description_text=desc or None,
                     salary_raw=comp_summary or None,
+                    workplace_type=workplace_type,
                     detail_fetched=bool(desc),
                 )
             )

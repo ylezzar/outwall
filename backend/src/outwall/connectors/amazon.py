@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from outwall.connectors.base import (
@@ -10,12 +11,25 @@ from outwall.connectors.base import (
     ConnectorError,
     HealthCheckResult,
     NormalizedJob,
+    WorkplaceType,
     dedupe_preserve_order,
     html_to_text,
+    normalize_workplace_type,
 )
 
 _AMAZON_SEARCH_URL = "https://www.amazon.jobs/en/search.json"
 _AMAZON_DETAIL_URL = "https://www.amazon.jobs/en/jobs/{job_id}.json"
+_VIRTUAL_LOC_RE = re.compile(r"(?<![A-Za-z0-9])(?:virtual|remote)(?![A-Za-z0-9])", re.I)
+
+
+def _amazon_workplace_type(row: dict[str, Any], locs: list[str]) -> WorkplaceType | None:
+    """Return remote only for virtual postings; never promote mixed locations."""
+    structured = normalize_workplace_type(row.get("location_type"))
+    if structured is not None:
+        return structured
+    if locs and all(_VIRTUAL_LOC_RE.search(loc) for loc in locs):
+        return "remote"
+    return None
 
 
 def _parse_amazon_location(entry: Any) -> str:
@@ -154,6 +168,7 @@ class AmazonConnector(BaseConnector):
                         url=url,
                         posted_date=str(posted) if posted else None,
                         description_text=desc or None,
+                        workplace_type=_amazon_workplace_type(row, locs),
                         detail_fetched=bool(desc),
                     )
                 )
@@ -181,5 +196,8 @@ class AmazonConnector(BaseConnector):
         if detail_locs:
             job.locations = dedupe_preserve_order(job.locations + detail_locs)
             job.location_raw = " | ".join(job.locations)
+        detail_wt = _amazon_workplace_type(row, job.locations)
+        if detail_wt is not None:
+            job.workplace_type = detail_wt
         job.detail_fetched = True
         return job

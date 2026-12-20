@@ -30,6 +30,18 @@ struct OpenAPIClientContractTests {
         let schedule = try decoder.decode(ScheduleResponse.self, from: Data(TestFixtures.scheduleJSON.utf8))
         #expect(schedule.notificationChannels.ntfyConfigured == true)
         #expect(schedule.notificationChannels.emailConfigured == false)
+
+        let territories = try decoder.decode(
+            [TerritoryResponse].self,
+            from: Data(TestFixtures.territoriesJSON.utf8)
+        )
+        #expect(territories.first?.remoteOnly == false)
+
+        let remoteJob = try decoder.decode(
+            JobSummaryResponse.self,
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "remote").utf8)
+        )
+        #expect(remoteJob.workplaceType == "remote")
     }
 
     @Test("OpenAPIOperations index includes all endpoints used by Apple client")
@@ -82,6 +94,7 @@ struct OpenAPIClientContractTests {
             triageStatus: "scored",
             flare: "green",
             salaryStatus: "unlisted",
+            workplaceType: "remote",
             companyId: "apple",
             territoryId: "toronto",
             search: "systems",
@@ -116,6 +129,7 @@ struct OpenAPIClientContractTests {
         #expect(queryMap["flare"] == "green")
         #expect(queryMap["triage_status"] == "scored")
         #expect(queryMap["salary_status"] == "unlisted")
+        #expect(queryMap["workplace_type"] == "remote")
         #expect(queryMap["company_id"] == "apple")
         #expect(queryMap["territory_id"] == "toronto")
         #expect(queryMap["search"] == "systems")

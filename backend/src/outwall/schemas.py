@@ -8,7 +8,11 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from outwall.connectors import CONNECTOR_REGISTRY, supported_connector_types
+from outwall.connectors import (
+    CONNECTOR_REGISTRY,
+    WorkplaceType,
+    supported_connector_types,
+)
 
 
 class HealthResponse(BaseModel):
@@ -154,6 +158,7 @@ class TerritoryUpsert(BaseModel):
     exclude_patterns_json: list[str] = Field(default_factory=list)
     ambiguous_city_json: dict[str, Any] = Field(default_factory=dict)
     state_abbrev: str | None = Field(default=None, max_length=16)
+    remote_only: bool = False
 
 
 class TerritoryBulkUpdateRequest(BaseModel):
@@ -179,6 +184,7 @@ class TerritoryResponse(BaseModel):
     exclude_patterns_json: list[str]
     ambiguous_city_json: dict[str, Any]
     state_abbrev: str | None = None
+    remote_only: bool = False
 
 
 class ExpeditionCreateRequest(BaseModel):
@@ -240,6 +246,7 @@ class JobSummaryResponse(BaseModel):
     salary_max: int | None = None
     salary_currency: str | None = None
     salary_raw: str | None = None
+    workplace_type: WorkplaceType | None = None
     first_seen_at: datetime
     last_seen_at: datetime
     matched_territory_id: str | None = None
@@ -305,6 +312,7 @@ class PendingBatchJobItem(BaseModel):
     salary_max: int | None = None
     salary_currency: str | None = None
     salary_raw: str | None = None
+    workplace_type: WorkplaceType | None = None
     salary_status: str
     pre_score: int
     matched_keywords: list[str] = Field(default_factory=list)

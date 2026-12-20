@@ -144,6 +144,7 @@ async function installMockApi(page: Page) {
         exclude_patterns_json: (t.exclude_patterns_json as string[]) ?? [],
         ambiguous_city_json: {},
         state_abbrev: (t.state_abbrev as string | null) ?? null,
+        remote_only: Boolean(t.remote_only),
       }));
       await route.fulfill({ json: territories });
       return;
@@ -196,12 +197,14 @@ async function installMockApi(page: Page) {
       const flare = url.searchParams.get("flare");
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
+      const workplaceType = url.searchParams.get("workplace_type");
       const search = url.searchParams.get("search")?.toLowerCase();
 
       const items = Object.values(details)
         .filter((j) => (!flare ? true : j.flare === flare))
         .filter((j) => (!triage ? true : j.triage_status === triage))
         .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
+        .filter((j) => (!workplaceType ? true : j.workplace_type === workplaceType))
         .filter((j) =>
           !search
             ? true
@@ -417,6 +420,20 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
     page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
   ).toBeVisible();
   await expect(page.getByText(/Direct overlap with production eBPF\/XDP/i)).toBeVisible();
+  await expect(page.locator("span", { hasText: /^Hybrid$/ }).first()).toBeVisible();
+
+  // Workplace pill + Workplace dropdown wired to workplace_type
+  await page.getByLabel("Filter by Workplace").selectOption("remote");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Senior Network Telemetry Engineer" }),
+  ).toBeVisible();
+  await expect(page.locator("span", { hasText: /^Remote$/ }).first()).toBeVisible();
+  await page.getByLabel("Filter by Workplace").selectOption("onsite");
+  await expect(page.getByText(/No roles match this view/i)).toBeVisible();
+  await page.getByLabel("Filter by Workplace").selectOption("");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
 
   await page.keyboard.press("j");
   await expect(
@@ -509,10 +526,27 @@ test("Scout HQ E2E smoke test across all 4 views, shortcuts, and PWA metadata", 
   await expect(
     page.getByRole("heading", { name: "Territories & Comp Floors" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add Remote - Canada/i })).toBeVisible();
+  await page.getByRole("button", { name: /Add Remote - Canada/i }).click();
+  await expect(page.getByRole("button", { name: /Add Remote - Canada/i })).toHaveCount(0);
+  const remoteCanadaCard = page.getByRole("region", { name: "Territory Remote - Canada" });
+  await expect(remoteCanadaCard.getByLabel("Remote Only")).toBeChecked();
+  await expect(remoteCanadaCard.getByText("Remote Only").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add Remote - US/i })).toBeVisible();
+  await page.getByRole("button", { name: /Add Remote - US/i }).click();
+  await expect(page.getByRole("button", { name: /Add Remote - US/i })).toHaveCount(0);
+  const remoteUsCard = page.getByRole("region", { name: "Territory Remote - US" });
+  await expect(remoteUsCard.getByLabel("Remote Only")).toBeChecked();
+  await expect(remoteUsCard.getByText("Remote Only").first()).toBeVisible();
+  await expect(remoteUsCard.getByLabel(/Match Patterns/i)).toHaveValue(/united states/);
+  const torontoCard = page.getByRole("region", { name: "Territory Toronto / GTA (ON)" });
+  await torontoCard.getByLabel("Remote Only").check();
+  await expect(torontoCard.getByText("Remote Only").first()).toBeVisible();
   const floorInput = page.locator("#terr-floor-0");
   await floorInput.fill("210000");
   await page.getByRole("button", { name: /Save Territories/i }).click();
-  await expect(page.getByText(/Saved 2 territories/i)).toBeVisible();
+  await expect(page.getByText(/Saved 4 territories/i)).toBeVisible();
+  await expect(torontoCard.getByText("Remote Only").first()).toBeVisible();
 
   // 4. Dossier & YAML import + Experience & Seniority Guardrails
   await page.getByRole("link", { name: /Dossier/i }).first().click();
