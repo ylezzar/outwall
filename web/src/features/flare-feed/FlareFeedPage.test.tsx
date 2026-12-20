@@ -39,6 +39,7 @@ function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
       const flare = url.searchParams.get("flare");
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
+      const workplaceType = url.searchParams.get("workplace_type");
       const territoryId = url.searchParams.get("territory_id");
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
@@ -47,6 +48,7 @@ function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
         .filter((j) => (!flare ? true : j.flare === flare))
         .filter((j) => (!triage ? true : j.triage_status === triage))
         .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
+        .filter((j) => (!workplaceType ? true : j.workplace_type === workplaceType))
         .filter((j) => (!territoryId ? true : j.matched_territory_id === territoryId))
         .filter((j) => (!companyId ? true : j.company_id === companyId))
         .filter((j) =>
@@ -326,5 +328,65 @@ describe("FlareFeedPage", () => {
         name: "Staff Kernel & eBPF Systems Engineer",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("renders Remote and Hybrid workplace pills and filters via workplace_type", async () => {
+    const user = userEvent.setup();
+    const { calls } = createFeedFetchMock();
+
+    renderWithProviders(<FlareFeedPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Hybrid").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Remote").length).toBeGreaterThan(0);
+
+    await user.selectOptions(screen.getByLabelText("Filter by Workplace"), "remote");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.includes("workplace_type=remote"))).toBe(true),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Senior Network Telemetry Engineer",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Remote").length).toBeGreaterThan(0);
+
+    await user.selectOptions(screen.getByLabelText("Filter by Workplace"), "hybrid");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.includes("workplace_type=hybrid"))).toBe(true),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by Workplace"), "onsite");
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.includes("workplace_type=onsite"))).toBe(true),
+    );
+    expect(await screen.findByText(/No roles match this view/i)).toBeInTheDocument();
+    expect(
+      screen.queryByText("On-site", { selector: "span" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by Workplace"), "");
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      const last = calls[calls.length - 1];
+      expect(last.url).not.toContain("workplace_type=");
+    });
   });
 });

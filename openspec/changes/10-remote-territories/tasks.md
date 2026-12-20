@@ -20,8 +20,8 @@
 
 ## 5. Web/PWA Territories & Flare Feed UI
 
-- [ ] 5.1 Update `web/src/features/territories/TerritoriesPage.tsx` with a per-territory `Remote Only` toggle, `Remote Only` badge, and one-click `Add Remote - Canada` preset button when `remote_canada` is absent from drafts; update `web/src/test/fixtures.ts` and add offline Vitest coverage in `web/src/features/territories/TerritoriesPage.test.tsx`.
-- [ ] 5.2 Update `web/src/features/flare-feed/JobListItem.tsx` and `web/src/features/flare-feed/FlareFeedPage.tsx` to render `Remote` / `Hybrid` workplace pills and add a `Workplace` filter dropdown wired to `GET /api/v1/jobs?workplace_type=...`; add offline coverage in `web/src/features/flare-feed/FlareFeedPage.test.tsx` and `web/e2e/smoke.spec.ts`.
+- [x] 5.1 Update `web/src/features/territories/TerritoriesPage.tsx` with a per-territory `Remote Only` toggle, `Remote Only` badge, and one-click `Add Remote - Canada` preset button when `remote_canada` is absent from drafts; update `web/src/test/fixtures.ts` and add offline Vitest coverage in `web/src/features/territories/TerritoriesPage.test.tsx`.
+- [x] 5.2 Update `web/src/features/flare-feed/JobListItem.tsx` and `web/src/features/flare-feed/FlareFeedPage.tsx` to render `Remote` / `Hybrid` workplace pills and add a `Workplace` filter dropdown wired to `GET /api/v1/jobs?workplace_type=...`; add offline coverage in `web/src/features/flare-feed/FlareFeedPage.test.tsx` and `web/e2e/smoke.spec.ts`.
 
 ## 6. Apple Native SwiftUI Parity
 

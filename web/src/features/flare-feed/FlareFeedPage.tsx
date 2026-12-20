@@ -66,6 +66,9 @@ export function FlareFeedPage() {
   const [territoryId, setTerritoryId] = useState<string>("");
   const [companyId, setCompanyId] = useState<string>("");
   const [salaryStatus, setSalaryStatus] = useState<SalaryStatus | "">("");
+  const [workplaceType, setWorkplaceType] = useState<
+    "" | "remote" | "hybrid" | "onsite"
+  >("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -92,11 +95,20 @@ export function FlareFeedPage() {
       territory_id: territoryId || undefined,
       company_id: companyId || undefined,
       salary_status: salaryStatus || undefined,
+      workplace_type: workplaceType || undefined,
       search: debouncedSearch || undefined,
       limit: PAGE_LIMIT,
       offset,
     }),
-    [tabConfig, territoryId, companyId, salaryStatus, debouncedSearch, offset],
+    [
+      tabConfig,
+      territoryId,
+      companyId,
+      salaryStatus,
+      workplaceType,
+      debouncedSearch,
+      offset,
+    ],
   );
 
   const jobsQuery = useJobs(queryParams);
@@ -189,13 +201,14 @@ export function FlareFeedPage() {
     setTerritoryId("");
     setCompanyId("");
     setSalaryStatus("");
+    setWorkplaceType("");
     setSearchInput("");
     setDebouncedSearch("");
     setOffset(0);
   };
 
   const hasFilters = Boolean(
-    territoryId || companyId || salaryStatus || searchInput,
+    territoryId || companyId || salaryStatus || workplaceType || searchInput,
   );
 
   return (
@@ -295,6 +308,21 @@ export function FlareFeedPage() {
             <option value="straddles_floor">Straddles Floor</option>
             <option value="unlisted">Unlisted</option>
             <option value="below_floor">Below Floor</option>
+          </select>
+
+          <select
+            aria-label="Filter by Workplace"
+            value={workplaceType}
+            onChange={(e) => {
+              setWorkplaceType(e.target.value as "" | "remote" | "hybrid" | "onsite");
+              setOffset(0);
+            }}
+            className="rounded-lg border border-slate-800 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none"
+          >
+            <option value="">All Workplaces</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="onsite">On-site</option>
           </select>
 
           {hasFilters && (
