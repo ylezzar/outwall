@@ -621,6 +621,24 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AcademicRole
+         * @description Optional academic role entry (research or teaching assistantship).
+         */
+        AcademicRole: {
+            /** Id */
+            id?: string | null;
+            /** Title */
+            title: string;
+            /** Company */
+            company?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Dates */
+            dates?: string | null;
+            /** Bullets */
+            bullets?: string[];
+        };
+        /**
          * BatchScoreIngestRequest
          * @description Batch score ingestion payload for manual or agent scoring workflows.
          */
@@ -671,6 +689,10 @@ export interface components {
             github?: string | null;
             /** Website */
             website?: string | null;
+            /** Work Authorization */
+            work_authorization?: string | null;
+            /** Work Authorization Long */
+            work_authorization_long?: string | null;
         };
         /**
          * CompanyCheckItem
@@ -881,6 +903,9 @@ export interface components {
             education?: components["schemas"]["EducationEntry"][];
             /** Publications */
             publications?: string[];
+            /** Publication Records */
+            publication_records?: components["schemas"]["PublicationRecord"][];
+            optional_academic_experience?: components["schemas"]["OptionalAcademicExperience"];
             /** Non Experience Guardrails */
             non_experience_guardrails: components["schemas"]["NonExperienceGuardrail"][];
             /** Years Of Experience */
@@ -934,6 +959,9 @@ export interface components {
             education?: components["schemas"]["EducationEntry"][];
             /** Publications */
             publications?: string[];
+            /** Publication Records */
+            publication_records?: components["schemas"]["PublicationRecord"][];
+            optional_academic_experience?: components["schemas"]["OptionalAcademicExperience"];
             /** Non Experience Guardrails */
             non_experience_guardrails?: components["schemas"]["NonExperienceGuardrail"][];
             /** Years Of Experience */
@@ -980,6 +1008,10 @@ export interface components {
             location?: string | null;
             /** Period */
             period?: string | null;
+            /** Thesis */
+            thesis?: string | null;
+            /** Thesis L1 */
+            thesis_l1?: string | null;
             /** Note */
             note?: string | null;
         };
@@ -1186,6 +1218,22 @@ export interface components {
             };
         };
         /**
+         * ExperienceBullet
+         * @description Structured experience bullet with original per-archetype prose variants.
+         */
+        ExperienceBullet: {
+            /** Id */
+            id?: string | null;
+            /** Tags */
+            tags?: string[];
+            /** Facts */
+            facts?: string[];
+            /** Variants */
+            variants?: {
+                [key: string]: string;
+            };
+        };
+        /**
          * ExperienceHighlight
          * @description Sanitized candidate experience highlight without personal contact PII.
          */
@@ -1206,6 +1254,10 @@ export interface components {
             highlights?: string[];
             /** Technologies */
             technologies?: string[];
+            /** Id */
+            id?: string | null;
+            /** Bullets */
+            bullets?: components["schemas"]["ExperienceBullet"][];
         };
         /**
          * FallbackTargetStatus
@@ -1602,6 +1654,19 @@ export interface components {
             email_configured: boolean;
         };
         /**
+         * OptionalAcademicExperience
+         * @description Optional academic experience section kept separate from core experience.
+         */
+        OptionalAcademicExperience: {
+            /**
+             * Include By Default
+             * @default false
+             */
+            include_by_default: boolean;
+            /** Roles */
+            roles?: components["schemas"]["AcademicRole"][];
+        };
+        /**
          * PendingBatchJobItem
          * @description Pending-flare job payload exported for Stage-3 AI scoring.
          */
@@ -1660,18 +1725,34 @@ export interface components {
             items: components["schemas"]["PendingBatchJobItem"][];
         };
         /**
+         * PublicationRecord
+         * @description Structured publication entry preserving citation and author list.
+         */
+        PublicationRecord: {
+            /** Citation */
+            citation: string;
+            /** Authors */
+            authors?: string | null;
+        };
+        /**
          * RoleArchetype
          * @description Target candidate role archetype for fit alignment.
          */
         RoleArchetype: {
+            /** Key */
+            key?: string | null;
             /** Name */
             name: string;
             /** Description */
             description?: string | null;
+            /** Base File */
+            base_file?: string | null;
             /** Target Titles */
             target_titles?: string[];
             /** Key Strengths */
             key_strengths?: string[];
+            /** Priority Bullets */
+            priority_bullets?: string[];
             /**
              * Priority
              * @default 100

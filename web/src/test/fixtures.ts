@@ -586,6 +586,25 @@ export const mockDossier: DossierResponse = {
   publications: [
     'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
   ],
+  publication_records: [
+    {
+      citation: 'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
+      authors: "Alex Rivera, Jordan Lee",
+    },
+  ],
+  optional_academic_experience: {
+    include_by_default: false,
+    roles: [
+      {
+        id: "pacific_ra",
+        title: "Research Assistant",
+        company: "Pacific Institute of Technology",
+        location: "Vancouver, BC",
+        dates: "2017 – 2019",
+        bullets: ["Modeled deterministic packet scheduling algorithms."],
+      },
+    ],
+  },
   non_experience_guardrails: [
     {
       skill: "SAP ABAP",

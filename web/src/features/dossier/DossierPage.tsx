@@ -39,6 +39,11 @@ function dossierToDraft(d?: DossierResponse | null): DossierUpsertRequest {
     verified_facts: d?.verified_facts ?? [],
     education: d?.education ?? [],
     publications: d?.publications ?? [],
+    publication_records: d?.publication_records ?? [],
+    optional_academic_experience: d?.optional_academic_experience ?? {
+      include_by_default: false,
+      roles: [],
+    },
     non_experience_guardrails: d?.non_experience_guardrails ?? [],
     years_of_experience: d?.years_of_experience ?? null,
     yoe_green_max_overage: d?.yoe_green_max_overage ?? 2,

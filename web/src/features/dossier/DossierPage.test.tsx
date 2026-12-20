@@ -143,6 +143,10 @@ describe("DossierPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Dossier saved.");
     expect(putBodies.at(-1)?.education).toEqual(mockDossier.education);
     expect(putBodies.at(-1)?.publications).toEqual(mockDossier.publications);
+    expect(putBodies.at(-1)?.publication_records).toEqual(mockDossier.publication_records);
+    expect(putBodies.at(-1)?.optional_academic_experience).toEqual(
+      mockDossier.optional_academic_experience,
+    );
     expect(putBodies.at(-1)?.years_of_experience).toBe(5.75);
     expect(putBodies.at(-1)?.yoe_green_max_overage).toBe(2);
     expect(putBodies.at(-1)?.yoe_amber_max_overage).toBe(4);
