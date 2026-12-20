@@ -58,6 +58,7 @@ def replace_territories(
             existing.exclude_patterns_json = item.exclude_patterns_json
             existing.ambiguous_city_json = item.ambiguous_city_json
             existing.state_abbrev = item.state_abbrev
+            existing.remote_only = item.remote_only
         else:
             territory_id = item.slug if user_id == "local-default" else f"{user_id}:{item.slug}"
             db.add(
@@ -74,6 +75,7 @@ def replace_territories(
                     exclude_patterns_json=item.exclude_patterns_json,
                     ambiguous_city_json=item.ambiguous_city_json,
                     state_abbrev=item.state_abbrev,
+                    remote_only=item.remote_only,
                 )
             )
 

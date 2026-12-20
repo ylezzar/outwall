@@ -1274,6 +1274,8 @@ export interface components {
             salary_currency?: string | null;
             /** Salary Raw */
             salary_raw?: string | null;
+            /** Workplace Type */
+            workplace_type?: ("remote" | "hybrid" | "onsite") | null;
             /**
              * First Seen At
              * Format: date-time
@@ -1438,6 +1440,8 @@ export interface components {
             salary_currency?: string | null;
             /** Salary Raw */
             salary_raw?: string | null;
+            /** Workplace Type */
+            workplace_type?: ("remote" | "hybrid" | "onsite") | null;
             /**
              * First Seen At
              * Format: date-time
@@ -1606,6 +1610,8 @@ export interface components {
             salary_currency?: string | null;
             /** Salary Raw */
             salary_raw?: string | null;
+            /** Workplace Type */
+            workplace_type?: ("remote" | "hybrid" | "onsite") | null;
             /** Salary Status */
             salary_status: string;
             /** Pre Score */
@@ -2094,6 +2100,11 @@ export interface components {
             };
             /** State Abbrev */
             state_abbrev?: string | null;
+            /**
+             * Remote Only
+             * @default false
+             */
+            remote_only: boolean;
         };
         /**
          * TerritoryUpsert
@@ -2125,6 +2136,11 @@ export interface components {
             };
             /** State Abbrev */
             state_abbrev?: string | null;
+            /**
+             * Remote Only
+             * @default false
+             */
+            remote_only: boolean;
         };
         /**
          * TestNotificationResponse
@@ -2852,6 +2868,7 @@ export interface operations {
                 flare?: string | null;
                 landing_odds?: string | null;
                 salary_status?: ("meets_floor" | "straddles_floor" | "unlisted" | "below_floor") | null;
+                workplace_type?: ("remote" | "hybrid" | "onsite") | null;
                 company_id?: string | null;
                 territory_id?: string | null;
                 min_pre_score?: number | null;

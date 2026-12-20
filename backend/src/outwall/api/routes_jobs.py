@@ -47,6 +47,7 @@ def _to_summary(
         salary_max=job.salary_max,
         salary_currency=job.salary_currency,
         salary_raw=job.salary_raw,
+        workplace_type=job.workplace_type,
         first_seen_at=job.first_seen_at,
         last_seen_at=job.last_seen_at,
         matched_territory_id=state.matched_territory_id,
@@ -152,6 +153,7 @@ def get_pending_batch(
             salary_max=job.salary_max,
             salary_currency=job.salary_currency,
             salary_raw=job.salary_raw,
+            workplace_type=job.workplace_type,
             salary_status=state.salary_status,
             pre_score=state.pre_score,
             matched_keywords=list(state.matched_keywords_json or []),
@@ -184,6 +186,7 @@ def list_jobs(
     landing_odds: str | None = Query(default=None),
     salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"]
     | None = Query(default=None),
+    workplace_type: Literal["remote", "hybrid", "onsite"] | None = Query(default=None),
     company_id: str | None = Query(default=None),
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
@@ -209,6 +212,8 @@ def list_jobs(
         base_stmt = base_stmt.where(UserJobState.landing_odds == landing_odds)
     if salary_status is not None:
         base_stmt = base_stmt.where(UserJobState.salary_status == salary_status)
+    if workplace_type is not None:
+        base_stmt = base_stmt.where(Job.workplace_type == workplace_type)
     if company_id is not None:
         base_stmt = base_stmt.where(Job.company_id == company_id)
     if territory_id is not None:

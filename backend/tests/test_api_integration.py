@@ -147,8 +147,10 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         }
 
         territories = client.get("/api/v1/territories").json()
-        assert len(territories) == 6
+        assert len(territories) == 7
         assert territories[0]["slug"] == "bay_area"
+        remote = next(t for t in territories if t["slug"] == "remote_canada")
+        assert remote["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
         assert len(companies) == 34
@@ -232,6 +234,41 @@ def test_territories_put_persists_changes(tmp_path: Path) -> None:
         assert put_resp.status_code == 200
         bay = next(t for t in put_resp.json() if t["slug"] == "bay_area")
         assert bay["min_base_salary"] == 195000
+
+
+def test_territories_put_persists_remote_only(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        current = client.get("/api/v1/territories").json()
+        payload = []
+        for item in current:
+            entry = {
+                "slug": item["slug"],
+                "label": item["label"],
+                "country": item["country"],
+                "currency": item["currency"],
+                "min_base_salary": item["min_base_salary"],
+                "priority": item["priority"],
+                "patterns_json": item["patterns_json"],
+                "exclude_patterns_json": item["exclude_patterns_json"],
+                "ambiguous_city_json": item["ambiguous_city_json"],
+                "state_abbrev": item["state_abbrev"],
+            }
+            if item["slug"] == "bay_area":
+                entry["remote_only"] = True
+            # All other territories omit remote_only and must default to false.
+            payload.append(entry)
+
+        put_resp = client.put("/api/v1/territories", json={"territories": payload})
+        assert put_resp.status_code == 200
+        by_slug = {t["slug"]: t for t in put_resp.json()}
+        assert by_slug["bay_area"]["remote_only"] is True
+        assert by_slug["toronto_on"]["remote_only"] is False
+        assert by_slug["remote_canada"]["remote_only"] is False
+
+        fetched = {t["slug"]: t for t in client.get("/api/v1/territories").json()}
+        assert fetched["bay_area"]["remote_only"] is True
+        assert fetched["toronto_on"]["remote_only"] is False
+        assert fetched["remote_canada"]["remote_only"] is False
 
 
 def test_expedition_apple_workday_and_pending_batch(tmp_path: Path) -> None:
@@ -431,6 +468,69 @@ def test_jobs_salary_status_filter_and_cors(tmp_path: Path) -> None:
         assert "access-control-allow-origin" not in blocked_get.headers
 
 
+def test_jobs_workplace_type_filter_and_payload(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        with client.app.state.session_factory() as session:
+            jobs = [
+                ("job-remote-1", "remote"),
+                ("job-hybrid-1", "hybrid"),
+                ("job-onsite-1", "onsite"),
+                ("job-unknown-1", None),
+            ]
+            for job_id, workplace_type in jobs:
+                session.add(
+                    Job(
+                        id=job_id,
+                        company_id="apple",
+                        external_id=f"ext-{job_id}",
+                        title=f"Role {job_id}",
+                        location_raw="Canada",
+                        locations_json=["Canada"],
+                        url=f"https://example.test/{job_id}",
+                        workplace_type=workplace_type,
+                    )
+                )
+                session.add(
+                    UserJobState(
+                        id=f"state-{job_id}",
+                        user_id="local-default",
+                        job_id=job_id,
+                        triage_status="pending_flare",
+                        pre_score=50,
+                        salary_status="unlisted",
+                    )
+                )
+            session.commit()
+
+        for value, expected_ids in (
+            ("remote", ["job-remote-1"]),
+            ("hybrid", ["job-hybrid-1"]),
+            ("onsite", ["job-onsite-1"]),
+        ):
+            resp = client.get("/api/v1/jobs", params={"workplace_type": value})
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["total"] == len(expected_ids)
+            assert {item["id"] for item in data["items"]} == set(expected_ids)
+            assert all(item["workplace_type"] == value for item in data["items"])
+
+        invalid = client.get("/api/v1/jobs", params={"workplace_type": "invalid"})
+        assert invalid.status_code == 422
+
+        all_jobs = client.get("/api/v1/jobs").json()
+        by_id = {item["id"]: item for item in all_jobs["items"]}
+        assert by_id["job-remote-1"]["workplace_type"] == "remote"
+        assert by_id["job-unknown-1"]["workplace_type"] is None
+
+        detail = client.get("/api/v1/jobs/job-remote-1").json()
+        assert detail["workplace_type"] == "remote"
+
+        pending = client.get("/api/v1/jobs/pending-batch").json()
+        pending_by_id = {item["id"]: item for item in pending["items"]}
+        assert pending_by_id["job-hybrid-1"]["workplace_type"] == "hybrid"
+        assert pending_by_id["job-unknown-1"]["workplace_type"] is None
+
+
 def test_delete_company_cascades_jobs_and_handles_missing(tmp_path: Path) -> None:
     for client in _create_test_client(tmp_path):
         exp_resp = client.post(
@@ -552,6 +652,90 @@ def test_repeat_workday_expedition_preserves_locations_and_skips_cached_details(
                     "US, WA, Redmond",
                     "US, TX, Austin",
                 ]
+    finally:
+        http_client.close()
+
+
+def test_repeat_workday_expedition_preserves_cached_remote_workplace_type(
+    tmp_path: Path,
+) -> None:
+    list_payload = {
+        "total": 1,
+        "jobPostings": [
+            {
+                "title": "Principal DPDK Kernel Engineer",
+                "externalPath": "/job/Canada/Principal-DPDK-Kernel-Engineer_JR2000001",
+                "locationsText": "2 Locations",
+                "bulletFields": ["JR2000001"],
+            }
+        ],
+    }
+    detail_payload = {
+        "jobPostingInfo": {
+            "id": "JR2000001",
+            "title": "Principal DPDK Kernel Engineer",
+            "location": "Canada",
+            "remoteType": "Remote",
+            "jobDescription": "<p>DPDK, C++ and Linux kernel packet processing.</p>",
+        }
+    }
+    detail_requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        detail_requests.append(path)
+        if "JR2000001" in path:
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'remote_reuse.db'}",
+        http_client=http_client,
+        enable_background_workers=False,
+    )
+
+    def _state(client: TestClient) -> tuple[Job, UserJobState]:
+        with client.app.state.session_factory() as session:
+            job = session.scalar(
+                select(Job).where(Job.company_id == "nvidia", Job.external_id == "JR2000001")
+            )
+            assert job is not None
+            state = session.scalar(select(UserJobState).where(UserJobState.job_id == job.id))
+            assert state is not None
+            session.expunge_all()
+            return job, state
+
+    try:
+        with TestClient(app) as client:
+            first = client.post(
+                "/api/v1/expeditions", json={"company_ids": ["nvidia"], "max_batch": 25}
+            )
+            assert first.status_code == 201
+            assert len(detail_requests) == 1
+            job, state = _state(client)
+            assert job.workplace_type == "remote"
+            assert state.triage_status == "pending_flare"
+            assert state.matched_territories_json == ["remote_canada"]
+
+            detail_requests.clear()
+            second = client.post(
+                "/api/v1/expeditions", json={"company_ids": ["nvidia"], "max_batch": 25}
+            )
+            assert second.status_code == 201
+            assert detail_requests == []
+            job_after, state_after = _state(client)
+            assert job_after.workplace_type == "remote"
+            assert state_after.triage_status == "pending_flare"
+            assert state_after.matched_territories_json == ["remote_canada"]
     finally:
         http_client.close()
 

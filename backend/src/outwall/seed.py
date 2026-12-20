@@ -61,6 +61,7 @@ def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
                     exclude_patterns_json=item.get("exclude_patterns", []),
                     ambiguous_city_json=item.get("ambiguous_city", {}),
                     state_abbrev=item.get("state_abbrev"),
+                    remote_only=bool(item.get("remote_only", False)),
                 )
             )
 

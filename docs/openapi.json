@@ -924,6 +924,27 @@
             }
           },
           {
+            "name": "workplace_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "remote",
+                    "hybrid",
+                    "onsite"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workplace Type"
+            }
+          },
+          {
             "name": "company_id",
             "in": "query",
             "required": false,
@@ -3199,6 +3220,22 @@
             ],
             "title": "Salary Raw"
           },
+          "workplace_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "remote",
+                  "hybrid",
+                  "onsite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workplace Type"
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -3736,6 +3773,22 @@
             ],
             "title": "Salary Raw"
           },
+          "workplace_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "remote",
+                  "hybrid",
+                  "onsite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workplace Type"
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -4190,6 +4243,22 @@
               }
             ],
             "title": "Salary Raw"
+          },
+          "workplace_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "remote",
+                  "hybrid",
+                  "onsite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workplace Type"
           },
           "salary_status": {
             "type": "string",
@@ -5400,6 +5469,11 @@
               }
             ],
             "title": "State Abbrev"
+          },
+          "remote_only": {
+            "type": "boolean",
+            "title": "Remote Only",
+            "default": false
           }
         },
         "type": "object",
@@ -5486,6 +5560,11 @@
               }
             ],
             "title": "State Abbrev"
+          },
+          "remote_only": {
+            "type": "boolean",
+            "title": "Remote Only",
+            "default": false
           }
         },
         "type": "object",

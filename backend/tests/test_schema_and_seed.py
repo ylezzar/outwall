@@ -92,6 +92,17 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
         "yoe_green_max_overage",
         "yoe_amber_max_overage",
     }.issubset(dossier_cols)
+    assert "workplace_type" in {col["name"] for col in insp.get_columns("jobs")}
+    assert "remote_only" in {col["name"] for col in insp.get_columns("territories")}
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0006_dossier_experience_guardrails")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "workplace_type" not in {col["name"] for col in insp.get_columns("jobs")}
+    assert "remote_only" not in {
+        col["name"] for col in insp.get_columns("territories")
+    }
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0005_scheduled_expeditions")
@@ -173,7 +184,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     territories = db_session.scalars(
         select(Territory).where(Territory.user_id == "local-default")
     ).all()
-    assert len(territories) == 6
+    assert len(territories) == 7
     assert {t.slug for t in territories} == {
         "bay_area",
         "washington_us",
@@ -181,7 +192,19 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "new_york",
         "vancouver_bc",
         "toronto_on",
+        "remote_canada",
     }
+    by_slug = {t.slug: t for t in territories}
+    remote_canada = by_slug["remote_canada"]
+    assert remote_canada.remote_only is True
+    assert remote_canada.country == "CA"
+    assert remote_canada.currency == "CAD"
+    assert remote_canada.min_base_salary == 155000
+    assert remote_canada.priority == 7
+    assert remote_canada.state_abbrev is None
+    assert all(
+        t.remote_only is False for t in territories if t.slug != "remote_canada"
+    )
 
     companies = db_session.scalars(select(Company)).all()
     assert len(companies) == 34
@@ -199,6 +222,25 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "lever",
         "ashby",
     }
+
+
+def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:
+    seed_defaults(db_session)
+    rows = list(
+        db_session.scalars(
+            select(Territory).where(Territory.user_id == "local-default")
+        ).all()
+    )
+    for row in rows:
+        if row.slug != "toronto_on":
+            db_session.delete(row)
+    db_session.commit()
+
+    seed_defaults(db_session)
+    remaining = db_session.scalars(
+        select(Territory).where(Territory.user_id == "local-default")
+    ).all()
+    assert [t.slug for t in remaining] == ["toronto_on"]
 
 
 def test_unique_constraints_enforced(db_session: Session) -> None:

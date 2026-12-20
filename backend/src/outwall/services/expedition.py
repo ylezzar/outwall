@@ -36,6 +36,8 @@ def _apply_detail_to_job(job: Job, detailed: NormalizedJob) -> None:
         job.description_text = detailed.description_text
     if detailed.salary_raw:
         job.salary_raw = detailed.salary_raw
+    if detailed.workplace_type is not None:
+        job.workplace_type = detailed.workplace_type
 
 
 def run_expedition(
@@ -150,6 +152,7 @@ def run_expedition(
                     posted_date=norm_job.posted_date,
                     description_text=norm_job.description_text,
                     salary_raw=norm_job.salary_raw,
+                    workplace_type=norm_job.workplace_type,
                     first_seen_at=now,
                     last_seen_at=now,
                 )
@@ -190,6 +193,10 @@ def run_expedition(
                     norm_job.detail_fetched = True
                 if norm_job.salary_raw:
                     job.salary_raw = norm_job.salary_raw
+                if norm_job.workplace_type is not None:
+                    job.workplace_type = norm_job.workplace_type
+                elif job.workplace_type:
+                    norm_job.workplace_type = job.workplace_type  # type: ignore[assignment]
                 job.last_seen_at = now
 
             user_state = session.scalar(
@@ -209,6 +216,7 @@ def run_expedition(
                 location_raw=norm_job.location_raw,
                 territories=territories,
                 filter_config=cfg,
+                workplace_type=norm_job.workplace_type,
             )
 
             if not pre.passed:
@@ -298,6 +306,7 @@ def run_expedition(
                 territories=territories,
                 filter_config=cfg,
                 usd_to_cad=usd_to_cad,
+                workplace_type=norm_job.workplace_type or job.workplace_type,
             )
 
             if result.matched_territory is not None:

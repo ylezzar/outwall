@@ -661,3 +661,249 @@ def test_workday_connector_sends_standard_headers_and_fails_fast_on_list_and_det
         assert list_calls == 1
     finally:
         client_list.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 10: structured workplace_type normalization
+# ---------------------------------------------------------------------------
+
+
+def test_normalize_workplace_type_canonical_values() -> None:
+    from outwall.connectors import normalize_workplace_type
+
+    assert normalize_workplace_type("Remote") == "remote"
+    assert normalize_workplace_type("Fully Remote") == "remote"
+    assert normalize_workplace_type("Hybrid") == "hybrid"
+    assert normalize_workplace_type("On-site") == "onsite"
+    assert normalize_workplace_type("OnSite") == "onsite"
+    assert normalize_workplace_type("unspecified") is None
+    assert normalize_workplace_type(None) is None
+    assert normalize_workplace_type(True) is None
+
+
+def test_ashby_connector_normalizes_workplace_type_and_is_remote() -> None:
+    payload = {
+        "jobs": [
+            {"id": "a1", "title": "Kernel Engineer", "location": "Canada", "isRemote": True},
+            {
+                "id": "a2",
+                "title": "Network Engineer",
+                "location": "Toronto, ON",
+                "workplaceType": "Hybrid",
+                "isRemote": True,
+            },
+            {"id": "a3", "title": "SRE", "location": "Toronto, ON", "workplaceType": "OnSite"},
+            {"id": "a4", "title": "Systems Engineer", "location": "Toronto, ON"},
+        ]
+    }
+    client = _make_mock_client(lambda req: httpx.Response(200, json=payload))
+    try:
+        connector = get_connector("ashby", "acme", {"job_board_name": "acme"}, client)
+        by_id = {j.external_id: j.workplace_type for j in connector.list_jobs()}
+        assert by_id == {"a1": "remote", "a2": "hybrid", "a3": "onsite", "a4": None}
+    finally:
+        client.close()
+
+
+def test_lever_connector_normalizes_workplace_type() -> None:
+    payload = [
+        {"id": "l1", "text": "Kernel Engineer", "workplaceType": "remote"},
+        {"id": "l2", "text": "SRE", "workplaceType": "unspecified"},
+        {"id": "l3", "text": "Network Engineer", "workplaceType": "hybrid"},
+    ]
+    client = _make_mock_client(lambda req: httpx.Response(200, json=payload))
+    try:
+        connector = get_connector("lever", "acme", {"site": "acme"}, client)
+        by_id = {j.external_id: j.workplace_type for j in connector.list_jobs()}
+        assert by_id == {"l1": "remote", "l2": None, "l3": "hybrid"}
+    finally:
+        client.close()
+
+
+def test_smartrecruiters_connector_normalizes_remote_and_hybrid() -> None:
+    list_payload = {
+        "content": [
+            {
+                "id": "s1",
+                "name": "Kernel Engineer",
+                "location": {"fullLocation": "Canada", "remote": True, "hybrid": False},
+            },
+            {
+                "id": "s2",
+                "name": "Network Engineer",
+                "location": {"fullLocation": "Toronto, ON, Canada", "remote": False},
+            },
+        ]
+    }
+    detail_payload = {
+        "location": {"fullLocation": "Toronto, ON, Canada", "remote": False, "hybrid": True},
+        "jobAd": {"sections": {}},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/companies/Acme/postings":
+            return httpx.Response(200, json=list_payload)
+        if request.url.path.endswith("/postings/s2"):
+            return httpx.Response(200, json=detail_payload)
+        if request.url.path.endswith("/postings/s1"):
+            return httpx.Response(200, json={"location": {}, "jobAd": {}})
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "smartrecruiters", "acme", {"company_identifier": "Acme", "max_pages": 1}, client
+        )
+        jobs = {j.external_id: j for j in connector.list_jobs()}
+        assert jobs["s1"].workplace_type == "remote"
+        assert jobs["s2"].workplace_type is None
+
+        assert connector.fetch_detail(jobs["s2"]).workplace_type == "hybrid"
+        # Detail without structured flags must not wipe the list-derived value.
+        assert connector.fetch_detail(jobs["s1"]).workplace_type == "remote"
+    finally:
+        client.close()
+
+
+def test_workday_connector_normalizes_remote_type_list_and_detail() -> None:
+    list_payload = {
+        "total": 2,
+        "jobPostings": [
+            {
+                "title": "Kernel Engineer",
+                "externalPath": "/job/Canada/Kernel_JR1",
+                "locationsText": "Canada",
+                "remoteType": "Remote",
+                "bulletFields": ["JR1"],
+            },
+            {
+                "title": "Network Engineer",
+                "externalPath": "/job/Toronto/Network_JR2",
+                "locationsText": "2 Locations",
+                "bulletFields": ["JR2"],
+            },
+        ],
+    }
+    detail_jr2 = {
+        "jobPostingInfo": {
+            "location": "Toronto, ON, Canada",
+            "remoteType": "On-site",
+            "jobDescription": "<p>C++</p>",
+        }
+    }
+    detail_jr1 = {"jobPostingInfo": {"location": "Canada", "jobDescription": "<p>C++</p>"}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        if "JR2" in request.url.path:
+            return httpx.Response(200, json=detail_jr2)
+        if "JR1" in request.url.path:
+            return httpx.Response(200, json=detail_jr1)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "acme",
+            {"tenant": "acme", "wd_instance": "wd5", "site": "Careers", "max_pages": 1},
+            client,
+        )
+        jobs = {j.external_id: j for j in connector.list_jobs()}
+        assert jobs["JR1"].workplace_type == "remote"
+        assert jobs["JR2"].workplace_type is None
+        assert connector.fetch_detail(jobs["JR2"]).workplace_type == "onsite"
+        assert connector.fetch_detail(jobs["JR1"]).workplace_type == "remote"
+    finally:
+        client.close()
+
+
+def test_apple_connector_maps_home_office_to_remote() -> None:
+    search_payload = {
+        "res": {
+            "searchResults": [
+                {
+                    "positionId": "p1",
+                    "postingTitle": "Kernel Engineer",
+                    "homeOffice": True,
+                    "locations": [{"name": "Canada", "countryName": "Canada"}],
+                },
+                {
+                    "positionId": "p2",
+                    "postingTitle": "Network Engineer",
+                    "homeOffice": False,
+                    "locations": [{"name": "Cupertino", "countryName": "United States"}],
+                },
+            ]
+        }
+    }
+    detail_payload = {"res": {"homeOffice": True, "description": "Remote role"}}
+    pages: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/search":
+            body = json.loads(request.content.decode("utf-8"))
+            pages.append(body["page"])
+            if body["page"] == 1:
+                return httpx.Response(200, json=search_payload)
+            return httpx.Response(200, json={"res": {"searchResults": []}})
+        if request.url.path == "/api/v1/jobDetails/p2":
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector("apple", "apple", {"queries": ["systems"]}, client)
+        jobs = {j.external_id: j for j in connector.list_jobs()}
+        assert jobs["p1"].workplace_type == "remote"
+        assert jobs["p2"].workplace_type is None
+        assert connector.fetch_detail(jobs["p2"]).workplace_type == "remote"
+    finally:
+        client.close()
+
+
+def test_amazon_connector_marks_virtual_only_remote_but_not_mixed() -> None:
+    search_payload = {
+        "hits": 3,
+        "jobs": [
+            {
+                "id_icims": "z1",
+                "title": "Kernel Engineer",
+                "locations": ["Virtual Location - Canada"],
+                "description": "C++",
+            },
+            {
+                "id_icims": "z2",
+                "title": "Network Engineer",
+                "locations": ["Toronto, ON, CAN", "Virtual Location - Canada"],
+                "description": "C++",
+            },
+            {
+                "id_icims": "z3",
+                "title": "SRE",
+                "location_type": "Virtual",
+                "locations": ["Canada"],
+                "description": "C++",
+            },
+        ],
+    }
+    client = _make_mock_client(lambda req: httpx.Response(200, json=search_payload))
+    try:
+        connector = get_connector("amazon", "amazon", {"max_pages": 1}, client)
+        by_id = {j.external_id: j.workplace_type for j in connector.list_jobs()}
+        assert by_id == {"z1": "remote", "z2": None, "z3": "remote"}
+    finally:
+        client.close()
+
+
+def test_greenhouse_connector_leaves_workplace_type_unset() -> None:
+    list_payload = _load_json("greenhouse_list.json")
+    client = _make_mock_client(lambda req: httpx.Response(200, json=list_payload))
+    try:
+        connector = get_connector(
+            "greenhouse", "cloudflare", {"board_token": "cloudflare"}, client
+        )
+        assert all(j.workplace_type is None for j in connector.list_jobs())
+    finally:
+        client.close()

@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -79,6 +80,9 @@ class Job(Base):
     salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
     salary_currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     salary_raw: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    workplace_type: Mapped[str | None] = mapped_column(
+        String(16), nullable=True, default=None
+    )
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -245,6 +249,9 @@ class Territory(Base):
         JSON, nullable=False, default=dict
     )
     state_abbrev: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    remote_only: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
 
     user: Mapped["User"] = relationship(back_populates="territories")
 

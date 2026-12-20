@@ -71,6 +71,7 @@ def evaluate_pre_detail(
     location_raw: str,
     territories: Sequence[Territory],
     filter_config: FilterConfig,
+    workplace_type: str | None = None,
 ) -> PreDetailResult:
     """Run title exclusion and preliminary territory match before detail fetches."""
     excl = check_title_exclusion(
@@ -82,7 +83,9 @@ def evaluate_pre_detail(
     if excl:
         return PreDetailResult(passed=False, triage_status="filtered_title", filter_reason=excl)
 
-    t_match = match_territories(locations, location_raw, territories)
+    t_match = match_territories(
+        locations, location_raw, territories, workplace_type=workplace_type
+    )
     if t_match.is_placeholder:
         return PreDetailResult(
             passed=True,
@@ -113,6 +116,7 @@ def evaluate_full_job(
     territories: Sequence[Territory],
     filter_config: FilterConfig,
     usd_to_cad: float = 1.38,
+    workplace_type: str | None = None,
 ) -> Stage2Result:
     """Run complete Stage-2 territory, keyword, and salary-floor evaluation."""
     excl = check_title_exclusion(
@@ -133,7 +137,9 @@ def evaluate_full_job(
             salary_status="unlisted",
         )
 
-    t_match = match_territories(locations, location_raw, territories)
+    t_match = match_territories(
+        locations, location_raw, territories, workplace_type=workplace_type
+    )
     if t_match.matched_territory is None:
         return Stage2Result(
             triage_status="filtered_location",

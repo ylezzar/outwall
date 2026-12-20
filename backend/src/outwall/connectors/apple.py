@@ -131,6 +131,8 @@ class AppleConnector(BaseConnector):
                         existing = merged[pos_id]
                         existing.locations = dedupe_preserve_order(existing.locations + row_locs)
                         existing.location_raw = " | ".join(existing.locations)
+                        if row.get("homeOffice") is True:
+                            existing.workplace_type = "remote"
                     else:
                         locs = dedupe_preserve_order(row_locs)
                         merged[pos_id] = NormalizedJob(
@@ -141,6 +143,7 @@ class AppleConnector(BaseConnector):
                             team=team,
                             url=url,
                             posted_date=str(posted_date) if posted_date else None,
+                            workplace_type="remote" if row.get("homeOffice") is True else None,
                             raw_metadata={"locale": locale},
                         )
 
@@ -166,6 +169,9 @@ class AppleConnector(BaseConnector):
         if detail_locs:
             job.locations = dedupe_preserve_order(job.locations + detail_locs)
             job.location_raw = " | ".join(job.locations)
+
+        if res.get("homeOffice") is True:
+            job.workplace_type = "remote"
 
         sections: list[str] = []
         field_labels = [

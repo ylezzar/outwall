@@ -11,6 +11,7 @@ from outwall.connectors.base import (
     NormalizedJob,
     dedupe_preserve_order,
     html_to_text,
+    normalize_workplace_type,
 )
 
 
@@ -142,6 +143,7 @@ class WorkdayConnector(BaseConnector):
                         locations=locs,
                         url=url,
                         posted_date=str(posted) if posted else None,
+                        workplace_type=normalize_workplace_type(row.get("remoteType")),
                         raw_metadata={"external_path": external_path},
                     )
                 )
@@ -189,6 +191,10 @@ class WorkdayConnector(BaseConnector):
             job.url = str(info["externalUrl"]).strip()
         if info.get("postedOn") and not job.posted_date:
             job.posted_date = str(info["postedOn"])
+
+        detail_wt = normalize_workplace_type(info.get("remoteType"))
+        if detail_wt is not None:
+            job.workplace_type = detail_wt
 
         job.detail_fetched = True
         return job

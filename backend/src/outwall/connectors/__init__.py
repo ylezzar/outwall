@@ -16,6 +16,8 @@ from outwall.connectors.base import (
     PortalChallengeError,
     RateLimitError,
     UnsupportedConnectorError,
+    WorkplaceType,
+    normalize_workplace_type,
 )
 from outwall.connectors.greenhouse import GreenhouseConnector
 from outwall.connectors.http_client import PoliteHttpClient
@@ -73,6 +75,8 @@ __all__ = [
     "SmartRecruitersConnector",
     "UnsupportedConnectorError",
     "WorkdayConnector",
+    "WorkplaceType",
     "get_connector",
+    "normalize_workplace_type",
     "supported_connector_types",
 ]
