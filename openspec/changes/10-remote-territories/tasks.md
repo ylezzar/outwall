@@ -29,7 +29,7 @@
 
 ## 7. Full CI Parity Verification
 
-- [ ] 7.1 Confirm all new and updated backend, web, and Apple tests run automatically under `.github/workflows/ci.yml` and `Makefile`, and run `make check`, `make web-check`, and `make apple-check` offline with zero live network calls.
+- [x] 7.1 Confirm all new and updated backend, web, and Apple tests run automatically under `.github/workflows/ci.yml` and `Makefile`, and run `make check`, `make web-check`, and `make apple-check` offline with zero live network calls.
 
 ## Workflow follow-up
 
