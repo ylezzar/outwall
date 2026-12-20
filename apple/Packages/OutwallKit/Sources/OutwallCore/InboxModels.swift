@@ -40,6 +40,7 @@ public enum FlareInboxBucket: String, CaseIterable, Identifiable, Sendable {
         territoryId: String? = nil,
         companyId: String? = nil,
         salaryStatus: SalaryStatusFilter? = nil,
+        workplaceType: String? = nil,
         search: String? = nil,
         limit: Int = 50,
         offset: Int = 0
@@ -67,12 +68,24 @@ public enum FlareInboxBucket: String, CaseIterable, Identifiable, Sendable {
             triageStatus: triageStatus,
             flare: flare,
             salaryStatus: salaryStatus?.rawValue,
+            workplaceType: workplaceType,
             companyId: companyId,
             territoryId: territoryId,
             search: search,
             limit: limit,
             offset: offset
         )
+    }
+}
+
+/// Canonical pill label for a job's normalized `workplace_type`.
+public enum WorkplaceBadge {
+    public static func label(for workplaceType: String?) -> String? {
+        switch workplaceType {
+        case "remote": return "Remote"
+        case "hybrid": return "Hybrid"
+        default: return nil
+        }
     }
 }
 

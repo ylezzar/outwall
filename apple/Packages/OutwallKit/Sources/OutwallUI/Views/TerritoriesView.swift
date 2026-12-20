@@ -45,6 +45,14 @@ public struct TerritoriesView: View {
                                 Text(draft.label)
                                     .font(.headline)
                                     .foregroundStyle(OutwallTheme.slateText)
+                                if draft.remoteOnly {
+                                    Text("Remote Only")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(OutwallTheme.emerald)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(OutwallTheme.emerald.opacity(0.12), in: Capsule())
+                                }
                                 Spacer()
                                 Text("\(draft.currency) \(draft.minBaseSalaryText)")
                                     .font(.subheadline.monospacedDigit().weight(.semibold))
@@ -75,6 +83,14 @@ public struct TerritoriesView: View {
         .navigationTitle("Territories")
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
+                if !viewModel.hasRemoteCanada {
+                    Button {
+                        viewModel.addRemoteCanadaPreset()
+                    } label: {
+                        Label("Add Remote - Canada", systemImage: "globe")
+                    }
+                }
+
                 Button {
                     editingDraft = TerritoryDraft()
                 } label: {
@@ -146,6 +162,7 @@ private struct TerritoryEditorSheet: View {
                 Section("Location Patterns (comma-separated)") {
                     TextField("Match patterns (e.g. toronto, ontario)", text: $draft.patternsText)
                     TextField("Exclude patterns (e.g. intern, contract)", text: $draft.excludePatternsText)
+                    Toggle("Remote Only", isOn: $draft.remoteOnly)
                 }
             }
             .navigationTitle(isNew ? "Add Territory" : "Edit Territory")

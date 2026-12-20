@@ -39,6 +39,21 @@ public struct FlareRowView: View {
                     .font(.subheadline)
                     .foregroundStyle(OutwallTheme.slateMuted)
                     .lineLimit(1)
+
+                if let workplaceBadge = WorkplaceBadge.label(for: job.workplaceType) {
+                    Text(workplaceBadge)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(
+                            job.workplaceType == "remote" ? OutwallTheme.emerald : OutwallTheme.amber
+                        )
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            (job.workplaceType == "remote" ? OutwallTheme.emerald : OutwallTheme.amber)
+                                .opacity(0.14),
+                            in: Capsule()
+                        )
+                }
             }
 
             HStack(spacing: 8) {

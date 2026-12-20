@@ -21,13 +21,15 @@ enum TestFixtures {
         salaryStatus: String = "meets_floor",
         salaryMin: Int? = 220000,
         salaryMax: Int? = 250000,
-        salaryCurrency: String? = "CAD"
+        salaryCurrency: String? = "CAD",
+        workplaceType: String? = nil
     ) -> String {
         let flareVal = flare.map { "\"\($0)\"" } ?? "null"
         let scoreVal = aiScore.map(String.init) ?? "null"
         let salMinVal = salaryMin.map(String.init) ?? "null"
         let salMaxVal = salaryMax.map(String.init) ?? "null"
         let salCurrVal = salaryCurrency.map { "\"\($0)\"" } ?? "null"
+        let workplaceVal = workplaceType.map { "\"\($0)\"" } ?? "null"
 
         return """
         {
@@ -44,6 +46,7 @@ enum TestFixtures {
           "salary_max": \(salMaxVal),
           "salary_currency": \(salCurrVal),
           "salary_raw": null,
+          "workplace_type": \(workplaceVal),
           "first_seen_at": "2026-12-16T10:15:30.123456+00:00",
           "last_seen_at": "2026-12-17T08:00:00Z",
           "matched_territory_id": "terr-toronto",
@@ -95,6 +98,7 @@ enum TestFixtures {
       "salary_max": null,
       "salary_currency": null,
       "salary_raw": null,
+      "workplace_type": null,
       "first_seen_at": "2026-12-16T10:15:30.123456+00:00",
       "last_seen_at": "2026-12-17T08:00:00Z",
       "matched_territory_id": "terr-toronto",
@@ -166,7 +170,8 @@ enum TestFixtures {
         "patterns_json": ["toronto", "ontario"],
         "exclude_patterns_json": ["intern"],
         "ambiguous_city_json": {},
-        "state_abbrev": "ON"
+        "state_abbrev": "ON",
+        "remote_only": false
       }
     ]
     """

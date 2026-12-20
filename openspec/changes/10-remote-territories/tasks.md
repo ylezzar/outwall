@@ -25,7 +25,7 @@
 
 ## 6. Apple Native SwiftUI Parity
 
-- [ ] 6.1 Update `apple/Packages/OutwallKit/Sources/OutwallCore/TerritoriesViewModel.swift` and `apple/Packages/OutwallKit/Sources/OutwallUI/Views/TerritoriesView.swift` to add `remoteOnly`, `Toggle("Remote Only", ...)`, `Remote Only` badge, and one-click `Add Remote - Canada` preset when `remote_canada` is absent; update `FlareRowView.swift` and `JobDetailView.swift` to show `Remote` / `Hybrid` badges; add offline tests in `apple/Packages/OutwallKit/Tests/OutwallKitTests/ScoutHQParityTests.swift` and `OpenAPIClientContractTests.swift`.
+- [x] 6.1 Update `apple/Packages/OutwallKit/Sources/OutwallCore/TerritoriesViewModel.swift` and `apple/Packages/OutwallKit/Sources/OutwallUI/Views/TerritoriesView.swift` to add `remoteOnly`, `Toggle("Remote Only", ...)`, `Remote Only` badge, and one-click `Add Remote - Canada` preset when `remote_canada` is absent; update `FlareRowView.swift` and `JobDetailView.swift` to show `Remote` / `Hybrid` badges; add offline tests in `apple/Packages/OutwallKit/Tests/OutwallKitTests/ScoutHQParityTests.swift` and `OpenAPIClientContractTests.swift`.
 
 ## 7. Full CI Parity Verification
 

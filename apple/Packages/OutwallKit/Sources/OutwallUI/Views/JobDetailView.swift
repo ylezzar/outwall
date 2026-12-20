@@ -104,6 +104,20 @@ public struct JobDetailView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(OutwallTheme.slateMuted)
                 }
+                if let workplaceBadge = WorkplaceBadge.label(for: job.workplaceType) {
+                    Text(workplaceBadge)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(
+                            job.workplaceType == "remote" ? OutwallTheme.emerald : OutwallTheme.amber
+                        )
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            (job.workplaceType == "remote" ? OutwallTheme.emerald : OutwallTheme.amber)
+                                .opacity(0.14),
+                            in: Capsule()
+                        )
+                }
                 if let archetype = job.bestArchetype {
                     Label(archetype, systemImage: "person.text.rectangle")
                         .font(.caption)
