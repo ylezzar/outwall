@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -339,14 +340,30 @@ class WorkAuthorization(BaseModel):
     notes: str | None = None
 
 
+def _slugify_archetype_key(value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
+    return slug[:128] or "archetype"
+
+
 class RoleArchetype(BaseModel):
     """Target candidate role archetype for fit alignment."""
 
+    key: str | None = Field(default=None, max_length=128)
     name: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
+    base_file: str | None = Field(default=None, max_length=512)
     target_titles: list[str] = Field(default_factory=list)
     key_strengths: list[str] = Field(default_factory=list)
+    priority_bullets: list[str] = Field(default_factory=list)
     priority: int = Field(default=100, ge=0)
+
+    @model_validator(mode="after")
+    def _default_key(self) -> RoleArchetype:
+        if not self.key or not self.key.strip():
+            self.key = _slugify_archetype_key(self.name)
+        else:
+            self.key = self.key.strip()
+        return self
 
 
 class SkillCategory(BaseModel):
@@ -381,7 +398,26 @@ class EducationEntry(BaseModel):
     institution: str = Field(..., min_length=1, max_length=255)
     location: str | None = Field(default=None, max_length=128)
     period: str | None = Field(default=None, max_length=128)
+    thesis: str | None = Field(default=None, max_length=1000)
+    thesis_l1: str | None = Field(default=None, max_length=1000)
     note: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _derive_thesis_from_note(self) -> EducationEntry:
+        if not self.thesis and self.note:
+            match = re.match(r"^\s*thesis\s*:\s*(.+)$", self.note, re.IGNORECASE)
+            if match:
+                self.thesis = match.group(1).strip()[:1000]
+        return self
+
+
+class ExperienceBullet(BaseModel):
+    """Structured experience bullet with original per-archetype prose variants."""
+
+    id: str | None = Field(default=None, max_length=128)
+    tags: list[str] = Field(default_factory=list)
+    facts: list[str] = Field(default_factory=list)
+    variants: dict[str, str] = Field(default_factory=dict)
 
 
 class ExperienceHighlight(BaseModel):
@@ -394,6 +430,33 @@ class ExperienceHighlight(BaseModel):
     title_variants: dict[str, str] = Field(default_factory=dict)
     highlights: list[str] = Field(default_factory=list)
     technologies: list[str] = Field(default_factory=list)
+    id: str | None = Field(default=None, max_length=128)
+    bullets: list[ExperienceBullet] = Field(default_factory=list)
+
+
+class PublicationRecord(BaseModel):
+    """Structured publication entry preserving citation and author list."""
+
+    citation: str = Field(..., min_length=1, max_length=2000)
+    authors: str | None = Field(default=None, max_length=1000)
+
+
+class AcademicRole(BaseModel):
+    """Optional academic role entry (research or teaching assistantship)."""
+
+    id: str | None = Field(default=None, max_length=128)
+    title: str = Field(..., min_length=1, max_length=255)
+    company: str | None = Field(default=None, max_length=255)
+    location: str | None = Field(default=None, max_length=128)
+    dates: str | None = Field(default=None, max_length=128)
+    bullets: list[str] = Field(default_factory=list)
+
+
+class OptionalAcademicExperience(BaseModel):
+    """Optional academic experience section kept separate from core experience."""
+
+    include_by_default: bool = False
+    roles: list[AcademicRole] = Field(default_factory=list)
 
 
 class VerifiedFact(BaseModel):
@@ -420,6 +483,10 @@ class DossierUpsertRequest(BaseModel):
     verified_facts: list[VerifiedFact] = Field(default_factory=list)
     education: list[EducationEntry] = Field(default_factory=list)
     publications: list[str] = Field(default_factory=list)
+    publication_records: list[PublicationRecord] = Field(default_factory=list)
+    optional_academic_experience: OptionalAcademicExperience = Field(
+        default_factory=OptionalAcademicExperience
+    )
     non_experience_guardrails: list[NonExperienceGuardrail] = Field(default_factory=list)
     years_of_experience: float | None = Field(default=None, ge=0.0, le=60.0)
     yoe_green_max_overage: int = Field(default=2, ge=0, le=20)
@@ -485,6 +552,10 @@ class DossierResponse(BaseModel):
     verified_facts: list[VerifiedFact] = Field(default_factory=list)
     education: list[EducationEntry] = Field(default_factory=list)
     publications: list[str] = Field(default_factory=list)
+    publication_records: list[PublicationRecord] = Field(default_factory=list)
+    optional_academic_experience: OptionalAcademicExperience = Field(
+        default_factory=OptionalAcademicExperience
+    )
     non_experience_guardrails: list[NonExperienceGuardrail]
     years_of_experience: float | None = None
     yoe_green_max_overage: int = 2
@@ -632,6 +703,8 @@ class CandidateHeaderInput(BaseModel):
     linkedin: str | None = Field(default=None, max_length=255)
     github: str | None = Field(default=None, max_length=255)
     website: str | None = Field(default=None, max_length=255)
+    work_authorization: str | None = Field(default=None, max_length=255)
+    work_authorization_long: str | None = Field(default=None, max_length=500)
 
     @field_validator(
         "full_name",
@@ -641,6 +714,8 @@ class CandidateHeaderInput(BaseModel):
         "linkedin",
         "github",
         "website",
+        "work_authorization",
+        "work_authorization_long",
         mode="before",
     )
     @classmethod

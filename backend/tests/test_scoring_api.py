@@ -247,16 +247,18 @@ non_experience_guardrails:
 def test_dossier_yaml_export_endpoint_round_trip_isolation_and_no_header_io(
     tmp_path: Path,
 ) -> None:
-    canonical_keys = [
+    expected_keys = [
+        "guardrails",
+        "archetypes",
+        "skills",
+        "experience",
+        "optional_academic_experience",
+        "education",
+        "publications",
         "headline",
         "summary",
         "work_authorization",
-        "role_archetypes",
-        "skills",
-        "experience_highlights",
         "verified_facts",
-        "education",
-        "publications",
         "non_experience_guardrails",
         "years_of_experience",
         "yoe_green_max_overage",
@@ -362,14 +364,12 @@ def test_dossier_yaml_export_endpoint_round_trip_isolation_and_no_header_io(
         assert export_json["filename"] == "master_experience.yaml"
         exported_content = export_json["yaml_content"]
         parsed = yaml.safe_load(exported_content)
-        assert list(parsed.keys()) == canonical_keys
-        assert parsed["skills"] == [
-            {
-                "category": "Systems",
-                "items": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "C++", "eBPF"],
-            }
-        ]
+        assert list(parsed.keys()) == expected_keys
+        assert parsed["skills"] == {
+            "Systems": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "C++", "eBPF"],
+        }
         assert "verified_skills" not in parsed
+        assert "contact" not in parsed
         assert "email" not in exported_content.lower()
         assert "phone" not in exported_content.lower()
         assert not header_path.exists()
@@ -390,14 +390,37 @@ def test_dossier_yaml_export_endpoint_round_trip_isolation_and_no_header_io(
             "work_authorization",
             "role_archetypes",
             "skills",
-            "experience_highlights",
             "education",
             "publications",
+            "optional_academic_experience",
             "years_of_experience",
             "yoe_green_max_overage",
             "yoe_amber_max_overage",
         ):
             assert imported_json[field] == original_json[field]
+        source_exp = original_json["experience_highlights"][0]
+        imported_exp = imported_json["experience_highlights"][0]
+        for exp_field in (
+            "organization",
+            "role",
+            "location",
+            "period",
+            "title_variants",
+            "highlights",
+            "technologies",
+        ):
+            assert imported_exp[exp_field] == source_exp[exp_field]
+        assert imported_exp["id"] == "staff_systems_engineer"
+        assert len(imported_exp["bullets"]) == 1
+        assert imported_exp["bullets"][0]["variants"]["telecom"] == (
+            "Designed DPDK packet pipelines"
+        )
+        assert imported_json["publication_records"] == [
+            {
+                "citation": 'Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.',
+                "authors": None,
+            }
+        ]
         assert imported_json["work_authorization"]["us_citizen"] is True
         assert imported_json["work_authorization"]["itar_eligible"] is False
         assert imported_json["work_authorization"]["has_security_clearance"] is False
@@ -442,6 +465,69 @@ def test_dossier_yaml_export_endpoint_round_trip_isolation_and_no_header_io(
         assert export_a_again.status_code == 200
         assert export_a_again.json()["yaml_content"] == exported_content
         assert "User B Headline" not in export_a_again.json()["yaml_content"]
+
+
+def test_dossier_yaml_export_includes_local_header_contact(tmp_path: Path) -> None:
+    yaml_body = """
+contact:
+  name: "Alex Rivera"
+  location: "Vancouver, BC"
+  phone: "+1-555-010-4444"
+  email: "alex.private@example.org"
+  linkedin: "linkedin.com/in/alex-rivera-example"
+  work_authorization: "Canadian Citizen (TN Eligible)"
+  work_authorization_long: "Canadian citizen · Eligible for TN status (USMCA)"
+skills:
+  systems: ["C++", "DPDK"]
+"""
+    for client in _create_client(tmp_path):
+        imported = client.post(
+            "/api/v1/dossier/import-yaml", json={"yaml_content": yaml_body}
+        )
+        assert imported.status_code == 200
+        imported_dump = json.dumps(imported.json())
+        for pii in (
+            "Alex Rivera",
+            "alex.private@example.org",
+            "+1-555-010-4444",
+            "linkedin.com/in/alex-rivera-example",
+        ):
+            assert pii not in imported_dump
+
+        header_path = tmp_path / "resumes" / "local-default_header.json"
+        assert header_path.is_file()
+        header_before = header_path.read_bytes()
+        header_json = json.loads(header_before)
+        assert header_json["work_authorization"] == "Canadian Citizen (TN Eligible)"
+        assert header_json["work_authorization_long"] == (
+            "Canadian citizen · Eligible for TN status (USMCA)"
+        )
+
+        exported = client.get("/api/v1/dossier/export-yaml")
+        assert exported.status_code == 200
+        parsed = yaml.safe_load(exported.json()["yaml_content"])
+        assert parsed["contact"] == {
+            "name": "Alex Rivera",
+            "location": "Vancouver, BC",
+            "phone": "+1-555-010-4444",
+            "email": "alex.private@example.org",
+            "linkedin": "linkedin.com/in/alex-rivera-example",
+            "work_authorization": "Canadian Citizen (TN Eligible)",
+            "work_authorization_long": "Canadian citizen · Eligible for TN status (USMCA)",
+        }
+        assert list(parsed["contact"].keys()) == [
+            "name",
+            "location",
+            "phone",
+            "email",
+            "linkedin",
+            "work_authorization",
+            "work_authorization_long",
+        ]
+        assert header_path.read_bytes() == header_before
+        dossier_json = json.dumps(client.get("/api/v1/dossier").json())
+        assert "alex.private@example.org" not in dossier_json
+        assert "Alex Rivera" not in dossier_json
 
 
 def test_expedition_scoring_hard_rules_and_error_handling(

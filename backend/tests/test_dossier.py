@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from typing import Any
 
 import pytest
 import yaml
@@ -13,12 +14,15 @@ from sqlalchemy.orm import Session
 from outwall.config import get_settings
 from outwall.models import Dossier, User
 from outwall.schemas import (
+    AcademicRole,
     DossierAppendRequest,
     DossierUpsertRequest,
     DossierYamlExportResponse,
     EducationEntry,
     ExperienceHighlight,
     NonExperienceGuardrail,
+    OptionalAcademicExperience,
+    PublicationRecord,
     RoleArchetype,
     SkillCategory,
     VerifiedFact,
@@ -377,7 +381,7 @@ education:
     dates: "2013 - 2017"
 publications:
   - citation: "Rivera, A., et al. 'Zero-Copy NIC Scheduling on Linux.' NetSys Symposium, 2019."
-    authors: ["Alex Rivera", "Jordan Lee"]
+    authors: ["Jordan Lee", "Priya Nair"]
 non_experience:
   - "CUDA kernel development"
 """
@@ -719,21 +723,37 @@ personal_info:
     assert precedence_header.location == "Toronto, ON"
 
 
-_CANONICAL_EXPORT_TOP_LEVEL_KEYS = [
+_ORIGINAL_EXPORT_SECTIONS = [
+    "guardrails",
+    "archetypes",
+    "skills",
+    "experience",
+    "optional_academic_experience",
+    "education",
+    "publications",
+]
+_EXPORT_EXTENSION_KEYS = [
     "headline",
     "summary",
     "work_authorization",
-    "role_archetypes",
-    "skills",
-    "experience_highlights",
     "verified_facts",
-    "education",
-    "publications",
     "non_experience_guardrails",
     "years_of_experience",
     "yoe_green_max_overage",
     "yoe_amber_max_overage",
 ]
+_EXPORT_TOP_LEVEL_KEYS = [*_ORIGINAL_EXPORT_SECTIONS, *_EXPORT_EXTENSION_KEYS]
+_EXPORT_TOP_LEVEL_KEYS_WITH_CONTACT = ["contact", *_EXPORT_TOP_LEVEL_KEYS]
+
+
+def _strip_yaml_strings(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        return [_strip_yaml_strings(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _strip_yaml_strings(item) for key, item in value.items()}
+    return value
 
 
 def _rich_dossier_payload() -> DossierUpsertRequest:
@@ -809,6 +829,25 @@ def _rich_dossier_payload() -> DossierUpsertRequest:
             )
         ],
         publications=['Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.'],
+        publication_records=[
+            PublicationRecord(
+                citation='Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.',
+                authors="Jordan Lee, Priya Nair",
+            )
+        ],
+        optional_academic_experience=OptionalAcademicExperience(
+            include_by_default=True,
+            roles=[
+                AcademicRole(
+                    id="pacific_ra",
+                    title="Research Assistant",
+                    company="Pacific Institute of Technology",
+                    location="Vancouver, BC",
+                    dates="2017 - 2019",
+                    bullets=["Modeled deterministic packet scheduling."],
+                )
+            ],
+        ),
         non_experience_guardrails=[
             NonExperienceGuardrail(
                 skill="CUDA kernel development",
@@ -950,7 +989,7 @@ work_authorization:
     assert legacy.work_authorization.itar_eligible is False
 
 
-def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
+def test_export_dossier_yaml_matches_original_layout_and_omits_derived_fields(
     db_session: Session,
 ) -> None:
     seed_defaults(db_session)
@@ -960,7 +999,7 @@ def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
     assert exported == export_dossier_yaml(dossier)
     loaded = yaml.safe_load(exported)
 
-    assert list(loaded.keys()) == _CANONICAL_EXPORT_TOP_LEVEL_KEYS
+    assert list(loaded.keys()) == _EXPORT_TOP_LEVEL_KEYS
     assert list(loaded["work_authorization"].keys()) == [
         "us_citizen",
         "canadian_citizen",
@@ -972,35 +1011,99 @@ def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
         "itar_eligible",
         "notes",
     ]
-    assert list(loaded["role_archetypes"][0].keys()) == [
-        "name",
-        "description",
-        "target_titles",
-        "key_strengths",
-        "priority",
+    assert list(loaded["archetypes"].keys()) == [
+        "kernel_data_plane",
+        "telemetry_platform",
     ]
-    assert list(loaded["skills"][0].keys()) == ["category", "items"]
-    assert list(loaded["experience_highlights"][0].keys()) == [
-        "organization",
-        "role",
+    assert list(loaded["archetypes"]["kernel_data_plane"].keys()) == [
+        "label",
+        "summary_template",
+        "priority_skills",
+        "target_titles",
+    ]
+    assert loaded["archetypes"]["kernel_data_plane"]["label"] == "Kernel & Data Plane"
+    assert loaded["archetypes"]["kernel_data_plane"]["priority_skills"] == [
+        "DPDK",
+        "eBPF",
+        "C++",
+    ]
+    assert list(loaded["archetypes"]["telemetry_platform"].keys()) == ["label"]
+
+    # Exact skill category names and items, without re-splitting inner commas.
+    assert loaded["skills"] == {
+        "Systems": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "eBPF", "C++"],
+        "Tooling": ["Tools [a, b]", "Go"],
+    }
+
+    experience = loaded["experience"][0]
+    assert list(experience.keys()) == [
+        "id",
+        "title",
+        "title_telecom",
+        "title_systems",
+        "company",
         "location",
-        "period",
-        "title_variants",
-        "highlights",
+        "dates",
+        "bullets",
         "technologies",
+    ]
+    assert experience["id"] == "staff_systems_engineer"
+    assert experience["title"] == "Staff Systems Engineer"
+    assert experience["title_telecom"] == "Senior Packet Systems Engineer"
+    assert experience["title_systems"] == "Senior Kernel Engineer"
+    assert experience["company"] == "Acme Silicon"
+    assert experience["location"] == "Vancouver, BC"
+    assert experience["dates"] == "2022 - Present"
+    assert experience["technologies"] == ["C++", "DPDK (mbuf, memif)", "Linux"]
+    assert len(experience["bullets"]) == 2
+    assert list(experience["bullets"][0].keys()) == [
+        "id",
+        "tags",
+        "facts",
+        "telecom",
+        "systems_networking",
+        "sdn_management",
+        "l1_cloud_ran",
+    ]
+    assert experience["bullets"][0]["id"] == "staff_systems_engineer_b1"
+    assert experience["bullets"][0]["telecom"] == "Designed DPDK packet pipelines"
+
+    assert loaded["optional_academic_experience"] == {
+        "include_by_default": True,
+        "roles": [
+            {
+                "id": "pacific_ra",
+                "title": "Research Assistant",
+                "company": "Pacific Institute of Technology",
+                "location": "Vancouver, BC",
+                "dates": "2017 - 2019",
+                "bullets": ["Modeled deterministic packet scheduling."],
+            }
+        ],
+    }
+    assert list(loaded["education"][0].keys()) == [
+        "degree",
+        "institution",
+        "location",
+        "dates",
+        "thesis",
+    ]
+    assert loaded["education"][0]["thesis"] == "Kernel Dataplanes"
+    assert loaded["publications"] == [
+        {
+            "citation": 'Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.',
+            "authors": "Jordan Lee, Priya Nair",
+        }
+    ]
+    assert loaded["guardrails"] == [
+        "CUDA kernel development: No GPU kernel experience",
+        "SAP ABAP: No ERP work",
     ]
     assert list(loaded["verified_facts"][0].keys()) == [
         "category",
         "statement",
         "tags",
         "source",
-    ]
-    assert list(loaded["education"][0].keys()) == [
-        "degree",
-        "institution",
-        "location",
-        "period",
-        "note",
     ]
     assert list(loaded["non_experience_guardrails"][0].keys()) == [
         "skill",
@@ -1011,15 +1114,6 @@ def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
         "do_not_ask_again",
     ]
 
-    # Exact skill category names and items, without re-splitting inner commas.
-    assert loaded["skills"] == [
-        {
-            "category": "Systems",
-            "items": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "eBPF", "C++"],
-        },
-        {"category": "Tooling", "items": ["Tools [a, b]", "Go"]},
-    ]
-
     for forbidden in (
         "id",
         "user_id",
@@ -1028,20 +1122,15 @@ def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
         "source_format",
         "created_at",
         "updated_at",
+        "role_archetypes",
+        "experience_highlights",
     ):
         assert forbidden not in loaded
-    for section in (
-        "role_archetypes",
-        "skills",
-        "experience_highlights",
-        "verified_facts",
-        "education",
-        "non_experience_guardrails",
-    ):
-        for entry in loaded[section]:
-            assert "id" not in entry
-            assert "created_at" not in entry
-            assert "added_at" not in entry
+    for fact in loaded["verified_facts"]:
+        assert "id" not in fact
+        assert "created_at" not in fact
+    for guardrail in loaded["non_experience_guardrails"]:
+        assert "added_at" not in guardrail
 
 
 def test_export_dossier_yaml_keeps_canonical_keys_for_empty_dossier(
@@ -1051,11 +1140,19 @@ def test_export_dossier_yaml_keeps_canonical_keys_for_empty_dossier(
     dossier = upsert_dossier(db_session, "local-default", DossierUpsertRequest())
     loaded = yaml.safe_load(export_dossier_yaml(dossier))
 
-    assert list(loaded.keys()) == _CANONICAL_EXPORT_TOP_LEVEL_KEYS
+    assert list(loaded.keys()) == _EXPORT_TOP_LEVEL_KEYS
+    assert loaded["guardrails"] == []
+    assert loaded["archetypes"] == {}
+    assert loaded["skills"] == {}
+    assert loaded["experience"] == []
+    assert loaded["optional_academic_experience"] == {
+        "include_by_default": False,
+        "roles": [],
+    }
+    assert loaded["education"] == []
+    assert loaded["publications"] == []
     assert loaded["headline"] is None
     assert loaded["summary"] is None
-    assert loaded["role_archetypes"] == []
-    assert loaded["skills"] == []
     assert loaded["verified_facts"] == []
     assert loaded["non_experience_guardrails"] == []
     assert loaded["years_of_experience"] is None
@@ -1078,11 +1175,24 @@ def test_export_import_round_trip_is_lossless(db_session: Session) -> None:
     assert reimported.work_authorization == source.work_authorization
     assert reimported.role_archetypes == source.role_archetypes
     assert reimported.skills == source.skills
-    assert reimported.experience_highlights == source.experience_highlights
-    assert reimported.experience_highlights[0].title_variants == {
+    source_exp = source.experience_highlights[0]
+    reimported_exp = reimported.experience_highlights[0]
+    assert reimported_exp.id == "staff_systems_engineer"
+    assert reimported_exp.organization == source_exp.organization
+    assert reimported_exp.role == source_exp.role
+    assert reimported_exp.location == source_exp.location
+    assert reimported_exp.period == source_exp.period
+    assert reimported_exp.title_variants == {
         "telecom": "Senior Packet Systems Engineer",
         "systems": "Senior Kernel Engineer",
     }
+    assert reimported_exp.highlights == source_exp.highlights
+    assert reimported_exp.technologies == source_exp.technologies
+    assert [bullet.id for bullet in reimported_exp.bullets] == [
+        "staff_systems_engineer_b1",
+        "staff_systems_engineer_b2",
+    ]
+    assert reimported_exp.bullets[0].variants["l1_cloud_ran"] == "Designed DPDK packet pipelines"
     assert [
         (fact.category, fact.statement, fact.tags, fact.source)
         for fact in reimported.verified_facts
@@ -1092,6 +1202,8 @@ def test_export_import_round_trip_is_lossless(db_session: Session) -> None:
     ]
     assert reimported.education == source.education
     assert reimported.publications == source.publications
+    assert reimported.publication_records == source.publication_records
+    assert reimported.optional_academic_experience == source.optional_academic_experience
     assert [
         guardrail.model_dump(exclude={"added_at"})
         for guardrail in reimported.non_experience_guardrails
@@ -1102,6 +1214,333 @@ def test_export_import_round_trip_is_lossless(db_session: Session) -> None:
     assert reimported.years_of_experience == 5.75
     assert reimported.yoe_green_max_overage == 1
     assert reimported.yoe_amber_max_overage == 3
+
+
+def test_yaml_import_and_export_match_original_master_experience_layout(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    yaml_text = """
+contact:
+  name: "Alex Rivera"
+  location: "Vancouver, BC"
+  phone: "+1-555-010-4444"
+  email: "alex.private@example.org"
+  linkedin: "linkedin.com/in/alex-rivera-example"
+  work_authorization: "Canadian Citizen (TN Eligible)"
+  work_authorization_long: "Canadian citizen · Eligible for TN status (USMCA)"
+guardrails:
+  - "Keep the Northstar role framing strictly around measured core savings."
+  - "Do not claim kernel driver development, board bring-up, or DSP work."
+archetypes:
+  systems_dataplane:
+    label: "Systems & Dataplane C++"
+    base_file: "Resumes/Base/Systems/resume.typ"
+    summary_template: >
+      Senior C++ engineer building multithreaded Linux networking systems.
+    priority_skills:
+      - "Languages and tools"
+      - "Systems, networking and standards"
+      - "Build, test and delivery"
+    priority_bullets:
+      - threading_redesign
+      - ebpf_steering
+skills:
+  languages_and_build:
+    - "C/C++ (C++14/17)"
+    - "Python"
+  networking_and_protocols:
+    - "NETCONF/YANG (over SSH, client & server, libnetconf2, libyang, RFC 5277/8639)"
+experience:
+  - id: northstar_senior_swe
+    title_telecom: "Senior Platform Developer"
+    title_systems: "Senior Platform Developer"
+    company: "Northstar Systems"
+    location: "Halifax, NS"
+    dates: "Jan 2022 – Dec 2024"
+    bullets:
+      - id: threading_redesign
+        tags: [dataplane, dpdk, performance, telecom]
+        facts:
+          - "Moved crypto processing onto worker cores, saving 2 dedicated CPU cores."
+        telecom: >
+          Redesigned user-plane threading on DPDK eventdev with inline processing.
+        systems_networking: >
+          Redesigned worker threading on DPDK eventdev with inline processing.
+        sdn_management: >
+          Redesigned user-plane threading with inline processing.
+        l1_cloud_ran: >
+          Redesigned worker threading on COTS Linux with inline processing.
+      - id: ebpf_steering
+        tags: [telecom, oran, f1ap]
+        facts:
+          - "Led state management and interface ownership for the packet pipeline."
+        telecom: >
+          Led state management and interface ownership for the packet pipeline.
+        systems_networking: >
+          Led control-plane state management and interface ownership.
+        sdn_management: >
+          Led interface ownership and state management for control planes.
+        l1_cloud_ran: >
+          Led state management and interface ownership on COTS Linux.
+  - id: northstar_swe_2
+    title: "Software Developer II"
+    company: "Northstar Systems"
+    location: "Halifax, NS"
+    dates: "Mar 2020 – Dec 2021"
+    bullets:
+      - id: automation_frameworks
+        tags: [testing, python, agile]
+        facts:
+          - "Built automated test frameworks in Python and Robot Framework."
+        telecom: >
+          Built automated regression test frameworks in Python and Robot Framework.
+        systems_networking: >
+          Built automated test frameworks in Python and Robot Framework.
+        sdn_management: >
+          Built automated test frameworks in Python and Robot Framework.
+        l1_cloud_ran: >
+          Built automated regression test frameworks in Python and Robot Framework.
+optional_academic_experience:
+  include_by_default: false
+  roles:
+    - id: harbour_ra
+      title: "Research Assistant"
+      company: "Harbour University"
+      location: "Halifax, NS"
+      dates: "Sep 2017 – Aug 2019"
+      bullets:
+        - >
+          Modeled wireless communication PHY and MAC layers analytically.
+education:
+  - degree: "Master of Applied Science (M.A.Sc.) in Electrical and Computer Engineering"
+    institution: "Harbour University"
+    location: "Halifax, NS"
+    dates: "Sep 2017 – Aug 2019"
+    thesis: "Wireless communication modeling."
+    thesis_l1: "Wireless PHY/MAC modeling with queueing theory and simulation."
+  - degree: "Bachelor of Science (B.Sc.) in Electrical Engineering"
+    institution: "Prairie Institute of Technology"
+    location: "Calgary, AB"
+    dates: "Sep 2013 – Jun 2017"
+publications:
+  - citation: 'Optimization of low-latency systems, Journal of Network Systems, 2021.'
+    authors: "Jordan Lee, Priya Nair"
+"""
+    header = extract_candidate_header_from_yaml(yaml_text)
+    assert header is not None
+    assert header.work_authorization == "Canadian Citizen (TN Eligible)"
+    assert header.work_authorization_long == "Canadian citizen · Eligible for TN status (USMCA)"
+
+    dossier = import_dossier_yaml(db_session, "local-default", yaml_text)
+    resp = dossier_to_response(dossier)
+    assert resp.work_authorization.canadian_citizen is True
+    assert resp.work_authorization.us_work_authorized is True
+    assert resp.work_authorization.notes == "Canadian Citizen (TN Eligible)"
+    assert len(resp.role_archetypes) == 1
+    archetype = resp.role_archetypes[0]
+    assert archetype.key == "systems_dataplane"
+    assert archetype.name == "Systems & Dataplane C++"
+    assert archetype.base_file == "Resumes/Base/Systems/resume.typ"
+    assert archetype.description == (
+        "Senior C++ engineer building multithreaded Linux networking systems."
+    )
+    assert archetype.key_strengths == [
+        "Languages and tools",
+        "Systems, networking and standards",
+        "Build, test and delivery",
+    ]
+    assert archetype.priority_bullets == [
+        "threading_redesign",
+        "ebpf_steering",
+    ]
+    assert [(cat.category, cat.items) for cat in resp.skills] == [
+        ("languages_and_build", ["C/C++ (C++14/17)", "Python"]),
+        (
+            "networking_and_protocols",
+            [
+                "NETCONF/YANG (over SSH, client & server, libnetconf2, libyang, RFC 5277/8639)"
+            ],
+        ),
+    ]
+    assert len(resp.experience_highlights) == 2
+    first_role = resp.experience_highlights[0]
+    assert first_role.id == "northstar_senior_swe"
+    assert first_role.title_variants == {
+        "telecom": "Senior Platform Developer",
+        "systems": "Senior Platform Developer",
+    }
+    assert first_role.role == "Senior Platform Developer"
+    assert first_role.organization == "Northstar Systems"
+    assert first_role.location == "Halifax, NS"
+    assert first_role.period == "Jan 2022 – Dec 2024"
+    assert [bullet.id for bullet in first_role.bullets] == [
+        "threading_redesign",
+        "ebpf_steering",
+    ]
+    assert first_role.bullets[0].tags == ["dataplane", "dpdk", "performance", "telecom"]
+    assert first_role.bullets[0].facts == [
+        "Moved crypto processing onto worker cores, saving 2 dedicated CPU cores."
+    ]
+    assert first_role.bullets[0].variants == {
+        "telecom": "Redesigned user-plane threading on DPDK eventdev with inline processing.",
+        "systems_networking": (
+            "Redesigned worker threading on DPDK eventdev with inline processing."
+        ),
+        "sdn_management": "Redesigned user-plane threading with inline processing.",
+        "l1_cloud_ran": (
+            "Redesigned worker threading on COTS Linux with inline processing."
+        ),
+    }
+    assert first_role.highlights == [
+        "Redesigned user-plane threading on DPDK eventdev with inline processing.",
+        "Led state management and interface ownership for the packet pipeline.",
+    ]
+    assert first_role.technologies == [
+        "dataplane",
+        "dpdk",
+        "performance",
+        "telecom",
+        "oran",
+        "f1ap",
+    ]
+    second_role = resp.experience_highlights[1]
+    assert second_role.id == "northstar_swe_2"
+    assert second_role.role == "Software Developer II"
+    assert second_role.title_variants == {}
+    assert [bullet.id for bullet in second_role.bullets] == ["automation_frameworks"]
+
+    assert resp.optional_academic_experience.include_by_default is False
+    assert [role.id for role in resp.optional_academic_experience.roles] == ["harbour_ra"]
+    academic_role = resp.optional_academic_experience.roles[0]
+    assert academic_role.title == "Research Assistant"
+    assert academic_role.company == "Harbour University"
+    assert academic_role.location == "Halifax, NS"
+    assert academic_role.dates == "Sep 2017 – Aug 2019"
+    assert academic_role.bullets == [
+        "Modeled wireless communication PHY and MAC layers analytically."
+    ]
+    assert resp.education[0].thesis == "Wireless communication modeling."
+    assert resp.education[0].thesis_l1 == (
+        "Wireless PHY/MAC modeling with queueing theory and simulation."
+    )
+    assert resp.education[0].period == "Sep 2017 – Aug 2019"
+    assert resp.education[0].note == "Thesis: Wireless communication modeling."
+    assert resp.education[1].thesis is None
+    assert resp.education[1].thesis_l1 is None
+    assert resp.publication_records == [
+        PublicationRecord(
+            citation=(
+                "Optimization of low-latency systems, "
+                "Journal of Network Systems, 2021."
+            ),
+            authors="Jordan Lee, Priya Nair",
+        )
+    ]
+    assert resp.publications == [
+        "Optimization of low-latency systems, "
+        "Journal of Network Systems, 2021."
+    ]
+
+    exported = export_dossier_yaml(dossier, header=header)
+    assert exported == export_dossier_yaml(dossier, header=header)
+    loaded = yaml.safe_load(exported)
+    original = yaml.safe_load(yaml_text)
+    assert list(loaded.keys()) == _EXPORT_TOP_LEVEL_KEYS_WITH_CONTACT
+    assert loaded["contact"] == original["contact"]
+    assert list(loaded["contact"].keys()) == [
+        "name",
+        "location",
+        "phone",
+        "email",
+        "linkedin",
+        "work_authorization",
+        "work_authorization_long",
+    ]
+    assert loaded["guardrails"] == original["guardrails"]
+    assert list(loaded["archetypes"]["systems_dataplane"].keys()) == [
+        "label",
+        "base_file",
+        "summary_template",
+        "priority_skills",
+        "priority_bullets",
+    ]
+    assert loaded["archetypes"] == _strip_yaml_strings(original["archetypes"])
+    assert loaded["skills"] == original["skills"]
+    assert list(loaded["experience"][0].keys()) == [
+        "id",
+        "title_telecom",
+        "title_systems",
+        "company",
+        "location",
+        "dates",
+        "bullets",
+    ]
+    assert list(loaded["experience"][0]["bullets"][0].keys()) == [
+        "id",
+        "tags",
+        "facts",
+        "telecom",
+        "systems_networking",
+        "sdn_management",
+        "l1_cloud_ran",
+    ]
+    assert list(loaded["experience"][1].keys()) == [
+        "id",
+        "title",
+        "company",
+        "location",
+        "dates",
+        "bullets",
+    ]
+    assert loaded["experience"] == _strip_yaml_strings(original["experience"])
+    assert loaded["optional_academic_experience"] == _strip_yaml_strings(
+        original["optional_academic_experience"]
+    )
+    assert list(loaded["education"][0].keys()) == [
+        "degree",
+        "institution",
+        "location",
+        "dates",
+        "thesis",
+        "thesis_l1",
+    ]
+    assert list(loaded["education"][1].keys()) == [
+        "degree",
+        "institution",
+        "location",
+        "dates",
+    ]
+    assert loaded["education"] == _strip_yaml_strings(original["education"])
+    assert loaded["publications"] == original["publications"]
+
+    reimported = dossier_to_response(
+        import_dossier_yaml(db_session, "local-default", exported)
+    )
+    assert reimported.headline == resp.headline
+    assert reimported.summary == resp.summary
+    assert reimported.work_authorization == resp.work_authorization
+    assert reimported.role_archetypes == resp.role_archetypes
+    assert reimported.skills == resp.skills
+    assert reimported.experience_highlights == resp.experience_highlights
+    assert reimported.optional_academic_experience == resp.optional_academic_experience
+    assert reimported.education == resp.education
+    assert reimported.publications == resp.publications
+    assert reimported.publication_records == resp.publication_records
+    assert [
+        (fact.category, fact.statement, fact.tags, fact.source)
+        for fact in reimported.verified_facts
+    ] == [
+        (fact.category, fact.statement, fact.tags, fact.source)
+        for fact in resp.verified_facts
+    ]
+    assert [
+        guardrail.model_dump(exclude={"added_at"})
+        for guardrail in reimported.non_experience_guardrails
+    ] == [
+        guardrail.model_dump(exclude={"added_at"})
+        for guardrail in resp.non_experience_guardrails
+    ]
 
 
 def test_export_import_round_trip_preserves_null_headline_and_summary(

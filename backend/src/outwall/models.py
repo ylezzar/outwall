@@ -173,6 +173,12 @@ class Dossier(Base):
     publications_json: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list
     )
+    publication_records_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    optional_academic_experience_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     non_experience_guardrails_json: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )

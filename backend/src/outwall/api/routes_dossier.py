@@ -23,7 +23,10 @@ from outwall.services.dossier import (
     import_dossier_yaml,
     upsert_dossier,
 )
-from outwall.tailoring.compiler import save_local_candidate_header
+from outwall.tailoring.compiler import (
+    load_local_candidate_header,
+    save_local_candidate_header,
+)
 
 router = APIRouter(prefix="/api/v1/dossier", tags=["dossier"])
 
@@ -77,9 +80,10 @@ def get_export_dossier_yaml(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Dossier not configured for current user.",
         )
+    header = load_local_candidate_header(user_id, get_settings().tailor_output_dir)
     return DossierYamlExportResponse(
         filename="master_experience.yaml",
-        yaml_content=export_dossier_yaml(dossier),
+        yaml_content=export_dossier_yaml(dossier, header=header),
     )
 
 
