@@ -11,11 +11,13 @@ from outwall.schemas import (
     DossierAppendRequest,
     DossierResponse,
     DossierUpsertRequest,
+    DossierYamlExportResponse,
     DossierYamlImportRequest,
 )
 from outwall.services.dossier import (
     append_to_dossier,
     dossier_to_response,
+    export_dossier_yaml,
     extract_candidate_header_from_yaml,
     get_dossier,
     import_dossier_yaml,
@@ -61,6 +63,24 @@ def patch_dossier(
     """Incrementally append skills, guardrails, verified facts, or experience bullets."""
     dossier = append_to_dossier(db, user_id, payload)
     return dossier_to_response(dossier)
+
+
+@router.get("/export-yaml", response_model=DossierYamlExportResponse)
+def get_export_dossier_yaml(
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+) -> DossierYamlExportResponse:
+    """Export the active user's Dossier as import-compatible master_experience.yaml."""
+    dossier = get_dossier(db, user_id)
+    if dossier is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Dossier not configured for current user.",
+        )
+    return DossierYamlExportResponse(
+        filename="master_experience.yaml",
+        yaml_content=export_dossier_yaml(dossier),
+    )
 
 
 @router.post("/import-yaml", response_model=DossierResponse)

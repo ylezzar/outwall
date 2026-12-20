@@ -463,6 +463,13 @@ class DossierYamlImportRequest(BaseModel):
     yaml_content: str = Field(..., min_length=1)
 
 
+class DossierYamlExportResponse(BaseModel):
+    """Exported master_experience.yaml payload for the active user's Dossier."""
+
+    filename: str
+    yaml_content: str
+
+
 class DossierResponse(BaseModel):
     """Persisted user-scoped candidate Dossier."""
 

@@ -69,11 +69,33 @@ def strip_pii(data: Any) -> Any:
     return data
 
 
+def _split_commas_outside_brackets(text: str) -> list[str]:
+    """Split on commas only at parenthesis/bracket depth zero."""
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    for char in text:
+        if char in "([":
+            depth += 1
+            current.append(char)
+        elif char in ")]":
+            if depth > 0:
+                depth -= 1
+            current.append(char)
+        elif char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    parts.append("".join(current))
+    return parts
+
+
 def _flatten_strings(value: Any) -> list[str]:
     """Flatten nested lists/mappings of skills or tags into deduplicated strings."""
     collected: list[str] = []
     if isinstance(value, str):
-        for part in value.split(","):
+        for part in _split_commas_outside_brackets(value):
             item = part.strip()
             if item:
                 collected.append(item)
@@ -189,6 +211,13 @@ def _parse_experience_bullets(
     return _dedupe_preserve_order(bullets), _flatten_strings(tags), verified_facts
 
 
+def _explicit_bool(raw: dict[str, Any], key: str) -> bool | None:
+    """Return an explicit boolean flag from a mapping, or None when absent."""
+    if key not in raw or raw[key] is None:
+        return None
+    return bool(raw[key])
+
+
 def _parse_work_authorization(raw: Any) -> WorkAuthorization:
     if isinstance(raw, str):
         text = raw.strip()
@@ -215,20 +244,36 @@ def _parse_work_authorization(raw: Any) -> WorkAuthorization:
         if str(c).strip()
     ]
 
-    us_citizen = bool(raw.get("us_citizen")) or bool(
-        {"us", "usa", "united states"} & citizenships
+    raw_us_citizen = _explicit_bool(raw, "us_citizen")
+    us_citizen = (
+        raw_us_citizen
+        if raw_us_citizen is not None
+        else bool({"us", "usa", "united states"} & citizenships)
     )
-    canadian_citizen = bool(raw.get("canadian_citizen")) or bool(
-        {"ca", "can", "canada"} & citizenships
+    raw_canadian_citizen = _explicit_bool(raw, "canadian_citizen")
+    canadian_citizen = (
+        raw_canadian_citizen
+        if raw_canadian_citizen is not None
+        else bool({"ca", "can", "canada"} & citizenships)
     )
-    us_work_authorized = bool(raw.get("us_work_authorized")) or us_citizen or bool(
-        {"us", "usa", "united states"} & authorized_countries
+    raw_us_work_authorized = _explicit_bool(raw, "us_work_authorized")
+    us_work_authorized = (
+        raw_us_work_authorized
+        if raw_us_work_authorized is not None
+        else us_citizen or bool({"us", "usa", "united states"} & authorized_countries)
     )
-    canada_work_authorized = bool(raw.get("canada_work_authorized")) or canadian_citizen or bool(
-        {"ca", "can", "canada"} & authorized_countries
+    raw_canada_work_authorized = _explicit_bool(raw, "canada_work_authorized")
+    canada_work_authorized = (
+        raw_canada_work_authorized
+        if raw_canada_work_authorized is not None
+        else canadian_citizen or bool({"ca", "can", "canada"} & authorized_countries)
     )
-    has_clearance = bool(raw.get("has_security_clearance")) or bool(clearances)
-    itar_eligible = bool(raw.get("itar_eligible")) or us_citizen
+    raw_has_clearance = _explicit_bool(raw, "has_security_clearance")
+    has_clearance = (
+        raw_has_clearance if raw_has_clearance is not None else bool(clearances)
+    )
+    raw_itar_eligible = _explicit_bool(raw, "itar_eligible")
+    itar_eligible = raw_itar_eligible if raw_itar_eligible is not None else us_citizen
 
     return WorkAuthorization(
         us_citizen=us_citizen,
@@ -452,6 +497,12 @@ def _parse_experience_highlights_with_facts(
             continue
 
         title_variants: dict[str, str] = {}
+        raw_variants = entry.get("title_variants")
+        if isinstance(raw_variants, dict):
+            for tk, tv in raw_variants.items():
+                key = str(tk).strip()
+                if key and isinstance(tv, str) and tv.strip():
+                    title_variants[key] = tv.strip()
         for k, v in entry.items():
             key_str = str(k).strip()
             if key_str.startswith("title_") and isinstance(v, str) and v.strip():
@@ -670,12 +721,6 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
         or sanitized.get("archetypes")
         or sanitized.get("target_roles")
     )
-    skills_raw = (
-        sanitized.get("verified_skills")
-        or sanitized.get("skills")
-        or sanitized.get("technical_skills")
-        or sanitized.get("core_skills")
-    )
     experience_raw = (
         sanitized.get("experience_highlights")
         or sanitized.get("experience")
@@ -700,13 +745,33 @@ def parse_experience_yaml(yaml_content: str) -> DossierUpsertRequest:
     )
     education_raw = sanitized.get("education")
     publications_raw = sanitized.get("publications")
+    headline_key_present = any(
+        key in sanitized or key in nested_profile
+        for key in ("headline", "title", "target_title")
+    )
+    summary_key_present = (
+        any(key in sanitized or key in nested_profile for key in ("summary", "positioning"))
+        or isinstance(raw_profile_val, str)
+    )
     parsed_archetypes = _parse_archetypes(archetypes_raw)
-    if not headline_raw and parsed_archetypes:
+    if not headline_raw and not headline_key_present and parsed_archetypes:
         headline_raw = parsed_archetypes[0].name
-    if not summary_raw and parsed_archetypes and parsed_archetypes[0].description:
+    if (
+        not summary_raw
+        and not summary_key_present
+        and parsed_archetypes
+        and parsed_archetypes[0].description
+    ):
         summary_raw = parsed_archetypes[0].description
 
-    categorized_skills = _parse_categorized_skills(skills_raw)
+    categorized_skills = _parse_categorized_skills(sanitized.get("skills"))
+    if not categorized_skills:
+        fallback_skills_raw = (
+            sanitized.get("verified_skills")
+            or sanitized.get("technical_skills")
+            or sanitized.get("core_skills")
+        )
+        categorized_skills = _parse_categorized_skills(fallback_skills_raw)
     explicit_flat = _flatten_strings(sanitized.get("verified_skills"))
     synced_verified = _sync_verified_skills(categorized_skills, explicit_flat)
 
@@ -1034,4 +1099,91 @@ def dossier_to_response(dossier: Dossier) -> DossierResponse:
         source_format=dossier.source_format,
         created_at=dossier.created_at,
         updated_at=dossier.updated_at,
+    )
+
+
+def export_dossier_yaml(dossier: Dossier) -> str:
+    """Serialize a Dossier to deterministic, import-compatible master_experience.yaml content."""
+    response = dossier_to_response(dossier)
+    work_auth = response.work_authorization
+    payload: dict[str, Any] = {
+        "headline": response.headline,
+        "summary": response.summary,
+        "work_authorization": {
+            "us_citizen": work_auth.us_citizen,
+            "canadian_citizen": work_auth.canadian_citizen,
+            "us_work_authorized": work_auth.us_work_authorized,
+            "canada_work_authorized": work_auth.canada_work_authorized,
+            "requires_sponsorship": work_auth.requires_sponsorship,
+            "has_security_clearance": work_auth.has_security_clearance,
+            "security_clearances": list(work_auth.security_clearances),
+            "itar_eligible": work_auth.itar_eligible,
+            "notes": work_auth.notes,
+        },
+        "role_archetypes": [
+            {
+                "name": archetype.name,
+                "description": archetype.description,
+                "target_titles": list(archetype.target_titles),
+                "key_strengths": list(archetype.key_strengths),
+                "priority": archetype.priority,
+            }
+            for archetype in response.role_archetypes
+        ],
+        "skills": [
+            {"category": category.category, "items": list(category.items)}
+            for category in response.skills
+        ],
+        "experience_highlights": [
+            {
+                "organization": experience.organization,
+                "role": experience.role,
+                "location": experience.location,
+                "period": experience.period,
+                "title_variants": dict(experience.title_variants),
+                "highlights": list(experience.highlights),
+                "technologies": list(experience.technologies),
+            }
+            for experience in response.experience_highlights
+        ],
+        "verified_facts": [
+            {
+                "category": fact.category,
+                "statement": fact.statement,
+                "tags": list(fact.tags),
+                "source": fact.source,
+            }
+            for fact in response.verified_facts
+        ],
+        "education": [
+            {
+                "degree": entry.degree,
+                "institution": entry.institution,
+                "location": entry.location,
+                "period": entry.period,
+                "note": entry.note,
+            }
+            for entry in response.education
+        ],
+        "publications": list(response.publications),
+        "non_experience_guardrails": [
+            {
+                "skill": guardrail.skill,
+                "keywords": list(guardrail.keywords),
+                "reason": guardrail.reason,
+                "require_mandatory_context": guardrail.require_mandatory_context,
+                "do_not_claim": guardrail.do_not_claim,
+                "do_not_ask_again": guardrail.do_not_ask_again,
+            }
+            for guardrail in response.non_experience_guardrails
+        ],
+        "years_of_experience": response.years_of_experience,
+        "yoe_green_max_overage": response.yoe_green_max_overage,
+        "yoe_amber_max_overage": response.yoe_amber_max_overage,
+    }
+    return yaml.safe_dump(
+        payload,
+        sort_keys=False,
+        allow_unicode=True,
+        default_flow_style=False,
     )

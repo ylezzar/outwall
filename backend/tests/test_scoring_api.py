@@ -9,11 +9,13 @@ from typing import Any
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from outwall.config import get_settings
 from outwall.connectors import PoliteHttpClient
 from outwall.main import create_app
+from outwall.models import User
 
 
 @pytest.fixture(autouse=True)
@@ -240,6 +242,206 @@ non_experience_guardrails:
         assert updated.status_code == 200
         assert updated.json()["headline"] == "Principal Systems Engineer"
         assert client.get("/api/v1/dossier").json()["source_format"] == "json"
+
+
+def test_dossier_yaml_export_endpoint_round_trip_isolation_and_no_header_io(
+    tmp_path: Path,
+) -> None:
+    canonical_keys = [
+        "headline",
+        "summary",
+        "work_authorization",
+        "role_archetypes",
+        "skills",
+        "experience_highlights",
+        "verified_facts",
+        "education",
+        "publications",
+        "non_experience_guardrails",
+        "years_of_experience",
+        "yoe_green_max_overage",
+        "yoe_amber_max_overage",
+    ]
+    for client in _create_client(tmp_path):
+        missing = client.get("/api/v1/dossier/export-yaml")
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "Dossier not configured for current user."
+        assert client.get("/api/v1/dossier").status_code == 404
+
+        put = client.put(
+            "/api/v1/dossier",
+            json={
+                "headline": "Staff Systems & Networking Engineer",
+                "summary": "Linux kernel networking and DPDK dataplanes.",
+                "work_authorization": {
+                    "us_citizen": True,
+                    "canadian_citizen": False,
+                    "us_work_authorized": True,
+                    "canada_work_authorized": False,
+                    "requires_sponsorship": False,
+                    "has_security_clearance": False,
+                    "security_clearances": ["Public Trust"],
+                    "itar_eligible": False,
+                    "notes": "Explicit flags",
+                },
+                "role_archetypes": [
+                    {
+                        "name": "Kernel & Data Plane",
+                        "description": "Packet processing",
+                        "target_titles": ["Staff Network Engineer"],
+                        "key_strengths": ["DPDK", "C++"],
+                        "priority": 10,
+                    }
+                ],
+                "skills": [
+                    {
+                        "category": "Systems",
+                        "items": [
+                            "DPDK (mbuf, memif, eventdev/DSW, trace)",
+                            "C++",
+                            "eBPF",
+                        ],
+                    }
+                ],
+                "experience_highlights": [
+                    {
+                        "organization": "Acme Silicon",
+                        "role": "Staff Systems Engineer",
+                        "location": "Vancouver, BC",
+                        "period": "2022 - Present",
+                        "title_variants": {
+                            "telecom": "Senior Packet Systems Engineer",
+                            "systems": "Senior Kernel Engineer",
+                        },
+                        "highlights": ["Designed DPDK packet pipelines"],
+                        "technologies": ["C++", "DPDK (mbuf, memif)"],
+                    }
+                ],
+                "verified_facts": [
+                    {
+                        "category": "performance",
+                        "statement": "Achieved 40Gbps line-rate forwarding.",
+                        "tags": ["dpdk"],
+                        "source": "manual",
+                    }
+                ],
+                "education": [
+                    {
+                        "degree": "M.A.Sc. Electrical Engineering",
+                        "institution": "Pacific Institute of Technology",
+                        "location": "Vancouver, BC",
+                        "period": "2017 - 2019",
+                        "note": "Thesis: Kernel Dataplanes",
+                    }
+                ],
+                "publications": ['Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.'],
+                "non_experience_guardrails": [
+                    {
+                        "skill": "CUDA kernel development",
+                        "keywords": ["CUDA"],
+                        "reason": "No GPU kernel experience",
+                        "require_mandatory_context": True,
+                        "do_not_claim": True,
+                        "do_not_ask_again": False,
+                    }
+                ],
+                "years_of_experience": 5.75,
+                "yoe_green_max_overage": 1,
+                "yoe_amber_max_overage": 3,
+            },
+        )
+        assert put.status_code == 200
+        original_json = put.json()
+
+        header_path = tmp_path / "resumes" / "local-default_header.json"
+        assert not header_path.exists()
+
+        export_first = client.get("/api/v1/dossier/export-yaml")
+        assert export_first.status_code == 200
+        export_json = export_first.json()
+        assert export_json["filename"] == "master_experience.yaml"
+        exported_content = export_json["yaml_content"]
+        parsed = yaml.safe_load(exported_content)
+        assert list(parsed.keys()) == canonical_keys
+        assert parsed["skills"] == [
+            {
+                "category": "Systems",
+                "items": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "C++", "eBPF"],
+            }
+        ]
+        assert "verified_skills" not in parsed
+        assert "email" not in exported_content.lower()
+        assert "phone" not in exported_content.lower()
+        assert not header_path.exists()
+
+        export_second = client.get("/api/v1/dossier/export-yaml")
+        assert export_second.status_code == 200
+        assert export_second.json()["yaml_content"] == exported_content
+
+        imported = client.post(
+            "/api/v1/dossier/import-yaml",
+            json={"yaml_content": exported_content},
+        )
+        assert imported.status_code == 200
+        imported_json = imported.json()
+        for field in (
+            "headline",
+            "summary",
+            "work_authorization",
+            "role_archetypes",
+            "skills",
+            "experience_highlights",
+            "education",
+            "publications",
+            "years_of_experience",
+            "yoe_green_max_overage",
+            "yoe_amber_max_overage",
+        ):
+            assert imported_json[field] == original_json[field]
+        assert imported_json["work_authorization"]["us_citizen"] is True
+        assert imported_json["work_authorization"]["itar_eligible"] is False
+        assert imported_json["work_authorization"]["has_security_clearance"] is False
+        assert [
+            (fact["category"], fact["statement"], fact["tags"], fact["source"])
+            for fact in imported_json["verified_facts"]
+        ] == [
+            (fact["category"], fact["statement"], fact["tags"], fact["source"])
+            for fact in original_json["verified_facts"]
+        ]
+        assert [
+            {key: value for key, value in guardrail.items() if key != "added_at"}
+            for guardrail in imported_json["non_experience_guardrails"]
+        ] == [
+            {key: value for key, value in guardrail.items() if key != "added_at"}
+            for guardrail in original_json["non_experience_guardrails"]
+        ]
+        assert imported_json["source_format"] == "yaml"
+        assert not header_path.exists()
+
+        # Per-user isolation: user B cannot export user A's Dossier.
+        with client.app.state.session_factory() as db:  # type: ignore[attr-defined]
+            db.add(User(id="user-b", handle="user-b", display_name="User B"))
+            db.commit()
+        client.app.state.default_user_id = "user-b"  # type: ignore[attr-defined]
+        assert client.get("/api/v1/dossier/export-yaml").status_code == 404
+        put_b = client.put(
+            "/api/v1/dossier",
+            json={"headline": "User B Headline", "verified_skills": ["Rust"]},
+        )
+        assert put_b.status_code == 200
+        export_b = client.get("/api/v1/dossier/export-yaml")
+        assert export_b.status_code == 200
+        assert (
+            yaml.safe_load(export_b.json()["yaml_content"])["headline"]
+            == "User B Headline"
+        )
+        assert "Staff Systems & Networking Engineer" not in export_b.json()["yaml_content"]
+
+        client.app.state.default_user_id = "local-default"  # type: ignore[attr-defined]
+        export_a_again = client.get("/api/v1/dossier/export-yaml")
+        assert export_a_again.status_code == 200
+        assert export_a_again.json()["yaml_content"] == exported_content
+        assert "User B Headline" not in export_a_again.json()["yaml_content"]
 
 
 def test_expedition_scoring_hard_rules_and_error_handling(

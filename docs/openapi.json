@@ -514,6 +514,28 @@
         }
       }
     },
+    "/api/v1/dossier/export-yaml": {
+      "get": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Get Export Dossier Yaml",
+        "description": "Export the active user's Dossier as import-compatible master_experience.yaml.",
+        "operationId": "get_export_dossier_yaml_api_v1_dossier_export_yaml_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierYamlExportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dossier/import-yaml": {
       "post": {
         "tags": [
@@ -2463,6 +2485,25 @@
         "type": "object",
         "title": "DossierUpsertRequest",
         "description": "Create or replace the active user's structured Dossier."
+      },
+      "DossierYamlExportResponse": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "yaml_content": {
+            "type": "string",
+            "title": "Yaml Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "yaml_content"
+        ],
+        "title": "DossierYamlExportResponse",
+        "description": "Exported master_experience.yaml payload for the active user's Dossier."
       },
       "DossierYamlImportRequest": {
         "properties": {

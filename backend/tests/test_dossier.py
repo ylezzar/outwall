@@ -6,13 +6,16 @@ import json
 from datetime import date
 
 import pytest
+import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from outwall.config import get_settings
 from outwall.models import Dossier, User
 from outwall.schemas import (
     DossierAppendRequest,
     DossierUpsertRequest,
+    DossierYamlExportResponse,
     EducationEntry,
     ExperienceHighlight,
     NonExperienceGuardrail,
@@ -23,8 +26,10 @@ from outwall.schemas import (
 )
 from outwall.seed import seed_defaults
 from outwall.services.dossier import (
+    _flatten_strings,
     append_to_dossier,
     dossier_to_response,
+    export_dossier_yaml,
     extract_candidate_header_from_yaml,
     get_dossier,
     import_dossier_yaml,
@@ -712,3 +717,444 @@ personal_info:
     precedence_header = extract_candidate_header_from_yaml(yaml_with_both)
     assert precedence_header is not None
     assert precedence_header.location == "Toronto, ON"
+
+
+_CANONICAL_EXPORT_TOP_LEVEL_KEYS = [
+    "headline",
+    "summary",
+    "work_authorization",
+    "role_archetypes",
+    "skills",
+    "experience_highlights",
+    "verified_facts",
+    "education",
+    "publications",
+    "non_experience_guardrails",
+    "years_of_experience",
+    "yoe_green_max_overage",
+    "yoe_amber_max_overage",
+]
+
+
+def _rich_dossier_payload() -> DossierUpsertRequest:
+    return DossierUpsertRequest(
+        headline="Staff Systems & Networking Engineer",
+        summary="10+ years in Linux kernel networking, C++20, and DPDK dataplanes.",
+        work_authorization=WorkAuthorization(
+            us_citizen=False,
+            canadian_citizen=True,
+            us_work_authorized=False,
+            canada_work_authorized=True,
+            requires_sponsorship=True,
+            has_security_clearance=False,
+            security_clearances=["Reliability Screening"],
+            itar_eligible=False,
+            notes="Canadian citizen; no U.S. work authorization.",
+        ),
+        role_archetypes=[
+            RoleArchetype(
+                name="Kernel & Data Plane",
+                description="High-throughput packet processing and Linux networking",
+                target_titles=["Staff Network Engineer", "Principal Kernel Engineer"],
+                key_strengths=["DPDK", "eBPF", "C++"],
+                priority=10,
+            ),
+            RoleArchetype(name="Telemetry Platform", priority=20),
+        ],
+        skills=[
+            SkillCategory(
+                category="Systems",
+                items=["DPDK (mbuf, memif, eventdev/DSW, trace)", "eBPF", "C++"],
+            ),
+            SkillCategory(category="Tooling", items=["Tools [a, b]", "Go"]),
+        ],
+        verified_skills=["C++", "Python"],
+        experience_highlights=[
+            ExperienceHighlight(
+                organization="Acme Silicon",
+                role="Staff Systems Engineer",
+                location="Vancouver, BC",
+                period="2022 - Present",
+                title_variants={
+                    "telecom": "Senior Packet Systems Engineer",
+                    "systems": "Senior Kernel Engineer",
+                },
+                highlights=[
+                    "Designed DPDK packet pipelines",
+                    "Cut tail latency by 38%",
+                ],
+                technologies=["C++", "DPDK (mbuf, memif)", "Linux"],
+            )
+        ],
+        verified_facts=[
+            VerifiedFact(
+                category="performance",
+                statement="Achieved 40Gbps line-rate forwarding.",
+                tags=["DPDK", "throughput"],
+                source="manual",
+            ),
+            VerifiedFact(
+                category="scope",
+                statement="Mentored four kernel engineers.",
+                source="manual",
+            ),
+        ],
+        education=[
+            EducationEntry(
+                degree="M.A.Sc. Electrical Engineering",
+                institution="Pacific Institute of Technology",
+                location="Vancouver, BC",
+                period="2017 - 2019",
+                note="Thesis: Kernel Dataplanes",
+            )
+        ],
+        publications=['Rivera, A. "Zero-Copy Scheduling." NetSys, 2019.'],
+        non_experience_guardrails=[
+            NonExperienceGuardrail(
+                skill="CUDA kernel development",
+                keywords=["CUDA", "cuBLAS"],
+                reason="No GPU kernel experience",
+                require_mandatory_context=True,
+                do_not_claim=True,
+                do_not_ask_again=True,
+            ),
+            NonExperienceGuardrail(
+                skill="SAP ABAP",
+                reason="No ERP work",
+                require_mandatory_context=False,
+                do_not_claim=True,
+                do_not_ask_again=False,
+            ),
+        ],
+        years_of_experience=5.75,
+        yoe_green_max_overage=1,
+        yoe_amber_max_overage=3,
+    )
+
+
+def test_dossier_yaml_export_response_schema_fields() -> None:
+    schema = DossierYamlExportResponse.model_json_schema()
+    assert set(schema["properties"]) == {"filename", "yaml_content"}
+    assert schema["required"] == ["filename", "yaml_content"]
+    response = DossierYamlExportResponse(
+        filename="master_experience.yaml",
+        yaml_content="headline: Staff Systems Engineer\n",
+    )
+    assert response.filename == "master_experience.yaml"
+    assert response.yaml_content.startswith("headline:")
+
+
+def test_flatten_strings_splits_commas_only_outside_brackets() -> None:
+    assert _flatten_strings("DPDK (mbuf, memif, eventdev/DSW, trace)") == [
+        "DPDK (mbuf, memif, eventdev/DSW, trace)"
+    ]
+    assert _flatten_strings("Tools [a, b]") == ["Tools [a, b]"]
+    assert _flatten_strings("C++, Python, Go") == ["C++", "Python", "Go"]
+    assert _flatten_strings(["C++", "c++", "Python, Go"]) == [
+        "C++",
+        "Python",
+        "Go",
+    ]
+    assert _flatten_strings("Unclosed (a, b") == ["Unclosed (a, b"]
+    assert _flatten_strings("Mismatch ) a, b") == ["Mismatch ) a", "b"]
+
+
+def test_yaml_import_prefers_categorized_skills_and_keeps_flat_fallback() -> None:
+    parsed = parse_experience_yaml(
+        """
+skills:
+  Languages: ["C++", "Go"]
+verified_skills: ["C++", "Python"]
+"""
+    )
+    assert [(cat.category, cat.items) for cat in parsed.skills] == [
+        ("Languages", ["C++", "Go"])
+    ]
+    assert parsed.verified_skills == ["C++", "Python", "Go"]
+
+    list_shape = parse_experience_yaml(
+        """
+skills:
+  - category: Systems
+    items: ["DPDK (mbuf, memif, eventdev/DSW, trace)", "C++"]
+"""
+    )
+    assert [(cat.category, cat.items) for cat in list_shape.skills] == [
+        ("Systems", ["DPDK (mbuf, memif, eventdev/DSW, trace)", "C++"])
+    ]
+
+    flat_only = parse_experience_yaml(
+        """
+verified_skills: ["C++", "Python", "Go"]
+"""
+    )
+    assert [(cat.category, cat.items) for cat in flat_only.skills] == [
+        ("general", ["C++", "Python", "Go"])
+    ]
+    assert flat_only.verified_skills == ["C++", "Python", "Go"]
+
+
+def test_yaml_import_title_variants_alias_and_explicit_work_authorization_flags() -> None:
+    parsed = parse_experience_yaml(
+        """
+work_authorization:
+  us_citizen: true
+  canadian_citizen: false
+  us_work_authorized: false
+  canada_work_authorized: false
+  requires_sponsorship: true
+  has_security_clearance: false
+  security_clearances: ["Secret"]
+  itar_eligible: false
+  notes: "Explicit flags"
+experience_highlights:
+  - organization: "Acme"
+    role: "Staff Systems Engineer"
+    title_variants:
+      telecom: "Senior Packet Systems Engineer"
+      systems: "Senior Kernel Engineer"
+    highlights: ["Built packet pipelines"]
+    technologies: ["C++", "DPDK"]
+"""
+    )
+    assert parsed.work_authorization == WorkAuthorization(
+        us_citizen=True,
+        canadian_citizen=False,
+        us_work_authorized=False,
+        canada_work_authorized=False,
+        requires_sponsorship=True,
+        has_security_clearance=False,
+        security_clearances=["Secret"],
+        itar_eligible=False,
+        notes="Explicit flags",
+    )
+    assert parsed.experience_highlights[0].title_variants == {
+        "telecom": "Senior Packet Systems Engineer",
+        "systems": "Senior Kernel Engineer",
+    }
+
+    # Legacy YAML without explicit flags keeps derived citizenship/clearance behavior.
+    legacy = parse_experience_yaml(
+        """
+work_authorization:
+  citizenships: ["Canada"]
+  authorized_countries: ["Canada", "United States"]
+  clearances: ["Secret"]
+"""
+    )
+    assert legacy.work_authorization.us_citizen is False
+    assert legacy.work_authorization.canadian_citizen is True
+    assert legacy.work_authorization.us_work_authorized is True
+    assert legacy.work_authorization.canada_work_authorized is True
+    assert legacy.work_authorization.has_security_clearance is True
+    assert legacy.work_authorization.itar_eligible is False
+
+
+def test_export_dossier_yaml_uses_canonical_keys_and_omits_derived_fields(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    dossier = upsert_dossier(db_session, "local-default", _rich_dossier_payload())
+
+    exported = export_dossier_yaml(dossier)
+    assert exported == export_dossier_yaml(dossier)
+    loaded = yaml.safe_load(exported)
+
+    assert list(loaded.keys()) == _CANONICAL_EXPORT_TOP_LEVEL_KEYS
+    assert list(loaded["work_authorization"].keys()) == [
+        "us_citizen",
+        "canadian_citizen",
+        "us_work_authorized",
+        "canada_work_authorized",
+        "requires_sponsorship",
+        "has_security_clearance",
+        "security_clearances",
+        "itar_eligible",
+        "notes",
+    ]
+    assert list(loaded["role_archetypes"][0].keys()) == [
+        "name",
+        "description",
+        "target_titles",
+        "key_strengths",
+        "priority",
+    ]
+    assert list(loaded["skills"][0].keys()) == ["category", "items"]
+    assert list(loaded["experience_highlights"][0].keys()) == [
+        "organization",
+        "role",
+        "location",
+        "period",
+        "title_variants",
+        "highlights",
+        "technologies",
+    ]
+    assert list(loaded["verified_facts"][0].keys()) == [
+        "category",
+        "statement",
+        "tags",
+        "source",
+    ]
+    assert list(loaded["education"][0].keys()) == [
+        "degree",
+        "institution",
+        "location",
+        "period",
+        "note",
+    ]
+    assert list(loaded["non_experience_guardrails"][0].keys()) == [
+        "skill",
+        "keywords",
+        "reason",
+        "require_mandatory_context",
+        "do_not_claim",
+        "do_not_ask_again",
+    ]
+
+    # Exact skill category names and items, without re-splitting inner commas.
+    assert loaded["skills"] == [
+        {
+            "category": "Systems",
+            "items": ["DPDK (mbuf, memif, eventdev/DSW, trace)", "eBPF", "C++"],
+        },
+        {"category": "Tooling", "items": ["Tools [a, b]", "Go"]},
+    ]
+
+    for forbidden in (
+        "id",
+        "user_id",
+        "verified_skills",
+        "effective_years_of_experience",
+        "source_format",
+        "created_at",
+        "updated_at",
+    ):
+        assert forbidden not in loaded
+    for section in (
+        "role_archetypes",
+        "skills",
+        "experience_highlights",
+        "verified_facts",
+        "education",
+        "non_experience_guardrails",
+    ):
+        for entry in loaded[section]:
+            assert "id" not in entry
+            assert "created_at" not in entry
+            assert "added_at" not in entry
+
+
+def test_export_dossier_yaml_keeps_canonical_keys_for_empty_dossier(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    dossier = upsert_dossier(db_session, "local-default", DossierUpsertRequest())
+    loaded = yaml.safe_load(export_dossier_yaml(dossier))
+
+    assert list(loaded.keys()) == _CANONICAL_EXPORT_TOP_LEVEL_KEYS
+    assert loaded["headline"] is None
+    assert loaded["summary"] is None
+    assert loaded["role_archetypes"] == []
+    assert loaded["skills"] == []
+    assert loaded["verified_facts"] == []
+    assert loaded["non_experience_guardrails"] == []
+    assert loaded["years_of_experience"] is None
+    assert loaded["yoe_green_max_overage"] == 2
+    assert loaded["yoe_amber_max_overage"] == 4
+
+
+def test_export_import_round_trip_is_lossless(db_session: Session) -> None:
+    seed_defaults(db_session)
+    source_dossier = upsert_dossier(db_session, "local-default", _rich_dossier_payload())
+    source = dossier_to_response(source_dossier)
+    exported = export_dossier_yaml(source_dossier)
+
+    reimported_dossier = import_dossier_yaml(db_session, "local-default", exported)
+    reimported = dossier_to_response(reimported_dossier)
+
+    assert reimported.source_format == "yaml"
+    assert reimported.headline == source.headline
+    assert reimported.summary == source.summary
+    assert reimported.work_authorization == source.work_authorization
+    assert reimported.role_archetypes == source.role_archetypes
+    assert reimported.skills == source.skills
+    assert reimported.experience_highlights == source.experience_highlights
+    assert reimported.experience_highlights[0].title_variants == {
+        "telecom": "Senior Packet Systems Engineer",
+        "systems": "Senior Kernel Engineer",
+    }
+    assert [
+        (fact.category, fact.statement, fact.tags, fact.source)
+        for fact in reimported.verified_facts
+    ] == [
+        (fact.category, fact.statement, fact.tags, fact.source)
+        for fact in source.verified_facts
+    ]
+    assert reimported.education == source.education
+    assert reimported.publications == source.publications
+    assert [
+        guardrail.model_dump(exclude={"added_at"})
+        for guardrail in reimported.non_experience_guardrails
+    ] == [
+        guardrail.model_dump(exclude={"added_at"})
+        for guardrail in source.non_experience_guardrails
+    ]
+    assert reimported.years_of_experience == 5.75
+    assert reimported.yoe_green_max_overage == 1
+    assert reimported.yoe_amber_max_overage == 3
+
+
+def test_export_import_round_trip_preserves_null_headline_and_summary(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    source_dossier = upsert_dossier(
+        db_session,
+        "local-default",
+        DossierUpsertRequest(
+            role_archetypes=[
+                RoleArchetype(
+                    name="Kernel & Data Plane",
+                    description="Derived description that must not replace explicit null summary.",
+                    priority=10,
+                )
+            ]
+        ),
+    )
+    reimported = dossier_to_response(
+        import_dossier_yaml(db_session, "local-default", export_dossier_yaml(source_dossier))
+    )
+    assert reimported.headline is None
+    assert reimported.summary is None
+    assert reimported.role_archetypes[0].name == "Kernel & Data Plane"
+
+
+def test_export_dossier_yaml_has_no_contact_pii_and_leaves_header_file_untouched(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+    header_dir = get_settings().tailor_output_dir
+    header_dir.mkdir(parents=True, exist_ok=True)
+    header_path = header_dir / "local-default_header.json"
+    header_payload = {
+        "full_name": "Alex Rivera",
+        "email": "alex.private@example.org",
+        "phone": "+1-555-010-4444",
+        "location": "123 Secret Header Lane, Ottawa, ON",
+    }
+    header_path.write_text(json.dumps(header_payload), encoding="utf-8")
+    before = header_path.read_bytes()
+
+    dossier = upsert_dossier(db_session, "local-default", _rich_dossier_payload())
+    exported = export_dossier_yaml(dossier)
+
+    for pii_value in (
+        "Alex Rivera",
+        "alex.private@example.org",
+        "+1-555-010-4444",
+        "123 Secret Header Lane, Ottawa, ON",
+    ):
+        assert pii_value not in exported
+    assert "email" not in exported.lower()
+    assert "phone" not in exported.lower()
+    assert header_path.read_bytes() == before
