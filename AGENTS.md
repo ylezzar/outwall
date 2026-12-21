@@ -12,6 +12,7 @@
   - Use Conventional Commits with subject lines `<= 72` characters (target `<= 68`) and body text wrapped at `72` characters.
   - Keep commit history clean and self-contained for rebase-and-merge PRs.
   - Fill out `.github/pull_request_template.md` for every Pull Request.
+  - Do not add AI attribution to commits or Pull Requests. Leave out any `Generated with Freebuff` line and any `Co-Authored-By: Freebuff` trailer. Use the user's name only.
   - Never push without explicit user instruction.
 
 ## Hard Guardrails

@@ -4,7 +4,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -70,6 +70,19 @@ class Settings(BaseSettings):
     scoring_stale_item_ttl_seconds: int = 300
     schedule_lock_ttl_seconds: int = 1800
     scheduler_poll_seconds: float = 15.0
+
+    # Local SQLite snapshots (periodic online backups; copy off-host separately)
+    backup_enabled: bool = True
+    backup_dir: Path = Path("data/backups")
+    backup_interval_hours: float = Field(default=24.0, gt=0)
+    backup_keep: int = Field(default=7, ge=1)
+    backup_poll_seconds: float = Field(default=60.0, gt=0)
+
+    @field_validator("backup_dir", mode="after")
+    @classmethod
+    def _expand_backup_dir(cls, value: Path) -> Path:
+        return value.expanduser()
+
     static_dir: Path | None = None
     public_url: str = "http://localhost:8000"
 
