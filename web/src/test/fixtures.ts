@@ -2,6 +2,7 @@ import type {
   CompanyCheckResponse,
   CompanyResponse,
   DossierResponse,
+  DossierYamlExportResponse,
   ExpeditionResponse,
   ExpeditionScoreResponse,
   HealthResponse,
@@ -585,6 +586,25 @@ export const mockDossier: DossierResponse = {
   publications: [
     'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
   ],
+  publication_records: [
+    {
+      citation: 'Rivera, A., et al. "Zero-Copy Packet Pacing." NetSys Symposium, 2019.',
+      authors: "Alex Rivera, Jordan Lee",
+    },
+  ],
+  optional_academic_experience: {
+    include_by_default: false,
+    roles: [
+      {
+        id: "pacific_ra",
+        title: "Research Assistant",
+        company: "Pacific Institute of Technology",
+        location: "Vancouver, BC",
+        dates: "2017 – 2019",
+        bullets: ["Modeled deterministic packet scheduling algorithms."],
+      },
+    ],
+  },
   non_experience_guardrails: [
     {
       skill: "SAP ABAP",
@@ -603,6 +623,19 @@ export const mockDossier: DossierResponse = {
   source_format: "yaml",
   created_at: "2026-12-10T10:00:00Z",
   updated_at: "2026-12-15T12:00:00Z",
+};
+
+export const mockDossierYamlExport: DossierYamlExportResponse = {
+  filename: "master_experience.yaml",
+  yaml_content: `headline: Staff Systems & Network Platform Engineer
+summary: 10+ years building Linux kernel networking, eBPF observability, and Go/Rust control planes.
+skills:
+  - category: Systems
+    items:
+      - Linux
+      - eBPF
+      - DPDK
+`,
 };
 
 export const sampleValidYaml = `headline: Principal Platform Architect

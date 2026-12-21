@@ -44,6 +44,7 @@ export type VerifiedFact = Schemas["VerifiedFact"];
 export type DossierUpsertRequest = Schemas["DossierUpsertRequest"];
 export type DossierAppendRequest = Schemas["DossierAppendRequest"];
 export type DossierYamlImportRequest = Schemas["DossierYamlImportRequest"];
+export type DossierYamlExportResponse = Schemas["DossierYamlExportResponse"];
 export type DossierResponse = Schemas["DossierResponse"];
 
 export type CandidateHeaderInput = Schemas["CandidateHeaderInput"];

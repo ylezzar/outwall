@@ -11,6 +11,7 @@ import type {
   DossierAppendRequest,
   DossierResponse,
   DossierUpsertRequest,
+  DossierYamlExportResponse,
   DossierYamlImportRequest,
   ExpeditionCreateRequest,
   ExpeditionResponse,
@@ -263,6 +264,10 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  exportDossierYaml(): Promise<DossierYamlExportResponse> {
+    return requestJson<DossierYamlExportResponse>("/api/v1/dossier/export-yaml");
   },
 
   createTailorSession(

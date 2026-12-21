@@ -10,6 +10,10 @@ public final class DossierViewModel {
     public private(set) var needsOnboarding: Bool = false
     public private(set) var isLoading: Bool = false
     public private(set) var isSaving: Bool = false
+    public private(set) var isExporting: Bool = false
+    public private(set) var exportedYAML: String?
+    public private(set) var exportedFilename: String?
+    public private(set) var exportedFileURL: URL?
 
     public var headline: String = ""
     public var summary: String = ""
@@ -24,6 +28,8 @@ public final class DossierViewModel {
     public var experienceHighlights: [ExperienceHighlight] = []
     public var education: [EducationEntry] = []
     public var publications: [String] = []
+    public var publicationRecords: [PublicationRecord] = []
+    public var optionalAcademicExperience: OptionalAcademicExperience = OptionalAcademicExperience()
     public var verifiedFacts: [VerifiedFact] = []
     public var nonExperienceGuardrails: [NonExperienceGuardrail] = []
 
@@ -147,6 +153,8 @@ public final class DossierViewModel {
             verifiedFacts: verifiedFacts,
             education: education,
             publications: publications,
+            publicationRecords: publicationRecords,
+            optionalAcademicExperience: optionalAcademicExperience,
             nonExperienceGuardrails: nonExperienceGuardrails,
             yearsOfExperience: parsedYoe,
             yoeGreenMaxOverage: parsedGreen,
@@ -257,6 +265,35 @@ public final class DossierViewModel {
         }
     }
 
+    @discardableResult
+    public func exportYAML() async -> Bool {
+        isExporting = true
+        errorMessage = nil
+        saveConfirmation = nil
+        defer { isExporting = false }
+
+        do {
+            let exported = try await client.getDossierYAMLExport()
+            let rawName = exported.filename.trimmingCharacters(in: .whitespacesAndNewlines)
+            let filename = rawName.isEmpty
+                ? "master_experience.yaml"
+                : URL(fileURLWithPath: rawName).lastPathComponent
+            let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            try exported.yamlContent.write(to: fileURL, atomically: true, encoding: .utf8)
+            self.exportedYAML = exported.yamlContent
+            self.exportedFilename = filename
+            self.exportedFileURL = fileURL
+            self.saveConfirmation = "Exported \(filename)"
+            return true
+        } catch {
+            self.exportedYAML = nil
+            self.exportedFilename = nil
+            self.exportedFileURL = nil
+            self.errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     private func apply(_ response: DossierResponse) {
         self.dossier = response
         self.needsOnboarding = false
@@ -279,6 +316,8 @@ public final class DossierViewModel {
         self.experienceHighlights = response.experienceHighlights
         self.education = response.education
         self.publications = response.publications
+        self.publicationRecords = response.publicationRecords
+        self.optionalAcademicExperience = response.optionalAcademicExperience
         self.verifiedFacts = response.verifiedFacts
         self.nonExperienceGuardrails = response.nonExperienceGuardrails
     }

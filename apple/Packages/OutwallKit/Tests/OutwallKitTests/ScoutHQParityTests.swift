@@ -60,6 +60,25 @@ struct ScoutHQParityTests {
       ],
       "education": [],
       "publications": [],
+      "publication_records": [
+        {
+          "citation": "Rivera, A. Zero-Copy Scheduling. NetSys, 2019.",
+          "authors": "Alex Rivera, Jordan Lee"
+        }
+      ],
+      "optional_academic_experience": {
+        "include_by_default": false,
+        "roles": [
+          {
+            "id": "pacific_ra",
+            "title": "Research Assistant",
+            "company": "Pacific Institute of Technology",
+            "location": "Vancouver, BC",
+            "dates": "2017 - 2019",
+            "bullets": ["Modeled packet scheduling algorithms."]
+          }
+        ]
+      },
       "non_experience_guardrails": [
         {
           "skill": "CUDA",
@@ -80,6 +99,13 @@ struct ScoutHQParityTests {
       "updated_at": "2026-12-17T10:00:00Z"
     }
     """
+
+    private static let dossierYAMLExportJSON = #"""
+    {
+      "filename": "master_experience.yaml",
+      "yaml_content": "headline: Staff Systems Engineer\nskills:\n  - category: Systems\n    items:\n      - Linux\n"
+    }
+    """#
 
     private static let awaitingTailorSessionJSON = """
     {
@@ -310,6 +336,8 @@ struct ScoutHQParityTests {
         transport.enqueue(jsonString: Self.dossierJSON)
         await vm.loadDossier()
         #expect(vm.effectiveYearsOfExperience == 6)
+        #expect(vm.publicationRecords.first?.authors == "Alex Rivera, Jordan Lee")
+        #expect(vm.optionalAcademicExperience.roles.first?.id == "pacific_ra")
         #expect(vm.experienceBandSummary?.green == "0–8 yrs")
         #expect(vm.experienceBandSummary?.amber == "9–10 yrs")
         #expect(vm.experienceBandSummary?.red == "11+ yrs")
@@ -341,6 +369,67 @@ struct ScoutHQParityTests {
         #expect(bodyObj["years_of_experience"] as? Double == 5.75)
         #expect(bodyObj["yoe_green_max_overage"] as? Int == 2)
         #expect(bodyObj["yoe_amber_max_overage"] as? Int == 4)
+        let records = bodyObj["publication_records"] as? [[String: Any]]
+        #expect(records?.first?["authors"] as? String == "Alex Rivera, Jordan Lee")
+        let academic = bodyObj["optional_academic_experience"] as? [String: Any]
+        let roles = academic?["roles"] as? [[String: Any]]
+        #expect(academic?["include_by_default"] as? Bool == false)
+        #expect(roles?.first?["id"] as? String == "pacific_ra")
+    }
+
+    @Test("DossierViewModel exports YAML via GET /api/v1/dossier/export-yaml and writes a shareable file")
+    @MainActor
+    func dossierYAMLExportSuccess() async throws {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = DossierViewModel(client: client)
+
+        transport.enqueue(jsonString: Self.dossierJSON)
+        await vm.loadDossier()
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+
+        transport.enqueue(jsonString: Self.dossierYAMLExportJSON)
+        let exported = await vm.exportYAML()
+        #expect(exported == true)
+        let request = try #require(transport.recordedRequests.last)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/api/v1/dossier/export-yaml")
+        #expect(vm.isExporting == false)
+        #expect(vm.exportedFilename == "master_experience.yaml")
+        #expect(vm.exportedYAML == "headline: Staff Systems Engineer\nskills:\n  - category: Systems\n    items:\n      - Linux\n")
+        let fileURL = try #require(vm.exportedFileURL)
+        #expect(fileURL.lastPathComponent == "master_experience.yaml")
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == vm.exportedYAML)
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+        #expect(vm.errorMessage == nil)
+    }
+
+    @Test("DossierViewModel surfaces YAML export errors and clears loading state")
+    @MainActor
+    func dossierYAMLExportFailure() async {
+        let transport = MockHTTPTransport()
+        let client = OutwallAPIClient(baseURL: URL(string: "http://localhost:8000")!, transport: transport)
+        let vm = DossierViewModel(client: client)
+
+        transport.enqueue(jsonString: Self.dossierJSON)
+        await vm.loadDossier()
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+
+        transport.enqueue(
+            statusCode: 404,
+            jsonString: #"{"detail":"Dossier not configured for current user."}"#
+        )
+        let exported = await vm.exportYAML()
+        #expect(exported == false)
+        #expect(vm.isExporting == false)
+        #expect(vm.errorMessage?.contains("Dossier not configured for current user.") == true)
+        #expect(vm.exportedYAML == nil)
+        #expect(vm.exportedFilename == nil)
+        #expect(vm.exportedFileURL == nil)
+        #expect(vm.dossier?.headline == "Staff Systems Engineer")
+        let request = transport.recordedRequests.last
+        #expect(request?.method == "GET")
+        #expect(request?.url.path == "/api/v1/dossier/export-yaml")
     }
 
     @Test("ScheduleViewModel loads, saves PUT /api/v1/schedule, and triggers test notifications")

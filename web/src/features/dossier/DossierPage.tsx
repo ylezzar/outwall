@@ -1,9 +1,10 @@
-import { FileUp, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { Download, FileUp, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { useEffect, useState, type ChangeEvent, type DragEvent } from "react";
 import { ApiError } from "../../api/client";
 import {
   useAppendDossier,
   useDossier,
+  useExportDossierYaml,
   useImportDossierYaml,
   useUpsertDossier,
 } from "../../api/queries";
@@ -38,6 +39,11 @@ function dossierToDraft(d?: DossierResponse | null): DossierUpsertRequest {
     verified_facts: d?.verified_facts ?? [],
     education: d?.education ?? [],
     publications: d?.publications ?? [],
+    publication_records: d?.publication_records ?? [],
+    optional_academic_experience: d?.optional_academic_experience ?? {
+      include_by_default: false,
+      roles: [],
+    },
     non_experience_guardrails: d?.non_experience_guardrails ?? [],
     years_of_experience: d?.years_of_experience ?? null,
     yoe_green_max_overage: d?.yoe_green_max_overage ?? 2,
@@ -124,6 +130,7 @@ export function DossierPage() {
   const upsertMutation = useUpsertDossier();
   const appendMutation = useAppendDossier();
   const importYamlMutation = useImportDossierYaml();
+  const exportYamlMutation = useExportDossierYaml();
 
   const [draft, setDraft] = useState<DossierUpsertRequest>(() =>
     dossierToDraft(null),
@@ -221,6 +228,33 @@ export function DossierPage() {
     } catch (err) {
       setErrorMessage(
         err instanceof ApiError ? err.detail : "YAML import failed.",
+      );
+    }
+  };
+
+  const handleExportYaml = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const exported = await exportYamlMutation.mutateAsync();
+      const blob = new Blob([exported.yaml_content], {
+        type: "application/x-yaml",
+      });
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = exported.filename || "master_experience.yaml";
+      document.body.appendChild(anchor);
+      try {
+        anchor.click();
+      } finally {
+        anchor.remove();
+        URL.revokeObjectURL(downloadUrl);
+      }
+      setSuccessMessage(`Downloaded ${anchor.download}.`);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.detail : "YAML export failed.",
       );
     }
   };
@@ -396,7 +430,18 @@ export function DossierPage() {
           />
         </div>
 
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          {dossier && (
+            <button
+              type="button"
+              disabled={exportYamlMutation.isPending}
+              onClick={() => void handleExportYaml()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exportYamlMutation.isPending ? "Exporting..." : "Export Master YAML"}
+            </button>
+          )}
           <button
             type="button"
             disabled={importYamlMutation.isPending}

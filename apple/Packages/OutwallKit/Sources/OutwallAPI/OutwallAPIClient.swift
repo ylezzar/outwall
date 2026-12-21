@@ -62,6 +62,7 @@ public protocol OutwallAPIClientProtocol: Sendable {
     func putDossier(_ request: DossierUpsertRequest) async throws -> DossierResponse
     func patchDossier(_ request: DossierAppendRequest) async throws -> DossierResponse
     func importDossierYAML(_ yamlContent: String) async throws -> DossierResponse
+    func getDossierYAMLExport() async throws -> DossierYamlExportResponse
     func getScoringQueue() async throws -> ScoringQueueStatusResponse
     func scoreAllPending() async throws -> ScoreAllResponse
     func pauseScoringQueue() async throws -> ScoringQueueStatusResponse
@@ -231,6 +232,10 @@ public actor OutwallAPIClient: OutwallAPIClientProtocol {
             path: "/api/v1/dossier/import-yaml",
             body: DossierYamlImportRequest(yamlContent: yamlContent)
         )
+    }
+
+    public func getDossierYAMLExport() async throws -> DossierYamlExportResponse {
+        try await send(method: "GET", path: "/api/v1/dossier/export-yaml")
     }
 
     public func getScoringQueue() async throws -> ScoringQueueStatusResponse {

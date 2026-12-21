@@ -314,6 +314,12 @@ export function useImportDossierYaml() {
   });
 }
 
+export function useExportDossierYaml() {
+  return useMutation({
+    mutationFn: () => apiClient.exportDossierYaml(),
+  });
+}
+
 export function useJobTailorSessions(jobId: string | null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.tailorSessions(jobId ?? ""),

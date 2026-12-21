@@ -514,6 +514,28 @@
         }
       }
     },
+    "/api/v1/dossier/export-yaml": {
+      "get": {
+        "tags": [
+          "dossier"
+        ],
+        "summary": "Get Export Dossier Yaml",
+        "description": "Export the active user's Dossier as import-compatible master_experience.yaml.",
+        "operationId": "get_export_dossier_yaml_api_v1_dossier_export_yaml_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierYamlExportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dossier/import-yaml": {
       "post": {
         "tags": [
@@ -1636,6 +1658,77 @@
   },
   "components": {
     "schemas": {
+      "AcademicRole": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "dates": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dates"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bullets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "AcademicRole",
+        "description": "Optional academic role entry (research or teaching assistantship)."
+      },
       "BatchScoreIngestRequest": {
         "properties": {
           "provider": {
@@ -1786,6 +1879,30 @@
               }
             ],
             "title": "Website"
+          },
+          "work_authorization": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Authorization"
+          },
+          "work_authorization_long": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Authorization Long"
           }
         },
         "type": "object",
@@ -2278,6 +2395,16 @@
             "type": "array",
             "title": "Publications"
           },
+          "publication_records": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRecord"
+            },
+            "type": "array",
+            "title": "Publication Records"
+          },
+          "optional_academic_experience": {
+            "$ref": "#/components/schemas/OptionalAcademicExperience"
+          },
           "non_experience_guardrails": {
             "items": {
               "$ref": "#/components/schemas/NonExperienceGuardrail"
@@ -2425,6 +2552,16 @@
             "type": "array",
             "title": "Publications"
           },
+          "publication_records": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationRecord"
+            },
+            "type": "array",
+            "title": "Publication Records"
+          },
+          "optional_academic_experience": {
+            "$ref": "#/components/schemas/OptionalAcademicExperience"
+          },
           "non_experience_guardrails": {
             "items": {
               "$ref": "#/components/schemas/NonExperienceGuardrail"
@@ -2463,6 +2600,25 @@
         "type": "object",
         "title": "DossierUpsertRequest",
         "description": "Create or replace the active user's structured Dossier."
+      },
+      "DossierYamlExportResponse": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "yaml_content": {
+            "type": "string",
+            "title": "Yaml Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "yaml_content"
+        ],
+        "title": "DossierYamlExportResponse",
+        "description": "Exported master_experience.yaml payload for the active user's Dossier."
       },
       "DossierYamlImportRequest": {
         "properties": {
@@ -2516,6 +2672,30 @@
               }
             ],
             "title": "Period"
+          },
+          "thesis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thesis"
+          },
+          "thesis_l1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thesis L1"
           },
           "note": {
             "anyOf": [
@@ -2914,6 +3094,46 @@
         "title": "ExpeditionStats",
         "description": "Funnel telemetry counters and per-company errors for an expedition."
       },
+      "ExperienceBullet": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "variants": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Variants"
+          }
+        },
+        "type": "object",
+        "title": "ExperienceBullet",
+        "description": "Structured experience bullet with original per-archetype prose variants."
+      },
       "ExperienceHighlight": {
         "properties": {
           "organization": {
@@ -2976,6 +3196,25 @@
             },
             "type": "array",
             "title": "Technologies"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "bullets": {
+            "items": {
+              "$ref": "#/components/schemas/ExperienceBullet"
+            },
+            "type": "array",
+            "title": "Bullets"
           }
         },
         "type": "object",
@@ -4101,6 +4340,25 @@
         "title": "NotificationChannelsStatus",
         "description": "Non-secret configuration status of .env notification adapters."
       },
+      "OptionalAcademicExperience": {
+        "properties": {
+          "include_by_default": {
+            "type": "boolean",
+            "title": "Include By Default",
+            "default": false
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AcademicRole"
+            },
+            "type": "array",
+            "title": "Roles"
+          }
+        },
+        "type": "object",
+        "title": "OptionalAcademicExperience",
+        "description": "Optional academic experience section kept separate from core experience."
+      },
       "PendingBatchJobItem": {
         "properties": {
           "id": {
@@ -4313,8 +4571,48 @@
         "title": "PendingBatchResponse",
         "description": "Batch of pending_flare jobs ordered by pre_score descending."
       },
+      "PublicationRecord": {
+        "properties": {
+          "citation": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Citation"
+          },
+          "authors": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "citation"
+        ],
+        "title": "PublicationRecord",
+        "description": "Structured publication entry preserving citation and author list."
+      },
       "RoleArchetype": {
         "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -4332,6 +4630,18 @@
             ],
             "title": "Description"
           },
+          "base_file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base File"
+          },
           "target_titles": {
             "items": {
               "type": "string"
@@ -4345,6 +4655,13 @@
             },
             "type": "array",
             "title": "Key Strengths"
+          },
+          "priority_bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Priority Bullets"
           },
           "priority": {
             "type": "integer",

@@ -98,6 +98,13 @@ public enum OpenAPIOperations {
             queryParameters: []
         ),
         OpenAPIOperation(
+            id: "get_export_dossier_yaml_api_v1_dossier_export_yaml_get",
+            method: "GET",
+            path: "/api/v1/dossier/export-yaml",
+            pathParameters: [],
+            queryParameters: []
+        ),
+        OpenAPIOperation(
             id: "post_import_dossier_yaml_api_v1_dossier_import_yaml_post",
             method: "POST",
             path: "/api/v1/dossier/import-yaml",
