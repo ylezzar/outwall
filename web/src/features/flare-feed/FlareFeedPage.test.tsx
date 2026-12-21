@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { JobDetailResponse } from "../../api/types";
 import { AppShell } from "../../components/AppShell";
 import {
   mockCompanies,
@@ -19,8 +20,14 @@ function jsonResp(body: unknown, status = 200): Response {
   });
 }
 
-function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
-  const details = structuredClone(mockJobDetails);
+function createFeedFetchMock(
+  options: {
+    failPatch?: boolean;
+    failBulkDismiss?: boolean;
+    details?: Record<string, JobDetailResponse>;
+  } = {},
+) {
+  const details = structuredClone(options.details ?? mockJobDetails);
   details["job-green-1"].tailored_resume_count = 2;
   const calls: Array<{ method: string; url: string; body?: unknown }> = [];
 
@@ -44,6 +51,7 @@ function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
 
+      const sort = url.searchParams.get("sort");
       const filtered = Object.values(details)
         .filter((j) => (!flare ? true : j.flare === flare))
         .filter((j) => (!triage ? true : j.triage_status === triage))
@@ -56,15 +64,64 @@ function createFeedFetchMock(options: { failPatch?: boolean } = {}) {
             ? true
             : j.title.toLowerCase().includes(search) ||
               (j.description_text ?? "").toLowerCase().includes(search),
-        )
-        .map(toJobSummary);
+        );
+      if (sort === "posted_desc") {
+        filtered.sort((a, b) => {
+          const aTime = a.posted_at ? new Date(a.posted_at).getTime() : null;
+          const bTime = b.posted_at ? new Date(b.posted_at).getTime() : null;
+          if (aTime === null && bTime !== null) return -1;
+          if (aTime !== null && bTime === null) return 1;
+          if (aTime !== null && bTime !== null && aTime !== bTime) {
+            return bTime - aTime;
+          }
+          const seenDiff =
+            new Date(b.first_seen_at).getTime() -
+            new Date(a.first_seen_at).getTime();
+          if (seenDiff !== 0) return seenDiff;
+          return a.id.localeCompare(b.id);
+        });
+      }
+      const items = filtered.map(toJobSummary);
 
       return jsonResp({
-        total: filtered.length,
+        total: items.length,
         limit: 50,
         offset: 0,
-        items: filtered,
+        items,
       });
+    }
+
+    if (url.pathname === "/api/v1/jobs/dismiss-bulk" && method === "POST") {
+      if (options.failBulkDismiss) {
+        return jsonResp({ detail: "Database unavailable" }, 500);
+      }
+      const flare = url.searchParams.get("flare");
+      const triage = url.searchParams.get("triage_status");
+      const salaryStatus = url.searchParams.get("salary_status");
+      const workplaceType = url.searchParams.get("workplace_type");
+      const territoryId = url.searchParams.get("territory_id");
+      const companyId = url.searchParams.get("company_id");
+      const search = url.searchParams.get("search")?.toLowerCase();
+      let dismissed = 0;
+      for (const job of Object.values(details)) {
+        if (job.triage_status !== "scored") continue;
+        if (flare && job.flare !== flare) continue;
+        if (triage && job.triage_status !== triage) continue;
+        if (salaryStatus && job.salary_status !== salaryStatus) continue;
+        if (workplaceType && job.workplace_type !== workplaceType) continue;
+        if (territoryId && job.matched_territory_id !== territoryId) continue;
+        if (companyId && job.company_id !== companyId) continue;
+        if (
+          search &&
+          !job.title.toLowerCase().includes(search) &&
+          !(job.description_text ?? "").toLowerCase().includes(search)
+        ) {
+          continue;
+        }
+        job.triage_status = "dismissed";
+        dismissed += 1;
+      }
+      return jsonResp({ dismissed });
     }
 
     const detailMatch = url.pathname.match(/^\/api\/v1\/jobs\/([^/]+)$/);
@@ -114,7 +171,8 @@ describe("FlareFeedPage", () => {
         (c) =>
           c.url.includes("/api/v1/jobs?") &&
           c.url.includes("flare=green") &&
-          c.url.includes("triage_status=scored"),
+          c.url.includes("triage_status=scored") &&
+          c.url.includes("sort=posted_desc"),
       ),
     ).toBe(true);
 
@@ -137,23 +195,47 @@ describe("FlareFeedPage", () => {
     await user.click(screen.getByRole("tab", { name: /Amber Flares/i }));
     await waitFor(() =>
       expect(
-        calls.some((c) => c.url.includes("flare=amber") && c.url.includes("triage_status=scored")),
+        calls.some(
+          (c) =>
+            c.url.includes("flare=amber") &&
+            c.url.includes("triage_status=scored") &&
+            c.url.includes("sort=posted_desc"),
+        ),
       ).toBe(true),
     );
 
     await user.click(screen.getByRole("tab", { name: /Saved/i }));
     await waitFor(() =>
-      expect(calls.some((c) => c.url.includes("triage_status=saved"))).toBe(true),
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("triage_status=saved") &&
+            c.url.includes("sort=posted_desc"),
+        ),
+      ).toBe(true),
     );
 
     await user.click(screen.getByRole("tab", { name: /Applied/i }));
     await waitFor(() =>
-      expect(calls.some((c) => c.url.includes("triage_status=applied"))).toBe(true),
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("triage_status=applied") &&
+            c.url.includes("sort=posted_desc"),
+        ),
+      ).toBe(true),
     );
 
     await user.click(screen.getByRole("tab", { name: /Red Flares/i }));
     await waitFor(() =>
-      expect(calls.some((c) => c.url.includes("flare=red"))).toBe(true),
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("flare=red") &&
+            c.url.includes("triage_status=scored") &&
+            c.url.includes("sort=posted_desc"),
+        ),
+      ).toBe(true),
     );
     expect(
       await screen.findByText(/Requires U\.S\. Citizenship \/ Active TS\/SCI/i),
@@ -388,5 +470,231 @@ describe("FlareFeedPage", () => {
       const last = calls[calls.length - 1];
       expect(last.url).not.toContain("workplace_type=");
     });
+  });
+
+  it("shows formatted listed dates and undated labels in server order", async () => {
+    const user = userEvent.setup();
+    const details = structuredClone(mockJobDetails);
+    details["job-green-2"].posted_at = null;
+    const { calls } = createFeedFetchMock({ details });
+
+    renderWithProviders(<FlareFeedPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Senior Network Telemetry Engineer",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("/api/v1/jobs?") &&
+            c.url.includes("sort=posted_desc"),
+        ),
+      ).toBe(true),
+    );
+    const rowIds = Array.from(document.querySelectorAll("[data-job-id]")).map(
+      (element) => element.getAttribute("data-job-id"),
+    );
+    expect(rowIds).toEqual(["job-green-2", "job-green-1"]);
+    expect(
+      screen.getAllByText("Date not listed").length,
+    ).toBeGreaterThanOrEqual(1);
+
+    await user.keyboard("j");
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Dec 14, 2026").length,
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows Dismiss all only on triage tabs and disables it for empty results", async () => {
+    const user = userEvent.setup();
+    const details = structuredClone(mockJobDetails);
+    delete details["job-red-1"];
+    createFeedFetchMock({ details });
+
+    renderWithProviders(<FlareFeedPage />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Dismiss all/i }),
+      ).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("tab", { name: /Saved/i }));
+    expect(
+      screen.queryByRole("button", { name: /Dismiss all/i }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Applied/i }));
+    expect(
+      screen.queryByRole("button", { name: /Dismiss all/i }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /Amber Flares/i }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Dismiss all/i }),
+      ).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("tab", { name: /Red Flares/i }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Dismiss all/i }),
+      ).toBeDisabled(),
+    );
+  });
+
+  it("opens a scoped dialog with Cancel focus and makes zero API calls on cancel or x", async () => {
+    const user = userEvent.setup();
+    const { calls } = createFeedFetchMock();
+
+    renderWithProviders(<FlareFeedPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Dismiss all/i }));
+    let dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        /Dismiss 2 roles from Green Flares across all pages\./i,
+      ),
+    ).toBeInTheDocument();
+    const cancelButton = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancelButton).toHaveFocus();
+
+    const callsBefore = calls.length;
+    await user.keyboard("x");
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(calls.slice(callsBefore).some((c) => c.method !== "GET")).toBe(
+      false,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Dismiss all/i }));
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(calls.slice(callsBefore).some((c) => c.method !== "GET")).toBe(
+      false,
+    );
+  });
+
+  it("confirms dismiss with active filters and shows the server dismissed count", async () => {
+    const user = userEvent.setup();
+    const { calls } = createFeedFetchMock();
+
+    renderWithProviders(<FlareFeedPage />);
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by Company"), "apple");
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Senior Network Telemetry Engineer",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.includes("company_id=apple"))).toBe(true),
+    );
+
+    await user.click(screen.getByRole("button", { name: /Dismiss all/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText(
+        /Dismiss 1 role from Green Flares with these active filters:/i,
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Company: Apple")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Dismiss 1 role" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.includes("/api/v1/jobs/dismiss-bulk") &&
+            c.url.includes("flare=green") &&
+            c.url.includes("triage_status=scored") &&
+            c.url.includes("company_id=apple"),
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Dismissed 1 role from Green Flares.",
+    );
+    expect(
+      await screen.findByText(/No roles match this view/i),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open with an alert when bulk dismiss fails", async () => {
+    const user = userEvent.setup();
+    createFeedFetchMock({ failBulkDismiss: true });
+
+    renderWithProviders(<FlareFeedPage />);
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Dismiss all/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Dismiss 2 roles" }),
+    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Database unavailable");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
   });
 });

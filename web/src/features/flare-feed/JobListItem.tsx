@@ -2,7 +2,7 @@ import { FileText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { JobSummaryResponse } from "../../api/types";
 import { FlareBadge } from "../../components/FlareBadge";
-import { formatSalaryRange } from "../../lib/format";
+import { formatPostedDate, formatSalaryRange } from "../../lib/format";
 
 interface JobListItemProps {
   job: JobSummaryResponse;
@@ -80,6 +80,7 @@ export function JobListItem({
           </span>
         )}
         <span className="font-mono-tabular text-slate-300">{salaryText}</span>
+        <span className="text-slate-400">{formatPostedDate(job.posted_at)}</span>
         {job.landing_odds && (
           <span className="text-slate-400">· {job.landing_odds}</span>
         )}

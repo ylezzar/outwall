@@ -33,6 +33,10 @@ export type ManualTriageStatus = NonNullable<JobStatusUpdateRequest["triage_stat
 export type ListJobsParams = NonNullable<
   operations["list_jobs_api_v1_jobs_get"]["parameters"]["query"]
 >;
+export type DismissBulkJobsParams = NonNullable<
+  operations["dismiss_bulk_jobs_api_v1_jobs_dismiss_bulk_post"]["parameters"]["query"]
+>;
+export type BulkDismissResponse = Schemas["BulkDismissResponse"];
 export type SalaryStatus = NonNullable<ListJobsParams["salary_status"]>;
 
 export type WorkAuthorization = Schemas["WorkAuthorization"];

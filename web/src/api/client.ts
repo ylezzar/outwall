@@ -1,4 +1,5 @@
 import type {
+  BulkDismissResponse,
   CompanyCheckRequest,
   CompanyCheckResponse,
   CompanyCreate,
@@ -11,6 +12,7 @@ import type {
   DossierAppendRequest,
   DossierResponse,
   DossierUpsertRequest,
+  DismissBulkJobsParams,
   DossierYamlExportResponse,
   DossierYamlImportRequest,
   ExpeditionCreateRequest,
@@ -239,6 +241,14 @@ export const apiClient = {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+  },
+
+  dismissBulkJobs(params: DismissBulkJobsParams): Promise<BulkDismissResponse> {
+    return requestJson<BulkDismissResponse>(
+      "/api/v1/jobs/dismiss-bulk",
+      { method: "POST" },
+      params,
+    );
   },
 
   getDossier(): Promise<DossierResponse> {
