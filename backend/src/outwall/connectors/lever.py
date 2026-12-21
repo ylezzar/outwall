@@ -13,6 +13,7 @@ from outwall.connectors.base import (
     html_to_text,
     normalize_workplace_type,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _LEVER_POSTINGS_URL = "https://api.lever.co/v0/postings/{site}"
 
@@ -123,6 +124,7 @@ class LeverConnector(BaseConnector):
 
             desc = "\n\n".join(sections).strip()
             created_at = row.get("createdAt")
+            posted_raw = str(created_at) if created_at is not None else None
             results.append(
                 NormalizedJob(
                     external_id=ext_id,
@@ -131,7 +133,8 @@ class LeverConnector(BaseConnector):
                     locations=locs,
                     team=team,
                     url=str(row.get("hostedUrl") or row.get("applyUrl") or "").strip(),
-                    posted_date=str(created_at) if created_at is not None else None,
+                    posted_date=posted_raw,
+                    posted_at=parse_posted_at(posted_raw),
                     description_text=desc or None,
                     salary_raw=salary_raw,
                     workplace_type=normalize_workplace_type(row.get("workplaceType")),

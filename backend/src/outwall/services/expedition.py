@@ -32,6 +32,10 @@ def _apply_detail_to_job(job: Job, detailed: NormalizedJob) -> None:
     job.locations_json = detailed.locations
     job.location_raw = detailed.location_raw
     job.url = detailed.url
+    if detailed.posted_date:
+        job.posted_date = detailed.posted_date
+    if detailed.posted_at is not None:
+        job.posted_at = detailed.posted_at
     if detailed.description_text:
         job.description_text = detailed.description_text
     if detailed.salary_raw:
@@ -150,6 +154,7 @@ def run_expedition(
                     team=norm_job.team,
                     url=norm_job.url,
                     posted_date=norm_job.posted_date,
+                    posted_at=norm_job.posted_at,
                     description_text=norm_job.description_text,
                     salary_raw=norm_job.salary_raw,
                     workplace_type=norm_job.workplace_type,
@@ -182,6 +187,8 @@ def run_expedition(
                 job.team = norm_job.team
                 job.url = norm_job.url
                 job.posted_date = norm_job.posted_date
+                if norm_job.posted_at is not None:
+                    job.posted_at = norm_job.posted_at
                 if norm_job.description_text:
                     job.description_text = norm_job.description_text
                 elif job.description_text and (

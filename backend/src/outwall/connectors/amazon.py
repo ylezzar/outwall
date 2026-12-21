@@ -16,6 +16,7 @@ from outwall.connectors.base import (
     html_to_text,
     normalize_workplace_type,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _AMAZON_SEARCH_URL = "https://www.amazon.jobs/en/search.json"
 _AMAZON_DETAIL_URL = "https://www.amazon.jobs/en/jobs/{job_id}.json"
@@ -158,6 +159,7 @@ class AmazonConnector(BaseConnector):
                     or None
                 )
                 posted = row.get("posted_date")
+                posted_raw = str(posted) if posted else None
                 results.append(
                     NormalizedJob(
                         external_id=ext_id,
@@ -166,7 +168,8 @@ class AmazonConnector(BaseConnector):
                         locations=locs,
                         team=team,
                         url=url,
-                        posted_date=str(posted) if posted else None,
+                        posted_date=posted_raw,
+                        posted_at=parse_posted_at(posted_raw),
                         description_text=desc or None,
                         workplace_type=_amazon_workplace_type(row, locs),
                         detail_fetched=bool(desc),

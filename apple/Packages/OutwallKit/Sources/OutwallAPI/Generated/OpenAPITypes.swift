@@ -177,6 +177,29 @@ public struct BatchScoreIngestResponse: Sendable, Codable, Equatable {
     }
 }
 
+/// Result of dismissing every scored job matching a filter scope.
+public struct BulkDismissResponse: Sendable, Codable, Equatable {
+    public var dismissed: Int
+
+    public init(dismissed: Int) {
+        self.dismissed = dismissed
+    }
+
+    public enum CodingKeys: String, CodingKey {
+        case dismissed
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.dismissed = try container.decode(Int.self, forKey: .dismissed)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(dismissed, forKey: .dismissed)
+    }
+}
+
 /// Local-only candidate header fields injected at PDF render time (never sent to LLM).
 public struct CandidateHeaderInput: Sendable, Codable, Equatable {
     public var fullName: String?
@@ -1584,6 +1607,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
     public var team: String?
     public var url: String
     public var postedDate: String?
+    public var postedAt: String?
     public var salaryMin: Int?
     public var salaryMax: Int?
     public var salaryCurrency: String?
@@ -1619,7 +1643,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
     public var resumeAngle: String?
     public var notes: String?
 
-    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date, descriptionText: String? = nil, minBaseFloor: Int? = nil, floorCurrency: String? = nil, bestArchetype: String? = nil, dealbreakers: [String] = [], whyFit: String? = nil, mainGap: String? = nil, resumeAngle: String? = nil, notes: String? = nil) {
+    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date, descriptionText: String? = nil, minBaseFloor: Int? = nil, floorCurrency: String? = nil, bestArchetype: String? = nil, dealbreakers: [String] = [], whyFit: String? = nil, mainGap: String? = nil, resumeAngle: String? = nil, notes: String? = nil) {
         self.id = id
         self.companyId = companyId
         self.externalId = externalId
@@ -1629,6 +1653,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         self.team = team
         self.url = url
         self.postedDate = postedDate
+        self.postedAt = postedAt
         self.salaryMin = salaryMin
         self.salaryMax = salaryMax
         self.salaryCurrency = salaryCurrency
@@ -1675,6 +1700,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         case team
         case url
         case postedDate = "posted_date"
+        case postedAt = "posted_at"
         case salaryMin = "salary_min"
         case salaryMax = "salary_max"
         case salaryCurrency = "salary_currency"
@@ -1722,6 +1748,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         self.team = try container.decodeIfPresent(String.self, forKey: .team)
         self.url = try container.decode(String.self, forKey: .url)
         self.postedDate = try container.decodeIfPresent(String.self, forKey: .postedDate)
+        self.postedAt = try container.decodeIfPresent(String.self, forKey: .postedAt)
         self.salaryMin = try container.decodeIfPresent(Int.self, forKey: .salaryMin)
         self.salaryMax = try container.decodeIfPresent(Int.self, forKey: .salaryMax)
         self.salaryCurrency = try container.decodeIfPresent(String.self, forKey: .salaryCurrency)
@@ -1769,6 +1796,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encodeIfPresent(team, forKey: .team)
         try container.encode(url, forKey: .url)
         try container.encodeIfPresent(postedDate, forKey: .postedDate)
+        try container.encodeIfPresent(postedAt, forKey: .postedAt)
         try container.encodeIfPresent(salaryMin, forKey: .salaryMin)
         try container.encodeIfPresent(salaryMax, forKey: .salaryMax)
         try container.encodeIfPresent(salaryCurrency, forKey: .salaryCurrency)
@@ -1951,6 +1979,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
     public var team: String?
     public var url: String
     public var postedDate: String?
+    public var postedAt: String?
     public var salaryMin: Int?
     public var salaryMax: Int?
     public var salaryCurrency: String?
@@ -1977,7 +2006,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
     public var appliedTailorSessionId: String?
     public var updatedAt: Date
 
-    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date) {
+    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date) {
         self.id = id
         self.companyId = companyId
         self.externalId = externalId
@@ -1987,6 +2016,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         self.team = team
         self.url = url
         self.postedDate = postedDate
+        self.postedAt = postedAt
         self.salaryMin = salaryMin
         self.salaryMax = salaryMax
         self.salaryCurrency = salaryCurrency
@@ -2024,6 +2054,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         case team
         case url
         case postedDate = "posted_date"
+        case postedAt = "posted_at"
         case salaryMin = "salary_min"
         case salaryMax = "salary_max"
         case salaryCurrency = "salary_currency"
@@ -2062,6 +2093,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         self.team = try container.decodeIfPresent(String.self, forKey: .team)
         self.url = try container.decode(String.self, forKey: .url)
         self.postedDate = try container.decodeIfPresent(String.self, forKey: .postedDate)
+        self.postedAt = try container.decodeIfPresent(String.self, forKey: .postedAt)
         self.salaryMin = try container.decodeIfPresent(Int.self, forKey: .salaryMin)
         self.salaryMax = try container.decodeIfPresent(Int.self, forKey: .salaryMax)
         self.salaryCurrency = try container.decodeIfPresent(String.self, forKey: .salaryCurrency)
@@ -2100,6 +2132,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encodeIfPresent(team, forKey: .team)
         try container.encode(url, forKey: .url)
         try container.encodeIfPresent(postedDate, forKey: .postedDate)
+        try container.encodeIfPresent(postedAt, forKey: .postedAt)
         try container.encodeIfPresent(salaryMin, forKey: .salaryMin)
         try container.encodeIfPresent(salaryMax, forKey: .salaryMax)
         try container.encodeIfPresent(salaryCurrency, forKey: .salaryCurrency)
