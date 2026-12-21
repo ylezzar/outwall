@@ -16,6 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OUTWALL_STATIC_DIR=/app/static \
     OUTWALL_SEED_FILE=/app/backend/seed/defaults.json \
     OUTWALL_TAILOR_OUTPUT_DIR=/app/data/resumes \
+    OUTWALL_BACKUP_DIR=/app/backups \
     OUTWALL_DATABASE_URL=sqlite+pysqlite:////app/data/outwall.db
 
 WORKDIR /app
@@ -42,7 +43,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY --from=web-builder /build/web/dist /app/static
 
-RUN mkdir -p /app/data \
+RUN mkdir -p /app/data /app/backups \
     && printf '#!/bin/sh\nset -e\nalembic -c /app/backend/alembic.ini upgrade head\nexec uvicorn outwall.main:app --host 0.0.0.0 --port 8000 --workers 1\n' > /app/entrypoint.sh \
     && chmod +x /app/entrypoint.sh
 

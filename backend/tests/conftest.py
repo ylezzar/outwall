@@ -23,6 +23,17 @@ def disable_background_workers_by_default(
 
 
 @pytest.fixture(autouse=True)
+def isolate_backup_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Generator[None, None, None]:
+    """Keep test-generated database snapshots isolated from data/backups."""
+    monkeypatch.setenv("OUTWALL_BACKUP_DIR", str(tmp_path / "backups"))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def isolate_tailor_output_dir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> Generator[None, None, None]:

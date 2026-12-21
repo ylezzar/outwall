@@ -79,6 +79,59 @@ docker-compose logs -f outwall
 docker-compose down
 ```
 
+### 4. Local Database Backups
+
+Outwall takes periodic validated snapshots of the SQLite database using the SQLite online backup API. Each snapshot includes committed WAL writes, passes `PRAGMA integrity_check`, and is published atomically as a single file named `outwall-YYYYMMDD-HHMMSS.db` (UTC).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `OUTWALL_BACKUP_ENABLED` | `true` | Turn periodic snapshots on or off |
+| `OUTWALL_BACKUP_DIR` | `data/backups` | Snapshot folder for local runs; host folder mapped to `/app/backups` in Docker |
+| `OUTWALL_BACKUP_INTERVAL_HOURS` | `24` | Hours between snapshots |
+| `OUTWALL_BACKUP_KEEP` | `7` | Number of recent worker snapshots to keep |
+| `OUTWALL_BACKUP_POLL_SECONDS` | `60` | How often the worker checks whether a snapshot is due |
+
+`docker-compose.yml` maps host `${OUTWALL_BACKUP_DIR:-./data/backups}` to `/app/backups` and sets `OUTWALL_BACKUP_DIR=/app/backups` inside the container. Snapshots therefore live outside the `outwall_data` database volume and survive container recreation or volume loss. Retention only deletes files that match the worker pattern, so manual backups such as `outwall-docker-*.db` stay in place. The worker only runs for file-backed SQLite databases; PostgreSQL setups are skipped.
+
+#### Use an iCloud Drive synced folder
+
+You can point `OUTWALL_BACKUP_DIR` at an iCloud Drive folder (or any synced or mounted folder).
+
+1. Create the folder first, for example `Outwall Backups` in iCloud Drive.
+2. Set its full absolute path in `.env`. Quote the value because the iCloud path contains spaces:
+
+   ```env
+   OUTWALL_BACKUP_DIR="/Users/<your-mac-user>/Library/Mobile Documents/com~apple~CloudDocs/Outwall Backups"
+   ```
+
+3. Restart the stack with `docker-compose up -d`.
+
+Docker Compose does not expand `~`, so use a full absolute path in `.env` for Docker. A local (non-Docker) server can use a leading `~`, for example `OUTWALL_BACKUP_DIR=~/Library/Mobile Documents/com~apple~CloudDocs/Outwall Backups`; the app expands it with your home directory.
+
+Create the host folder before starting Docker so the mount uses your folder. If the snapshot folder stays empty or the logs show a permission error, grant Docker Desktop, Colima, or OrbStack access to iCloud Drive in macOS System Settings (Files & Folders or Full Disk Access), or use the default `./data/backups` folder and copy it manually.
+
+Outwall does not upload backups to a cloud service. iCloud Drive syncs the folder asynchronously after snapshots are written. The worker writes a hidden temporary file, verifies it, then renames it to the final `.db` file; a failed write leaves no snapshot and retries on later polls. Retention deletes old worker snapshots in the configured folder, and iCloud Drive syncs the deletion; manual files such as `outwall-docker-*.db` and `outwall-local-*.db` stay. Sync delays and conflicts are handled by iCloud Drive, not Outwall. Backups cover the SQLite database only; `data/resumes/`, `data/resumes/local-default_header.json`, and `.env` need a separate copy.
+
+#### Restore a snapshot (Docker/SQLite)
+
+```bash
+# 1. Stop the app so no process holds the old database or WAL files
+docker-compose stop outwall
+
+# 2. Replace the database in the outwall_data volume with the chosen snapshot.
+# /app/backups is the host backup folder mapped by docker-compose.yml
+# (default ./data/backups, or your iCloud Drive folder).
+docker-compose run --rm --no-deps \
+  --entrypoint sh outwall -c \
+  'rm -f /app/data/outwall.db /app/data/outwall.db-wal /app/data/outwall.db-shm && \
+   cp /app/backups/outwall-YYYYMMDD-HHMMSS.db /app/data/outwall.db'
+
+# 3. Start the app again
+docker-compose start outwall
+```
+
+For a local (non-Docker) server, stop the server, remove `data/outwall.db-wal` and `data/outwall.db-shm`, copy the chosen snapshot from `OUTWALL_BACKUP_DIR` (or `data/backups` by default) over `data/outwall.db`, and start the server again.
+
 ## Development & Testing
 
 ```bash

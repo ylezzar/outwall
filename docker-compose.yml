@@ -11,8 +11,12 @@ services:
     environment:
       OUTWALL_STATIC_DIR: /app/static
       OUTWALL_DATABASE_URL: ${DATABASE_URL:-sqlite+pysqlite:////app/data/outwall.db}
+      OUTWALL_BACKUP_DIR: /app/backups
     volumes:
       - outwall_data:/app/data
+      - type: bind
+        source: "${OUTWALL_BACKUP_DIR:-./data/backups}"
+        target: /app/backups
     restart: unless-stopped
     healthcheck:
       test:

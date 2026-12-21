@@ -27,6 +27,7 @@ from outwall.config import get_settings
 from outwall.connectors import PoliteHttpClient
 from outwall.database import Base, create_db_engine, create_session_factory
 from outwall.seed import seed_defaults
+from outwall.worker.backup import BackupWorker
 from outwall.worker.runner import ScoringWorker
 from outwall.worker.scheduler import ExpeditionScheduler
 
@@ -85,6 +86,10 @@ def create_app(
             settings=settings,
             scoring_worker=worker,
         )
+        backup_worker = BackupWorker(
+            database_url=resolved_db_url,
+            settings=settings,
+        )
         app.state.engine = engine
         app.state.session_factory = session_factory
         app.state.http_client = client
@@ -95,14 +100,17 @@ def create_app(
         app.state.default_user_id = settings.default_user_id
         app.state.scoring_worker = worker
         app.state.scheduler = scheduler
+        app.state.backup_worker = backup_worker
 
         if workers_enabled:
+            backup_worker.start()
             worker.start()
             scheduler.start()
         try:
             yield
         finally:
             if workers_enabled:
+                backup_worker.stop()
                 scheduler.stop()
                 worker.stop()
             if owns_http_client:
