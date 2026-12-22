@@ -40,6 +40,10 @@ def normalize_workplace_type(raw: object) -> WorkplaceType | None:
 class ConnectorError(Exception):
     """Raised when an ATS portal request fails or returns unexpected data."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class PortalChallengeError(ConnectorError):
     """Raised when an ATS portal responds with a Cloudflare or anti-bot challenge."""

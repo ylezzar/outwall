@@ -432,6 +432,38 @@ def test_workday_check_fails_fast_on_429_without_retry_amplification() -> None:
         client.close()
 
 
+def test_http_client_paces_myworkdaysite_in_shared_workday_bucket() -> None:
+    now = 100.0
+    sleeps: list[float] = []
+
+    def fake_monotonic() -> float:
+        return now
+
+    def fake_sleep(seconds: float) -> None:
+        nonlocal now
+        sleeps.append(seconds)
+        now += seconds
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True})
+
+    client = PoliteHttpClient(
+        min_interval_seconds=0.25,
+        workday_min_interval_seconds=1.5,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        sleep_fn=fake_sleep,
+        monotonic_fn=fake_monotonic,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        client.get_json("https://wd3.myworkdaysite.com/wday/cxs/mdlz/External/jobs")
+        client.get_json("https://wd5.myworkdaysite.com/wday/cxs/guidewire/external/jobs")
+        assert sleeps == [1.5]
+    finally:
+        client.close()
+
+
 def test_http_client_isolates_cookies_across_requests() -> None:
     seen_cookie_headers: list[str | None] = []
 
@@ -1131,3 +1163,136 @@ def test_workday_connector_uses_detail_only_posted_date(
         client.close()
     assert detailed.posted_date == "Posted 2 Days Ago"
     assert detailed.posted_at == datetime(2026, 12, 19, tzinfo=UTC)
+
+
+# ---------------------------------------------------------------------------
+# Slice 14: Workday tenant/host compatibility and config diagnostics
+# ---------------------------------------------------------------------------
+
+
+def test_workday_underscore_tenant_derives_hyphenated_host() -> None:
+    list_payload = _load_json("workday_list.json")
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.url.path))
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "ribbon",
+            {
+                "tenant": "vhr_genband",
+                "wd_instance": "wd1",
+                "site": "ribboncareers",
+                "limit": 20,
+                "max_pages": 1,
+            },
+            client,
+        )
+        assert connector.check().ok is True
+        assert seen[0] == (
+            "vhr-genband.wd1.myworkdayjobs.com",
+            "/wday/cxs/vhr_genband/ribboncareers/jobs",
+        )
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3
+        assert jobs[0].url.startswith(
+            "https://vhr-genband.wd1.myworkdayjobs.com/en-US/ribboncareers/"
+        )
+    finally:
+        client.close()
+
+
+def test_workday_myworkdaysite_host_override_and_public_urls() -> None:
+    list_payload = _load_json("workday_list.json")
+    seen: list[tuple[str, str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.url.path, dict(request.headers)))
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "guidewire",
+            {
+                "tenant": "guidewire",
+                "wd_instance": "wd5",
+                "site": "external",
+                "host": "wd5.myworkdaysite.com",
+                "limit": 20,
+                "max_pages": 1,
+            },
+            client,
+        )
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3
+        assert jobs[0].url.startswith(
+            "https://wd5.myworkdaysite.com/en-US/recruiting/guidewire/external/"
+        )
+        host, path, headers = seen[0]
+        assert host == "wd5.myworkdaysite.com"
+        assert path == "/wday/cxs/guidewire/external/jobs"
+        assert headers.get("origin") == "https://wd5.myworkdaysite.com"
+        assert (
+            headers.get("referer")
+            == "https://wd5.myworkdaysite.com/en-US/recruiting/guidewire/external"
+        )
+    finally:
+        client.close()
+
+
+def test_workday_422_returns_actionable_config_error() -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(422, text="Unprocessable Entity")
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        connector = get_connector(
+            "workday",
+            "acme",
+            {"tenant": "acme", "wd_instance": "wd5", "site": "Careers"},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is False
+        error = health.error or ""
+        assert "HTTP 422" in error
+        assert "tenant 'acme'" in error
+        assert "wd_instance 'wd5'" in error
+        assert "site 'Careers'" in error
+
+        calls = 0
+        with pytest.raises(ConnectorError) as exc_info:
+            connector.list_jobs()
+        assert exc_info.value.status_code == 422
+        assert "tenant 'acme'" in str(exc_info.value)
+        assert calls == 1
+
+        from outwall.connectors import NormalizedJob
+
+        calls = 0
+        job = NormalizedJob(
+            external_id="JR1",
+            title="Kernel Engineer",
+            raw_metadata={"external_path": "/job/CA/Kernel_JR1"},
+        )
+        with pytest.raises(ConnectorError) as detail_exc:
+            connector.fetch_detail(job)
+        assert detail_exc.value.status_code == 422
+        assert "tenant 'acme'" in str(detail_exc.value)
+        assert calls == 1
+    finally:
+        client.close()

@@ -22,6 +22,7 @@ from outwall.connectors.base import (
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 _MAX_RETRY_AFTER_SECONDS = 30.0
 _WORKDAY_BUCKET = "myworkdayjobs.com"
+_WORKDAY_DOMAIN_SUFFIXES = (".myworkdayjobs.com", ".myworkdaysite.com")
 
 
 class _StatelessCookies(httpx.Cookies):
@@ -124,7 +125,7 @@ class PoliteHttpClient:
 
     def _rate_limit_bucket(self, url: str) -> tuple[str, float]:
         host = urlparse(url).netloc.lower()
-        if host == _WORKDAY_BUCKET or host.endswith(f".{_WORKDAY_BUCKET}"):
+        if any(host.endswith(suffix) for suffix in _WORKDAY_DOMAIN_SUFFIXES):
             return (
                 _WORKDAY_BUCKET,
                 max(self.min_interval_seconds, self.workday_min_interval_seconds),
@@ -250,7 +251,8 @@ class PoliteHttpClient:
                 self._record_host_throttle(url, retry_after=retry_after, is_challenge=True)
                 raise PortalChallengeError(
                     f"Blocked by Cloudflare challenge (HTTP {status}, "
-                    f"cf-mitigated: challenge) for {url}"
+                    f"cf-mitigated: challenge) for {url}",
+                    status_code=status,
                 )
 
             if status in _RETRYABLE_STATUS_CODES:
@@ -261,9 +263,9 @@ class PoliteHttpClient:
                 )
                 if status == 429:
                     suffix = f" (Retry-After: {retry_after:.0f}s)" if retry_after else ""
-                    last_error = RateLimitError(f"HTTP 429 for {url}{suffix}")
+                    last_error = RateLimitError(f"HTTP 429 for {url}{suffix}", status_code=status)
                 else:
-                    last_error = ConnectorError(f"HTTP {status} for {url}")
+                    last_error = ConnectorError(f"HTTP {status} for {url}", status_code=status)
 
                 if retry_after is not None and retry_after > 0:
                     bucket, _ = self._rate_limit_bucket(url)
@@ -289,10 +291,10 @@ class PoliteHttpClient:
                 continue
 
             if 400 <= status < 500:
-                raise ConnectorError(f"HTTP {status} for {url}")
+                raise ConnectorError(f"HTTP {status} for {url}", status_code=status)
 
             if status >= 500:
-                raise ConnectorError(f"HTTP {status} for {url}")
+                raise ConnectorError(f"HTTP {status} for {url}", status_code=status)
 
             try:
                 parsed = response.json()

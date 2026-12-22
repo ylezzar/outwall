@@ -24,11 +24,20 @@ class WorkdayConnector(BaseConnector):
     detail_fetch_max_workers: ClassVar[int | None] = 1
 
     def _base_host(self) -> str:
-        tenant = str(self.config.get("tenant", "")).strip()
+        tenant = self._tenant()
         wd_instance = str(self.config.get("wd_instance", "wd5")).strip()
+        configured_host = str(self.config.get("host", "")).strip().lower()
+        if configured_host:
+            return f"https://{configured_host}"
+        # DNS host labels cannot hold underscores; Workday tenants can.
+        host_label = tenant.replace("_", "-")
+        return f"https://{host_label}.{wd_instance}.myworkdayjobs.com"
+
+    def _tenant(self) -> str:
+        tenant = str(self.config.get("tenant", "")).strip()
         if not tenant:
             raise ConnectorError(f"Workday tenant missing in config for {self.company_id}")
-        return f"https://{tenant}.{wd_instance}.myworkdayjobs.com"
+        return tenant
 
     def _site(self) -> str:
         site = str(self.config.get("site", "")).strip()
@@ -36,12 +45,29 @@ class WorkdayConnector(BaseConnector):
             raise ConnectorError(f"Workday site missing in config for {self.company_id}")
         return site
 
+    def _public_site_base(self) -> str:
+        base_host = self._base_host()
+        if base_host.endswith(".myworkdaysite.com"):
+            return f"{base_host}/en-US/recruiting/{self._tenant()}/{self._site()}"
+        return f"{base_host}/en-US/{self._site()}"
+
+    def _config_error(self, exc: ConnectorError) -> ConnectorError:
+        if exc.status_code not in {404, 422}:
+            return exc
+        wd_instance = str(self.config.get("wd_instance", "wd5")).strip()
+        return ConnectorError(
+            f"Workday rejected the request (HTTP {exc.status_code}) for tenant "
+            f"'{self._tenant()}', wd_instance '{wd_instance}', site '{self._site()}'. "
+            "Verify these values match the career site URL.",
+            status_code=exc.status_code,
+        )
+
     def _jobs_url(self) -> str:
-        tenant = str(self.config["tenant"]).strip()
+        tenant = self._tenant()
         return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}/jobs"
 
     def _detail_url(self, external_path: str) -> str:
-        tenant = str(self.config["tenant"]).strip()
+        tenant = self._tenant()
         path = external_path if external_path.startswith("/") else f"/{external_path}"
         return f"{self._base_host()}/wday/cxs/{tenant}/{self._site()}{path}"
 
@@ -49,7 +75,7 @@ class WorkdayConnector(BaseConnector):
         base_host = self._base_host()
         return {
             "Origin": base_host,
-            "Referer": f"{base_host}/en-US/{self._site()}",
+            "Referer": self._public_site_base(),
             "Accept-Language": "en-US,en;q=0.9",
         }
 
@@ -67,13 +93,16 @@ class WorkdayConnector(BaseConnector):
             "offset": offset,
             "searchText": str(self.config.get("search_text", "")),
         }
-        data = self.http_client.post_json(
-            self._jobs_url(),
-            json_body=payload,
-            headers=self._workday_headers(),
-            retry_429=retry_429,
-            bypass_circuit=bypass_circuit,
-        )
+        try:
+            data = self.http_client.post_json(
+                self._jobs_url(),
+                json_body=payload,
+                headers=self._workday_headers(),
+                retry_429=retry_429,
+                bypass_circuit=bypass_circuit,
+            )
+        except ConnectorError as exc:
+            raise self._config_error(exc) from exc
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Workday list payload type")
         return data
@@ -107,8 +136,7 @@ class WorkdayConnector(BaseConnector):
         max_pages = int(self.config.get("max_pages", 5))
         results: list[NormalizedJob] = []
         seen_ids: set[str] = set()
-        site = self._site()
-        base_host = self._base_host()
+        site_base = self._public_site_base()
         fetch_now = datetime.now(UTC)
 
         for page_idx in range(max_pages):
@@ -133,9 +161,9 @@ class WorkdayConnector(BaseConnector):
                 loc_text = str(row.get("locationsText") or "").strip()
                 locs = [loc_text] if loc_text else []
                 url = (
-                    f"{base_host}/en-US/{site}{external_path}"
+                    f"{site_base}{external_path}"
                     if external_path.startswith("/")
-                    else f"{base_host}/en-US/{site}/{external_path}"
+                    else f"{site_base}/{external_path}"
                 )
                 posted = row.get("postedOn")
                 posted_raw = str(posted) if posted else None
@@ -163,11 +191,14 @@ class WorkdayConnector(BaseConnector):
         if not external_path:
             raise ConnectorError(f"Workday externalPath missing for {job.external_id}")
 
-        data = self.http_client.get_json(
-            self._detail_url(external_path),
-            headers=self._workday_headers(),
-            retry_429=False,
-        )
+        try:
+            data = self.http_client.get_json(
+                self._detail_url(external_path),
+                headers=self._workday_headers(),
+                retry_429=False,
+            )
+        except ConnectorError as exc:
+            raise self._config_error(exc) from exc
         if not isinstance(data, dict):
             raise ConnectorError(f"Unexpected Workday detail payload for {job.external_id}")
 

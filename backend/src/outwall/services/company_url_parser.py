@@ -13,7 +13,8 @@ _SUPPORTED_EXAMPLES = (
     "Ashby (jobs.ashbyhq.com/<job_board_name>), "
     "SmartRecruiters (jobs.smartrecruiters.com/<company_identifier>, "
     "careers.smartrecruiters.com/<company_identifier>), "
-    "Workday (https://<tenant>.<wd_instance>.myworkdayjobs.com/[<locale>/]<site>), "
+    "Workday (https://<tenant>.<wd_instance>.myworkdayjobs.com/[<locale>/]<site> "
+    "or https://<wd_instance>.myworkdaysite.com/[<locale>/]recruiting/<tenant>/<site>), "
     "Apple (jobs.apple.com), or Amazon (amazon.jobs)"
 )
 
@@ -25,7 +26,10 @@ _ID_DASHES_RE = re.compile(r"-{2,}")
 _ID_VALID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 _WORKDAY_HOST_RE = re.compile(
-    r"^(?P<tenant>[a-z0-9-]+)\.(?P<wd_instance>wd\d+)\.myworkdayjobs\.com$"
+    r"^(?P<host_label>[a-z0-9-]+)\.(?P<wd_instance>wd\d+)\.myworkdayjobs\.com$"
+)
+_WORKDAY_SITE_HOST_RE = re.compile(
+    r"^(?P<wd_instance>wd\d+)\.myworkdaysite\.com$"
 )
 _WORKDAY_LOCALE_RE = re.compile(r"^[a-z]{2}(?:-[a-zA-Z]{2})?$")
 _APPLE_LOCALE_RE = re.compile(r"^[a-z]{2}-[a-z]{2}$")
@@ -176,7 +180,9 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
 
     wd_match = _WORKDAY_HOST_RE.fullmatch(host)
     if wd_match:
-        tenant = wd_match.group("tenant")
+        # Workday tenant IDs never contain hyphens; DNS host labels never contain
+        # underscores, so hyphenated host labels map to underscore tenant IDs.
+        tenant = wd_match.group("host_label").replace("-", "_")
         wd_instance = wd_match.group("wd_instance")
         if not segments:
             raise ValueError(
@@ -201,6 +207,34 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
                 "tenant": tenant,
                 "wd_instance": wd_instance,
                 "site": site,
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 5,
+            },
+            broad_portal=False,
+        )
+
+    site_host_match = _WORKDAY_SITE_HOST_RE.fullmatch(host)
+    if site_host_match:
+        wd_instance = site_host_match.group("wd_instance")
+        idx = 1 if segments and _WORKDAY_LOCALE_RE.fullmatch(segments[0]) else 0
+        if len(segments) < idx + 3 or segments[idx].lower() != "recruiting":
+            raise ValueError(
+                "Workday myworkdaysite URL must use the path "
+                "[<locale>/]recruiting/<tenant>/<site>, e.g. "
+                f"https://{host}/recruiting/<tenant>/<site>."
+            )
+        tenant = segments[idx + 1]
+        site = segments[idx + 2]
+        return ParsedCompanyDraft(
+            id=slugify_company_id(tenant),
+            name=humanize_company_name(tenant),
+            connector_type="workday",
+            connector_config_json={
+                "tenant": tenant,
+                "wd_instance": wd_instance,
+                "site": site,
+                "host": host,
                 "search_text": "",
                 "limit": 20,
                 "max_pages": 5,
