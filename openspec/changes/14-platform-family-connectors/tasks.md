@@ -31,7 +31,7 @@
 
 ## 7. Apple client parity
 
-- [ ] 7.1 Add `oracle_recruiting` and `eightfold` to the `connectorTypes` picker in `apple/Packages/OutwallKit/Sources/OutwallUI/Views/ExpeditionsView.swift` and verify with `make apple-check` (no generated client drift).
+- [x] 7.1 Add `oracle_recruiting` and `eightfold` to the `connectorTypes` picker in `apple/Packages/OutwallKit/Sources/OutwallUI/Views/ExpeditionsView.swift` and verify with `make apple-check` (no generated client drift).
 
 ## 8. Integration verification
 
