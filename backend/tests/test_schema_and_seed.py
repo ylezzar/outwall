@@ -250,6 +250,54 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     }
 
 
+def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+
+    ciena = db_session.get(Company, "ciena")
+    assert ciena is not None
+    ciena.name = "Ciena Custom"
+    ciena.connector_config_json = {
+        "tenant": "custom",
+        "wd_instance": "wd1",
+        "site": "Jobs",
+    }
+    ciena.enabled = False
+    ditto = db_session.get(Company, "ditto")
+    assert ditto is not None
+    db_session.delete(ditto)
+    db_session.add(
+        Company(
+            id="custom-co",
+            name="Custom Co",
+            connector_type="greenhouse",
+            connector_config_json={"board_token": "custom"},
+            enabled=True,
+        )
+    )
+    db_session.commit()
+
+    seed_defaults(db_session)
+    db_session.refresh(ciena)
+
+    assert ciena.name == "Ciena Custom"
+    assert ciena.connector_config_json == {
+        "tenant": "custom",
+        "wd_instance": "wd1",
+        "site": "Jobs",
+    }
+    assert ciena.enabled is False
+    custom = db_session.get(Company, "custom-co")
+    assert custom is not None
+    assert custom.name == "Custom Co"
+    restored = db_session.get(Company, "ditto")
+    assert restored is not None
+    assert restored.name == "Ditto"
+    assert restored.connector_type == "ashby"
+    assert len(db_session.scalars(select(Company)).all()) == 47
+
+
 def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:
     seed_defaults(db_session)
     rows = list(

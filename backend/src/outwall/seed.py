@@ -26,7 +26,7 @@ def load_defaults_config(seed_path: Path | None = None) -> dict[str, Any]:
 
 
 def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
-    """Seed the default local user, territories, and companies when missing."""
+    """Seed the default local user, territories, and missing companies."""
     data = load_defaults_config(seed_path)
     user_cfg = data["default_user"]
     user_id = user_cfg["id"]
@@ -65,19 +65,20 @@ def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
                 )
             )
 
-    company_count = session.scalar(select(func.count()).select_from(Company))
-    if not company_count:
-        for comp in data["companies"]:
-            session.add(
-                Company(
-                    id=comp["id"],
-                    name=comp["name"],
-                    connector_type=comp["connector_type"],
-                    connector_config_json=comp.get("connector_config_json", {}),
-                    broad_portal=comp.get("broad_portal", False),
-                    enabled=comp.get("enabled", True),
-                )
+    existing_company_ids = set(session.scalars(select(Company.id)).all())
+    for comp in data["companies"]:
+        if comp["id"] in existing_company_ids:
+            continue
+        session.add(
+            Company(
+                id=comp["id"],
+                name=comp["name"],
+                connector_type=comp["connector_type"],
+                connector_config_json=comp.get("connector_config_json", {}),
+                broad_portal=comp.get("broad_portal", False),
+                enabled=comp.get("enabled", True),
             )
+        )
 
     if session.get(ScoringWorkerState, user_id) is None:
         session.add(ScoringWorkerState(user_id=user_id))

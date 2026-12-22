@@ -24,3 +24,12 @@ The API SHALL expose `POST /api/v1/companies/parse-url` accepting `{url}` and de
 #### Scenario: Unsupported or malformed career URL returns 422 with clear guidance
 - **WHEN** a client submits a blank string, non-HTTP(S) scheme, unknown career host (e.g., `https://example.com/careers`), or incomplete ATS URL missing its board/site identifier (including an Oracle `*.oraclecloud.com` URL without a `/sites/<site_number>` segment)
 - **THEN** `POST /api/v1/companies/parse-url` MUST return `422 Unprocessable Entity` with a clear `detail` message naming the supported ATS URL formats
+
+## ADDED Requirements
+
+### Requirement: Additive Default Company Seeding
+Startup seeding SHALL add default catalog companies whose IDs are missing from `companies` without modifying, re-enabling, or deleting existing company rows.
+
+#### Scenario: Existing catalog gains missing defaults without overwriting edits
+- **WHEN** `seed_defaults` runs against a database whose `companies` table contains edited defaults, a removed default company, and a custom company
+- **THEN** the missing default company MUST be inserted with its defaults, while edited default rows and custom rows MUST keep their existing name, connector config, enabled state, and other fields

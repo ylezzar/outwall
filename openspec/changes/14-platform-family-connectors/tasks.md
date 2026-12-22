@@ -24,6 +24,8 @@
 
 - [x] 5.1 Confirm public portal configs for target companies (Ditto, Sunday Robotics, Alarm.com, Telesat, Snap, Palo Alto Networks, Akamai, Nokia, Fortinet, Infoblox, Microsoft, Qualcomm) and add only verified entries to `backend/seed/defaults.json` with their correct connector types and configs; update `backend/tests/test_schema_and_seed.py` expected company count and connector-type set, and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py`.
 
+- [x] 5.2 Update startup company seeding to insert only missing default company IDs without modifying existing rows, and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py`.
+
 ## 6. Web company form
 
 - [x] 6.1 Extend `web/src/features/companies/connectorSchemas.ts` with `oracle_recruiting` and `eightfold` connector types, options, defaults, validation (`host` + `site_number`; `host` + `domain`), and optional Workday `host`; verify with `make web-typecheck`.
