@@ -237,6 +237,14 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     assert by_id["snap"].connector_type == "workday"
     assert by_id["akamai"].connector_config_json["site_number"] == "CX_1"
     assert by_id["microsoft"].connector_config_json["domain"] == "microsoft.com"
+    assert (
+        by_id["nokia"].connector_config_json["host"]
+        == "fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com"
+    )
+    assert (
+        by_id["qualcomm"].connector_config_json["host"]
+        == "qualcomm.eightfold.ai"
+    )
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",

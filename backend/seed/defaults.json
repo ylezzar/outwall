@@ -838,7 +838,7 @@
       "name": "Nokia",
       "connector_type": "oracle_recruiting",
       "connector_config_json": {
-        "host": "jobs.nokia.com",
+        "host": "fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com",
         "site_number": "CX_1",
         "search_text": "",
         "limit": 100,
@@ -867,7 +867,7 @@
       "name": "Qualcomm",
       "connector_type": "eightfold",
       "connector_config_json": {
-        "host": "careers.qualcomm.com",
+        "host": "qualcomm.eightfold.ai",
         "domain": "qualcomm.com",
         "search_text": "",
         "location": "",
