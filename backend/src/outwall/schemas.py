@@ -7,7 +7,14 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from outwall.connectors import (
     CONNECTOR_REGISTRY,
@@ -243,6 +250,7 @@ class JobSummaryResponse(BaseModel):
     team: str | None = None
     url: str
     posted_date: str | None = None
+    posted_at: datetime | None = None
     salary_min: int | None = None
     salary_max: int | None = None
     salary_currency: str | None = None
@@ -269,6 +277,14 @@ class JobSummaryResponse(BaseModel):
     applied_tailor_session_id: str | None = None
     updated_at: datetime
 
+    @field_serializer("posted_at", when_used="json")
+    def _serialize_posted_at(self, value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
 
 class JobDetailResponse(JobSummaryResponse):
     """Full job detail including description text and Stage-3 AI fields."""
@@ -291,6 +307,12 @@ class JobListResponse(BaseModel):
     limit: int
     offset: int
     items: list[JobSummaryResponse]
+
+
+class BulkDismissResponse(BaseModel):
+    """Result of dismissing every scored job matching a filter scope."""
+
+    dismissed: int
 
 
 class PendingBatchJobItem(BaseModel):

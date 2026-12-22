@@ -11,6 +11,7 @@ from outwall.connectors.base import (
     html_to_text,
     normalize_workplace_type,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _ASHBY_BOARD_URL = "https://api.ashbyhq.com/posting-api/job-board/{board_name}"
 
@@ -94,6 +95,7 @@ class AshbyConnector(BaseConnector):
             workplace_type = normalize_workplace_type(row.get("workplaceType"))
             if workplace_type is None and row.get("isRemote") is True:
                 workplace_type = "remote"
+            posted_raw = str(row["publishedAt"]) if row.get("publishedAt") else None
             results.append(
                 NormalizedJob(
                     external_id=ext_id,
@@ -102,7 +104,8 @@ class AshbyConnector(BaseConnector):
                     locations=locs,
                     team=team,
                     url=str(row.get("jobUrl") or row.get("applyUrl") or "").strip(),
-                    posted_date=str(row["publishedAt"]) if row.get("publishedAt") else None,
+                    posted_date=posted_raw,
+                    posted_at=parse_posted_at(posted_raw),
                     description_text=desc or None,
                     salary_raw=comp_summary or None,
                     workplace_type=workplace_type,

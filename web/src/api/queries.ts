@@ -6,11 +6,13 @@ import {
 } from "@tanstack/react-query";
 import { ApiError, apiClient } from "./client";
 import type {
+  BulkDismissResponse,
   CompanyCheckRequest,
   CompanyCreate,
   CompanyTestRequest,
   CompanyUpdate,
   CompanyUrlParseRequest,
+  DismissBulkJobsParams,
   DossierAppendRequest,
   DossierUpsertRequest,
   DossierYamlImportRequest,
@@ -264,6 +266,17 @@ export function useUpdateJobStatus() {
     onSettled: (_data, _error, { jobId }) => {
       void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
       void qc.invalidateQueries({ queryKey: queryKeys.jobDetail(jobId) });
+    },
+  });
+}
+
+export function useBulkDismissJobs() {
+  const qc = useQueryClient();
+  return useMutation<BulkDismissResponse, Error, DismissBulkJobsParams>({
+    mutationFn: (params) => apiClient.dismissBulkJobs(params),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+      void qc.invalidateQueries({ queryKey: ["jobDetail"] });
     },
   });
 }

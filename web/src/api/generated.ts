@@ -348,6 +348,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/dismiss-bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Bulk Jobs
+         * @description Dismiss every matching scored job of the active user across all pages.
+         */
+        post: operations["dismiss_bulk_jobs_api_v1_jobs_dismiss_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -669,6 +689,14 @@ export interface components {
             not_found_job_ids?: string[];
             /** Results */
             results?: components["schemas"]["ScoredJobResultItem"][];
+        };
+        /**
+         * BulkDismissResponse
+         * @description Result of dismissing every scored job matching a filter scope.
+         */
+        BulkDismissResponse: {
+            /** Dismissed */
+            dismissed: number;
         };
         /**
          * CandidateHeaderInput
@@ -1348,6 +1376,8 @@ export interface components {
             url: string;
             /** Posted Date */
             posted_date?: string | null;
+            /** Posted At */
+            posted_at?: string | null;
             /** Salary Min */
             salary_min?: number | null;
             /** Salary Max */
@@ -1514,6 +1544,8 @@ export interface components {
             url: string;
             /** Posted Date */
             posted_date?: string | null;
+            /** Posted At */
+            posted_at?: string | null;
             /** Salary Min */
             salary_min?: number | null;
             /** Salary Max */
@@ -3004,6 +3036,7 @@ export interface operations {
                 territory_id?: string | null;
                 min_pre_score?: number | null;
                 search?: string | null;
+                sort?: "score" | "posted_desc";
                 limit?: number;
                 offset?: number;
             };
@@ -3020,6 +3053,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_bulk_jobs_api_v1_jobs_dismiss_bulk_post: {
+        parameters: {
+            query?: {
+                triage_status?: string | null;
+                flare?: string | null;
+                landing_odds?: string | null;
+                salary_status?: ("meets_floor" | "straddles_floor" | "unlisted" | "below_floor") | null;
+                workplace_type?: ("remote" | "hybrid" | "onsite") | null;
+                company_id?: string | null;
+                territory_id?: string | null;
+                min_pre_score?: number | null;
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDismissResponse"];
                 };
             };
             /** @description Validation Error */

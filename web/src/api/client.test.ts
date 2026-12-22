@@ -29,6 +29,7 @@ describe("apiClient", () => {
     const res = await apiClient.listJobs({
       flare: "green",
       triage_status: "scored",
+      sort: "posted_desc",
       salary_status: "meets_floor",
       territory_id: "terr-toronto",
       company_id: "cloudflare",
@@ -43,10 +44,31 @@ describe("apiClient", () => {
     expect(url.pathname).toBe("/api/v1/jobs");
     expect(url.searchParams.get("flare")).toBe("green");
     expect(url.searchParams.get("triage_status")).toBe("scored");
+    expect(url.searchParams.get("sort")).toBe("posted_desc");
     expect(url.searchParams.get("salary_status")).toBe("meets_floor");
     expect(url.searchParams.get("territory_id")).toBe("terr-toronto");
     expect(url.searchParams.get("company_id")).toBe("cloudflare");
     expect(url.searchParams.get("search")).toBe("eBPF");
+  });
+
+  it("calls POST /api/v1/jobs/dismiss-bulk with filter query parameters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ dismissed: 3 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await apiClient.dismissBulkJobs({
+      flare: "amber",
+      triage_status: "scored",
+      company_id: "apple",
+    });
+
+    expect(res).toEqual({ dismissed: 3 });
+    const [calledUrl, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const url = new URL(calledUrl, "http://localhost");
+    expect(url.pathname).toBe("/api/v1/jobs/dismiss-bulk");
+    expect(init?.method).toBe("POST");
+    expect(url.searchParams.get("flare")).toBe("amber");
+    expect(url.searchParams.get("triage_status")).toBe("scored");
+    expect(url.searchParams.get("company_id")).toBe("apple");
   });
 
   it("raises structured ApiError on 404 detail string", async () => {

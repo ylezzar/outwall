@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from outwall.connectors.base import (
@@ -13,6 +14,7 @@ from outwall.connectors.base import (
     html_to_text,
     normalize_workplace_type,
 )
+from outwall.connectors.dates import parse_posted_at
 
 
 class WorkdayConnector(BaseConnector):
@@ -107,6 +109,7 @@ class WorkdayConnector(BaseConnector):
         seen_ids: set[str] = set()
         site = self._site()
         base_host = self._base_host()
+        fetch_now = datetime.now(UTC)
 
         for page_idx in range(max_pages):
             offset = page_idx * limit
@@ -135,6 +138,7 @@ class WorkdayConnector(BaseConnector):
                     else f"{base_host}/en-US/{site}/{external_path}"
                 )
                 posted = row.get("postedOn")
+                posted_raw = str(posted) if posted else None
                 results.append(
                     NormalizedJob(
                         external_id=ext_id,
@@ -142,7 +146,8 @@ class WorkdayConnector(BaseConnector):
                         location_raw=loc_text,
                         locations=locs,
                         url=url,
-                        posted_date=str(posted) if posted else None,
+                        posted_date=posted_raw,
+                        posted_at=parse_posted_at(posted_raw, now=fetch_now),
                         workplace_type=normalize_workplace_type(row.get("remoteType")),
                         raw_metadata={"external_path": external_path},
                     )
@@ -190,7 +195,9 @@ class WorkdayConnector(BaseConnector):
         if info.get("externalUrl"):
             job.url = str(info["externalUrl"]).strip()
         if info.get("postedOn") and not job.posted_date:
-            job.posted_date = str(info["postedOn"])
+            posted_raw = str(info["postedOn"])
+            job.posted_date = posted_raw
+            job.posted_at = parse_posted_at(posted_raw, now=datetime.now(UTC))
 
         detail_wt = normalize_workplace_type(info.get("remoteType"))
         if detail_wt is not None:

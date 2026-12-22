@@ -10,6 +10,8 @@ from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from outwall.connectors.http_client import PoliteHttpClient
 
 WorkplaceType = Literal["remote", "hybrid", "onsite"]
@@ -163,6 +165,7 @@ class NormalizedJob:
     team: str | None = None
     url: str = ""
     posted_date: str | None = None
+    posted_at: datetime | None = None
     description_text: str | None = None
     salary_raw: str | None = None
     workplace_type: WorkplaceType | None = None

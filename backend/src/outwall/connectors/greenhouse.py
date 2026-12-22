@@ -12,6 +12,7 @@ from outwall.connectors.base import (
     dedupe_preserve_order,
     html_to_text,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _GREENHOUSE_BOARD_URL = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs"
 _GREENHOUSE_DETAIL_URL = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs/{job_id}"
@@ -86,6 +87,7 @@ class GreenhouseConnector(BaseConnector):
                 team = str(depts[0].get("name") or "").strip() or None
 
             content = html_to_text(row.get("content"))
+            posted_raw = str(row["updated_at"]) if row.get("updated_at") else None
             results.append(
                 NormalizedJob(
                     external_id=ext_id,
@@ -94,7 +96,8 @@ class GreenhouseConnector(BaseConnector):
                     locations=locs,
                     team=team,
                     url=str(row.get("absolute_url") or "").strip(),
-                    posted_date=str(row["updated_at"]) if row.get("updated_at") else None,
+                    posted_date=posted_raw,
+                    posted_at=parse_posted_at(posted_raw),
                     description_text=content or None,
                     detail_fetched=bool(content),
                 )

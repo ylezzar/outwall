@@ -1,6 +1,7 @@
-import { RotateCcw, Search } from "lucide-react";
+import { RotateCcw, Search, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  useBulkDismissJobs,
   useCompanies,
   useJobDetail,
   useJobs,
@@ -8,6 +9,7 @@ import {
   useUpdateJobStatus,
 } from "../../api/queries";
 import type {
+  DismissBulkJobsParams,
   JobDetailResponse,
   ListJobsParams,
   ManualTriageStatus,
@@ -15,17 +17,19 @@ import type {
 } from "../../api/types";
 import { ApiError } from "../../api/client";
 import { TailorResumeDrawer } from "../tailor/TailorResumeDrawer";
+import { DismissAllDialog } from "./DismissAllDialog";
 import { JobInspector } from "./JobInspector";
 import { JobListItem } from "./JobListItem";
 import { useTriageShortcuts } from "./useTriageShortcuts";
 
 type FeedTabId = "green" | "amber" | "saved" | "applied" | "red";
+type TabQuery = Partial<Pick<ListJobsParams, "flare" | "triage_status">>;
 
 const TABS: Array<{
   id: FeedTabId;
   label: string;
   dotClass: string;
-  query: Partial<ListJobsParams>;
+  query: TabQuery;
 }> = [
   {
     id: "green",
@@ -55,11 +59,24 @@ const TABS: Array<{
     id: "red",
     label: "Red Flares",
     dotClass: "bg-rose-400",
-    query: { flare: "red" },
+    query: { flare: "red", triage_status: "scored" },
   },
 ];
 
 const PAGE_LIMIT = 50;
+
+const SALARY_STATUS_LABELS: Record<SalaryStatus, string> = {
+  meets_floor: "Meets Floor",
+  straddles_floor: "Straddles Floor",
+  unlisted: "Unlisted",
+  below_floor: "Below Floor",
+};
+
+const WORKPLACE_LABELS: Record<"remote" | "hybrid" | "onsite", string> = {
+  remote: "Remote",
+  hybrid: "Hybrid",
+  onsite: "On-site",
+};
 
 export function FlareFeedPage() {
   const [activeTab, setActiveTab] = useState<FeedTabId>("green");
@@ -76,6 +93,9 @@ export function FlareFeedPage() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [tailorJob, setTailorJob] = useState<JobDetailResponse | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dismissDialogOpen, setDismissDialogOpen] = useState(false);
+  const [dismissError, setDismissError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,6 +112,7 @@ export function FlareFeedPage() {
   const queryParams = useMemo<ListJobsParams>(
     () => ({
       ...tabConfig.query,
+      sort: "posted_desc",
       territory_id: territoryId || undefined,
       company_id: companyId || undefined,
       salary_status: salaryStatus || undefined,
@@ -115,9 +136,44 @@ export function FlareFeedPage() {
   const companiesQuery = useCompanies();
   const territoriesQuery = useTerritories();
   const updateStatusMutation = useUpdateJobStatus();
+  const bulkDismissMutation = useBulkDismissJobs();
 
   const items = useMemo(() => jobsQuery.data?.items ?? [], [jobsQuery.data]);
   const total = jobsQuery.data?.total ?? 0;
+
+  const activeFilterLabels = useMemo(() => {
+    const labels: string[] = [];
+    if (territoryId) {
+      const territory = (territoriesQuery.data ?? []).find(
+        (item) => item.id === territoryId || item.slug === territoryId,
+      );
+      labels.push(`Territory: ${territory?.label ?? territoryId}`);
+    }
+    if (companyId) {
+      const company = (companiesQuery.data ?? []).find(
+        (item) => item.id === companyId,
+      );
+      labels.push(`Company: ${company?.name ?? companyId}`);
+    }
+    if (salaryStatus) {
+      labels.push(`Salary: ${SALARY_STATUS_LABELS[salaryStatus]}`);
+    }
+    if (workplaceType) {
+      labels.push(`Workplace: ${WORKPLACE_LABELS[workplaceType]}`);
+    }
+    if (debouncedSearch) {
+      labels.push(`Search: "${debouncedSearch}"`);
+    }
+    return labels;
+  }, [
+    territoryId,
+    companyId,
+    salaryStatus,
+    workplaceType,
+    debouncedSearch,
+    territoriesQuery.data,
+    companiesQuery.data,
+  ]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -178,6 +234,47 @@ export function FlareFeedPage() {
     [updateStatusMutation],
   );
 
+  const openDismissDialog = () => {
+    setDismissError(null);
+    setStatusMessage(null);
+    setDismissDialogOpen(true);
+  };
+
+  const closeDismissDialog = () => {
+    setDismissDialogOpen(false);
+    setDismissError(null);
+  };
+
+  const handleConfirmDismiss = () => {
+    setDismissError(null);
+    const params: DismissBulkJobsParams = {
+      ...tabConfig.query,
+      territory_id: territoryId || undefined,
+      company_id: companyId || undefined,
+      salary_status: salaryStatus || undefined,
+      workplace_type: workplaceType || undefined,
+      search: debouncedSearch || undefined,
+    };
+    bulkDismissMutation.mutate(params, {
+      onSuccess: (result) => {
+        setDismissDialogOpen(false);
+        setOffset(0);
+        setSelectedJobId(null);
+        setMobileDrawerOpen(false);
+        setStatusMessage(
+          `Dismissed ${result.dismissed} ${
+            result.dismissed === 1 ? "role" : "roles"
+          } from ${tabConfig.label}.`,
+        );
+      },
+      onError: (err) => {
+        setDismissError(
+          err instanceof ApiError ? err.detail : "Failed to dismiss jobs.",
+        );
+      },
+    });
+  };
+
   useTriageShortcuts({
     jobs: items,
     selectedJobId,
@@ -195,6 +292,9 @@ export function FlareFeedPage() {
     setSelectedJobId(null);
     setMobileDrawerOpen(false);
     setActionError(null);
+    setStatusMessage(null);
+    setDismissDialogOpen(false);
+    setDismissError(null);
   };
 
   const clearFilters = () => {
@@ -210,6 +310,9 @@ export function FlareFeedPage() {
   const hasFilters = Boolean(
     territoryId || companyId || salaryStatus || workplaceType || searchInput,
   );
+
+  const supportsBulkDismiss =
+    activeTab === "green" || activeTab === "amber" || activeTab === "red";
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col lg:h-screen">
@@ -241,9 +344,22 @@ export function FlareFeedPage() {
             );
           })}
 
-          <span className="font-mono-tabular ml-auto text-xs text-slate-400">
-            {total} {total === 1 ? "role" : "roles"}
-          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="font-mono-tabular text-xs text-slate-400">
+              {total} {total === 1 ? "role" : "roles"}
+            </span>
+            {supportsBulkDismiss && (
+              <button
+                type="button"
+                onClick={openDismissDialog}
+                disabled={total === 0 || jobsQuery.isLoading}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-xs font-medium text-rose-200 transition hover:bg-rose-900/50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Dismiss all
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -343,6 +459,14 @@ export function FlareFeedPage() {
             className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-1.5 text-xs text-rose-200"
           >
             {actionError}
+          </div>
+        )}
+        {statusMessage && (
+          <div
+            role="status"
+            className="mt-2 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-3 py-1.5 text-xs text-emerald-200"
+          >
+            {statusMessage}
           </div>
         )}
       </div>
@@ -452,6 +576,18 @@ export function FlareFeedPage() {
           </div>
         )}
       </div>
+
+      {dismissDialogOpen && (
+        <DismissAllDialog
+          tabLabel={tabConfig.label}
+          count={total}
+          filters={activeFilterLabels}
+          isPending={bulkDismissMutation.isPending}
+          error={dismissError}
+          onCancel={closeDismissDialog}
+          onConfirm={handleConfirmDismiss}
+        />
+      )}
 
       <TailorResumeDrawer
         job={activeTailorJob}

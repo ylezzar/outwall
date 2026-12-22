@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,7 @@ from sqlalchemy import select
 
 from outwall.connectors import PoliteHttpClient
 from outwall.main import create_app
-from outwall.models import Company, Job, UserJobState
+from outwall.models import Company, Job, User, UserJobState
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "connectors"
 
@@ -1011,3 +1012,452 @@ def test_delete_company_cascades_ingested_jobs(tmp_path: Path) -> None:
 
         missing_again = client.delete("/api/v1/companies/apple")
         assert missing_again.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Slice 13: posted_at persistence, posted_desc sort, and bulk dismiss
+# ---------------------------------------------------------------------------
+
+
+def test_expedition_persists_posted_at_and_keeps_known_value_on_none(
+    tmp_path: Path,
+) -> None:
+    list_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal list_calls
+        if request.url.path == "/en/search.json":
+            list_calls += 1
+            row: dict[str, object] = {
+                "id_icims": "amz-posted-1",
+                "title": "Kernel Networking Engineer",
+                "locations": ["Toronto, ON, Canada"],
+                "description": "<p>C++ Linux kernel networking</p>",
+                "job_path": "/en/jobs/amz-posted-1",
+            }
+            if list_calls == 1:
+                row["posted_date"] = "December 11, 2026"
+            return httpx.Response(200, json={"hits": 1, "jobs": [row]})
+        return httpx.Response(404, json={})
+
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'posted_at.db'}",
+        http_client=http_client,
+        enable_background_workers=False,
+    )
+    try:
+        with TestClient(app) as client:
+            first = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amazon"], "max_batch": 25},
+            )
+            assert first.status_code == 201
+            with client.app.state.session_factory() as session:
+                job = session.scalar(
+                    select(Job).where(
+                        Job.company_id == "amazon",
+                        Job.external_id == "amz-posted-1",
+                    )
+                )
+                assert job is not None
+                assert job.posted_date == "December 11, 2026"
+                assert job.posted_at is not None
+                assert job.posted_at.replace(tzinfo=None) == datetime(2026, 12, 11)
+
+            second = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amazon"], "max_batch": 25},
+            )
+            assert second.status_code == 201
+            with client.app.state.session_factory() as session:
+                job = session.scalar(
+                    select(Job).where(
+                        Job.company_id == "amazon",
+                        Job.external_id == "amz-posted-1",
+                    )
+                )
+                assert job is not None
+                assert job.posted_date is None
+                assert job.posted_at is not None
+                assert job.posted_at.replace(tzinfo=None) == datetime(2026, 12, 11)
+    finally:
+        http_client.close()
+
+
+def test_expedition_persists_workday_detail_posted_date_and_posted_at(
+    tmp_path: Path,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(
+                200,
+                json={
+                    "total": 1,
+                    "jobPostings": [
+                        {
+                            "title": "Senior Networking Systems Architect",
+                            "externalPath": "/job/CA/Role_JR9",
+                            "locationsText": "Toronto, ON, Canada",
+                            "bulletFields": ["JR9"],
+                        }
+                    ],
+                },
+            )
+        if "JR9" in request.url.path:
+            return httpx.Response(
+                200,
+                json={
+                    "jobPostingInfo": {
+                        "id": "JR9",
+                        "title": "Senior Networking Systems Architect",
+                        "location": "Toronto, ON, Canada",
+                        "additionalLocations": [],
+                        "postedOn": "Posted 2 Days Ago",
+                        "jobDescription": "<p>C++ Linux kernel networking eBPF DPDK</p>",
+                    }
+                },
+            )
+        return httpx.Response(404, json={})
+
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{tmp_path / 'workday_posted.db'}",
+        http_client=http_client,
+        enable_background_workers=False,
+    )
+    try:
+        with TestClient(app) as client:
+            before = datetime.now(UTC).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            resp = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["nvidia"], "max_batch": 25},
+            )
+            after = datetime.now(UTC).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            assert resp.status_code == 201
+            with client.app.state.session_factory() as session:
+                job = session.scalar(
+                    select(Job).where(
+                        Job.company_id == "nvidia",
+                        Job.external_id == "JR9",
+                    )
+                )
+                assert job is not None
+                assert job.posted_date == "Posted 2 Days Ago"
+                assert job.posted_at is not None
+                allowed = {
+                    before - timedelta(days=2),
+                    after - timedelta(days=2),
+                }
+                assert job.posted_at.replace(tzinfo=UTC) in allowed
+    finally:
+        http_client.close()
+
+
+def test_jobs_posted_desc_sort_and_posted_at_payload(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        job_rows = [
+            ("job-undated-new", None, None, datetime(2026, 12, 12), 10),
+            ("job-undated-old", None, None, datetime(2026, 12, 10), 50),
+            (
+                "job-dated-new",
+                "2026-12-11",
+                datetime(2026, 12, 11),
+                datetime(2026, 12, 11),
+                20,
+            ),
+            (
+                "job-tie-first-new",
+                "2026-12-09",
+                datetime(2026, 12, 9),
+                datetime(2026, 12, 13),
+                30,
+            ),
+            (
+                "job-tie-first-old",
+                "2026-12-09",
+                datetime(2026, 12, 9),
+                datetime(2026, 12, 9),
+                40,
+            ),
+            (
+                "job-dated-old",
+                "2026-12-05",
+                datetime(2026, 12, 5),
+                datetime(2026, 12, 5),
+                90,
+            ),
+        ]
+        with client.app.state.session_factory() as session:
+            for job_id, posted_date, posted_at, first_seen, pre_score in job_rows:
+                session.add(
+                    Job(
+                        id=job_id,
+                        company_id="apple",
+                        external_id=f"ext-{job_id}",
+                        title=f"Role {job_id}",
+                        location_raw="Toronto, ON",
+                        locations_json=["Toronto, ON"],
+                        url=f"https://example.test/{job_id}",
+                        posted_date=posted_date,
+                        posted_at=posted_at,
+                        first_seen_at=first_seen,
+                        last_seen_at=datetime(2026, 12, 15, 12, 0),
+                    )
+                )
+                session.add(
+                    UserJobState(
+                        id=f"state-{job_id}",
+                        user_id="local-default",
+                        job_id=job_id,
+                        triage_status="scored",
+                        flare="amber",
+                        pre_score=pre_score,
+                        salary_status="unlisted",
+                    )
+                )
+            session.commit()
+
+        expected_posted = [
+            "job-undated-new",
+            "job-undated-old",
+            "job-dated-new",
+            "job-tie-first-new",
+            "job-tie-first-old",
+            "job-dated-old",
+        ]
+        collected: list[str] = []
+        for offset in (0, 2, 4):
+            resp = client.get(
+                "/api/v1/jobs",
+                params={"sort": "posted_desc", "limit": 2, "offset": offset},
+            )
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["total"] == 6
+            assert data["limit"] == 2
+            assert data["offset"] == offset
+            collected.extend(item["id"] for item in data["items"])
+        assert collected == expected_posted
+        assert len(set(collected)) == 6
+
+        first_page = client.get(
+            "/api/v1/jobs", params={"sort": "posted_desc", "limit": 2}
+        ).json()
+        assert first_page["items"][0]["id"] == "job-undated-new"
+        assert first_page["items"][0]["posted_at"] is None
+        dated_page = client.get(
+            "/api/v1/jobs",
+            params={"sort": "posted_desc", "limit": 2, "offset": 2},
+        ).json()
+        dated_new = dated_page["items"][0]
+        assert dated_new["id"] == "job-dated-new"
+        assert dated_new["posted_at"] == "2026-12-11T00:00:00Z"
+        assert dated_new["posted_date"] == "2026-12-11"
+
+        detail_dated = client.get("/api/v1/jobs/job-dated-new").json()
+        assert detail_dated["posted_at"] == "2026-12-11T00:00:00Z"
+        detail_undated = client.get("/api/v1/jobs/job-undated-new").json()
+        assert detail_undated["posted_at"] is None
+
+        expected_score = [
+            "job-dated-old",
+            "job-undated-old",
+            "job-tie-first-old",
+            "job-tie-first-new",
+            "job-dated-new",
+            "job-undated-new",
+        ]
+        default_resp = client.get("/api/v1/jobs").json()
+        assert [item["id"] for item in default_resp["items"]] == expected_score
+        score_resp = client.get("/api/v1/jobs", params={"sort": "score"}).json()
+        assert [item["id"] for item in score_resp["items"]] == expected_score
+
+        invalid = client.get("/api/v1/jobs", params={"sort": "invalid"})
+        assert invalid.status_code == 422
+
+
+def test_jobs_dismiss_bulk_scope_and_idempotency(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        with client.app.state.session_factory() as session:
+            session.add(
+                User(id="other-user", handle="other-user", display_name="Other User")
+            )
+            session.flush()
+
+            def add_job(
+                job_id: str,
+                *,
+                company_id: str = "apple",
+                flare: str = "amber",
+                triage_status: str = "scored",
+            ) -> None:
+                session.add(
+                    Job(
+                        id=job_id,
+                        company_id=company_id,
+                        external_id=f"ext-{job_id}",
+                        title=f"Role {job_id}",
+                        location_raw="Toronto, ON",
+                        locations_json=["Toronto, ON"],
+                        url=f"https://example.test/{job_id}",
+                    )
+                )
+                session.add(
+                    UserJobState(
+                        id=f"state-local-{job_id}",
+                        user_id="local-default",
+                        job_id=job_id,
+                        triage_status=triage_status,
+                        flare=flare,
+                        pre_score=50,
+                        salary_status="unlisted",
+                    )
+                )
+
+            for idx in range(55):
+                add_job(f"bulk-a-{idx}")
+            add_job("bulk-cf-amber", company_id="cloudflare")
+            add_job("bulk-saved", triage_status="saved")
+            add_job("bulk-applied", triage_status="applied")
+            add_job("bulk-green", flare="green")
+            session.add(
+                UserJobState(
+                    id="state-other-bulk-a-0",
+                    user_id="other-user",
+                    job_id="bulk-a-0",
+                    triage_status="scored",
+                    flare="amber",
+                    pre_score=50,
+                    salary_status="unlisted",
+                )
+            )
+            session.commit()
+
+        before_total = client.get(
+            "/api/v1/jobs",
+            params={"flare": "amber", "triage_status": "scored"},
+        ).json()["total"]
+        assert before_total == 56
+
+        unscoped = client.post("/api/v1/jobs/dismiss-bulk")
+        assert unscoped.status_code == 400
+        blank_search = client.post(
+            "/api/v1/jobs/dismiss-bulk", params={"search": "   "}
+        )
+        assert blank_search.status_code == 400
+        bad_salary = client.post(
+            "/api/v1/jobs/dismiss-bulk", params={"salary_status": "invalid"}
+        )
+        assert bad_salary.status_code == 422
+        bad_workplace = client.post(
+            "/api/v1/jobs/dismiss-bulk", params={"workplace_type": "invalid"}
+        )
+        assert bad_workplace.status_code == 422
+
+        with client.app.state.session_factory() as session:
+            states = session.scalars(
+                select(UserJobState).where(
+                    UserJobState.user_id == "local-default",
+                    UserJobState.flare == "amber",
+                )
+            ).all()
+            by_job = {state.job_id: state for state in states}
+            for idx in range(55):
+                state = by_job[f"bulk-a-{idx}"]
+                assert state.triage_status == "scored"
+                assert state.status_updated_at is None
+            assert by_job["bulk-cf-amber"].triage_status == "scored"
+            assert by_job["bulk-cf-amber"].status_updated_at is None
+            assert by_job["bulk-saved"].triage_status == "saved"
+            assert by_job["bulk-applied"].triage_status == "applied"
+
+        dismissed = client.post(
+            "/api/v1/jobs/dismiss-bulk",
+            params={
+                "flare": "amber",
+                "triage_status": "scored",
+                "company_id": "apple",
+            },
+        )
+        assert dismissed.status_code == 200
+        assert dismissed.json() == {"dismissed": 55}
+
+        with client.app.state.session_factory() as session:
+            for idx in range(55):
+                state = session.scalar(
+                    select(UserJobState).where(
+                        UserJobState.user_id == "local-default",
+                        UserJobState.job_id == f"bulk-a-{idx}",
+                    )
+                )
+                assert state is not None
+                assert state.triage_status == "dismissed"
+                assert state.status_updated_at is not None
+            other = session.scalar(
+                select(UserJobState).where(
+                    UserJobState.user_id == "other-user",
+                    UserJobState.job_id == "bulk-a-0",
+                )
+            )
+            assert other is not None
+            assert other.triage_status == "scored"
+            assert other.status_updated_at is None
+            for job_id, expected in (
+                ("bulk-cf-amber", "scored"),
+                ("bulk-saved", "saved"),
+                ("bulk-applied", "applied"),
+                ("bulk-green", "scored"),
+            ):
+                state = session.scalar(
+                    select(UserJobState).where(
+                        UserJobState.user_id == "local-default",
+                        UserJobState.job_id == job_id,
+                    )
+                )
+                assert state is not None
+                assert state.triage_status == expected
+                assert state.status_updated_at is None
+
+        after_apple = client.get(
+            "/api/v1/jobs",
+            params={
+                "flare": "amber",
+                "triage_status": "scored",
+                "company_id": "apple",
+            },
+        ).json()
+        assert after_apple["total"] == 0
+        after_all = client.get(
+            "/api/v1/jobs",
+            params={"flare": "amber", "triage_status": "scored"},
+        ).json()
+        assert after_all["total"] == 1
+        assert after_all["items"][0]["id"] == "bulk-cf-amber"
+
+        repeat = client.post(
+            "/api/v1/jobs/dismiss-bulk",
+            params={
+                "flare": "amber",
+                "triage_status": "scored",
+                "company_id": "apple",
+            },
+        )
+        assert repeat.status_code == 200
+        assert repeat.json() == {"dismissed": 0}

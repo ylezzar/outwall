@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 
+import outwall.connectors.workday as workday_module
 from outwall.connectors import (
     CONNECTOR_REGISTRY,
     CircuitOpenError,
@@ -907,3 +909,225 @@ def test_greenhouse_connector_leaves_workplace_type_unset() -> None:
         assert all(j.workplace_type is None for j in connector.list_jobs())
     finally:
         client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 13: normalized posted_at across connectors
+# ---------------------------------------------------------------------------
+
+
+class _FixedDateTime(datetime):
+    @classmethod
+    def now(cls, tz=None):  # type: ignore[override]
+        return datetime(2026, 12, 21, 15, 0, tzinfo=tz)
+
+
+def test_connectors_populate_posted_at_from_fixtures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workday_module, "datetime", _FixedDateTime)
+
+    apple_search = _load_json("apple_search.json")
+
+    def apple_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/search":
+            return httpx.Response(200, json=apple_search)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(apple_handler)
+    try:
+        connector = get_connector(
+            "apple", "apple", {"queries": ["systems"], "max_pages": 1}, client
+        )
+        apple_jobs = {j.external_id: j for j in connector.list_jobs()}
+    finally:
+        client.close()
+    assert apple_jobs["200581001"].posted_date == "2026-12-10"
+    assert apple_jobs["200581001"].posted_at == datetime(2026, 12, 10, tzinfo=UTC)
+    assert apple_jobs["200581002"].posted_date == "2026-12-11"
+    assert apple_jobs["200581002"].posted_at == datetime(2026, 12, 11, tzinfo=UTC)
+    assert apple_jobs["200581003"].posted_date == "2026-12-12"
+    assert apple_jobs["200581003"].posted_at == datetime(2026, 12, 12, tzinfo=UTC)
+
+    amazon_search = _load_json("amazon_search.json")
+
+    def amazon_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/en/search.json":
+            return httpx.Response(200, json=amazon_search)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(amazon_handler)
+    try:
+        connector = get_connector("amazon", "amazon", {"max_pages": 1}, client)
+        amazon_jobs = connector.list_jobs()
+    finally:
+        client.close()
+    assert amazon_jobs[0].posted_date == "December 11, 2026"
+    assert amazon_jobs[0].posted_at == datetime(2026, 12, 11, tzinfo=UTC)
+    assert amazon_jobs[1].posted_date == "December 10, 2026"
+    assert amazon_jobs[1].posted_at == datetime(2026, 12, 10, tzinfo=UTC)
+
+    workday_list = _load_json("workday_list.json")
+    workday_detail = _load_json("workday_detail.json")
+
+    def workday_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=workday_list)
+        if "JR1988101" in request.url.path:
+            return httpx.Response(200, json=workday_detail)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(workday_handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "nvidia",
+            {
+                "tenant": "nvidia",
+                "wd_instance": "wd5",
+                "site": "NVIDIAExternalCareerSite",
+                "max_pages": 1,
+            },
+            client,
+        )
+        workday_jobs = {j.external_id: j for j in connector.list_jobs()}
+        detailed = connector.fetch_detail(workday_jobs["JR1988101"])
+    finally:
+        client.close()
+    assert workday_jobs["JR1988101"].posted_date == "Posted Today"
+    assert workday_jobs["JR1988101"].posted_at == datetime(2026, 12, 21, tzinfo=UTC)
+    assert workday_jobs["JR1988102"].posted_date == "Posted 2 Days Ago"
+    assert workday_jobs["JR1988102"].posted_at == datetime(2026, 12, 19, tzinfo=UTC)
+    assert workday_jobs["JR1988103"].posted_date == "Posted 3 Days Ago"
+    assert workday_jobs["JR1988103"].posted_at == datetime(2026, 12, 18, tzinfo=UTC)
+    assert detailed.posted_date == "Posted Today"
+    assert detailed.posted_at == datetime(2026, 12, 21, tzinfo=UTC)
+
+    greenhouse_list = _load_json("greenhouse_list.json")
+
+    def greenhouse_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/boards/cloudflare/jobs":
+            return httpx.Response(200, json=greenhouse_list)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(greenhouse_handler)
+    try:
+        connector = get_connector(
+            "greenhouse", "cloudflare", {"board_token": "cloudflare"}, client
+        )
+        greenhouse_jobs = {j.external_id: j for j in connector.list_jobs()}
+    finally:
+        client.close()
+    assert greenhouse_jobs["6012345"].posted_date == "2026-12-10T18:00:00Z"
+    assert greenhouse_jobs["6012345"].posted_at == datetime(
+        2026, 12, 10, 18, tzinfo=UTC
+    )
+    assert greenhouse_jobs["6012346"].posted_date == "2026-12-11T12:00:00Z"
+    assert greenhouse_jobs["6012346"].posted_at == datetime(
+        2026, 12, 11, 12, tzinfo=UTC
+    )
+
+    lever_list = _load_json("lever_list.json")
+
+    def lever_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v0/postings/palantir":
+            return httpx.Response(200, json=lever_list)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(lever_handler)
+    try:
+        connector = get_connector("lever", "palantir", {"site": "palantir"}, client)
+        lever_jobs = connector.list_jobs()
+    finally:
+        client.close()
+    assert lever_jobs[0].posted_date == "1796900000000"
+    assert lever_jobs[0].posted_at == datetime.fromtimestamp(1796900000, tz=UTC)
+
+    ashby_list = _load_json("ashby_list.json")
+
+    def ashby_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/posting-api/job-board/anthropic":
+            return httpx.Response(200, json=ashby_list)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(ashby_handler)
+    try:
+        connector = get_connector(
+            "ashby", "anthropic", {"job_board_name": "anthropic"}, client
+        )
+        ashby_jobs = connector.list_jobs()
+    finally:
+        client.close()
+    assert ashby_jobs[0].posted_date == "2026-12-09T10:00:00Z"
+    assert ashby_jobs[0].posted_at == datetime(2026, 12, 9, 10, tzinfo=UTC)
+
+    sr_list = _load_json("smartrecruiters_list.json")
+
+    def sr_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/companies/AristaNetworks/postings":
+            return httpx.Response(200, json=sr_list)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(sr_handler)
+    try:
+        connector = get_connector(
+            "smartrecruiters",
+            "arista",
+            {"company_identifier": "AristaNetworks", "max_pages": 1},
+            client,
+        )
+        sr_jobs = connector.list_jobs()
+    finally:
+        client.close()
+    assert sr_jobs[0].posted_date == "2026-12-08T15:30:00.000Z"
+    assert sr_jobs[0].posted_at == datetime(2026, 12, 8, 15, 30, tzinfo=UTC)
+
+
+def test_workday_connector_uses_detail_only_posted_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workday_module, "datetime", _FixedDateTime)
+    list_payload = {
+        "total": 1,
+        "jobPostings": [
+            {
+                "title": "Detail Dated Role",
+                "externalPath": "/job/CA/Detail_Role_JR9",
+                "locationsText": "Canada",
+                "bulletFields": ["JR9"],
+            }
+        ],
+    }
+    detail_payload = {
+        "jobPostingInfo": {
+            "id": "JR9",
+            "location": "Canada",
+            "postedOn": "Posted 2 Days Ago",
+            "jobDescription": "<p>C++</p>",
+        }
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        if "JR9" in request.url.path:
+            return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "workday",
+            "acme",
+            {"tenant": "acme", "wd_instance": "wd5", "site": "Careers", "max_pages": 1},
+            client,
+        )
+        listed = connector.list_jobs()
+        assert len(listed) == 1
+        assert listed[0].posted_date is None
+        assert listed[0].posted_at is None
+        detailed = connector.fetch_detail(listed[0])
+    finally:
+        client.close()
+    assert detailed.posted_date == "Posted 2 Days Ago"
+    assert detailed.posted_at == datetime(2026, 12, 19, tzinfo=UTC)

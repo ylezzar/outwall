@@ -21,8 +21,11 @@ import {
   toJobSummary,
 } from "../src/test/fixtures";
 
-async function installMockApi(page: Page) {
-  const details = structuredClone(mockJobDetails);
+async function installMockApi(
+  page: Page,
+  options: { details?: typeof mockJobDetails } = {},
+) {
+  const details = structuredClone(options.details ?? mockJobDetails);
   const companies = structuredClone(mockCompanies);
   const expeditions = structuredClone(mockExpeditions);
   let territories = structuredClone(mockTerritories);
@@ -200,24 +203,72 @@ async function installMockApi(page: Page) {
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
       const workplaceType = url.searchParams.get("workplace_type");
+      const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
+      const sort = url.searchParams.get("sort");
 
-      const items = Object.values(details)
+      const filtered = Object.values(details)
         .filter((j) => (!flare ? true : j.flare === flare))
         .filter((j) => (!triage ? true : j.triage_status === triage))
         .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
         .filter((j) => (!workplaceType ? true : j.workplace_type === workplaceType))
+        .filter((j) => (!companyId ? true : j.company_id === companyId))
         .filter((j) =>
           !search
             ? true
             : j.title.toLowerCase().includes(search) ||
               (j.description_text ?? "").toLowerCase().includes(search),
-        )
-        .map(toJobSummary);
+        );
+      if (sort === "posted_desc") {
+        filtered.sort((a, b) => {
+          const aTime = a.posted_at ? new Date(a.posted_at).getTime() : null;
+          const bTime = b.posted_at ? new Date(b.posted_at).getTime() : null;
+          if (aTime === null && bTime !== null) return -1;
+          if (aTime !== null && bTime === null) return 1;
+          if (aTime !== null && bTime !== null && aTime !== bTime) {
+            return bTime - aTime;
+          }
+          const seenDiff =
+            new Date(b.first_seen_at).getTime() -
+            new Date(a.first_seen_at).getTime();
+          if (seenDiff !== 0) return seenDiff;
+          return a.id.localeCompare(b.id);
+        });
+      }
+      const items = filtered.map(toJobSummary);
 
       await route.fulfill({
         json: { total: items.length, limit: 50, offset: 0, items },
       });
+      return;
+    }
+
+    if (pathname === "/api/v1/jobs/dismiss-bulk" && method === "POST") {
+      const flare = url.searchParams.get("flare");
+      const triage = url.searchParams.get("triage_status");
+      const salaryStatus = url.searchParams.get("salary_status");
+      const workplaceType = url.searchParams.get("workplace_type");
+      const companyId = url.searchParams.get("company_id");
+      const search = url.searchParams.get("search")?.toLowerCase();
+      let dismissed = 0;
+      for (const job of Object.values(details)) {
+        if (job.triage_status !== "scored") continue;
+        if (flare && job.flare !== flare) continue;
+        if (triage && job.triage_status !== triage) continue;
+        if (salaryStatus && job.salary_status !== salaryStatus) continue;
+        if (workplaceType && job.workplace_type !== workplaceType) continue;
+        if (companyId && job.company_id !== companyId) continue;
+        if (
+          search &&
+          !job.title.toLowerCase().includes(search) &&
+          !(job.description_text ?? "").toLowerCase().includes(search)
+        ) {
+          continue;
+        }
+        job.triage_status = "dismissed";
+        dismissed += 1;
+      }
+      await route.fulfill({ json: { dismissed } });
       return;
     }
 
@@ -667,4 +718,72 @@ test("Dossier export shows an API error and preserves the Dossier and import dra
   );
   await expect(page.locator("#dossier-headline")).toHaveValue(mockDossier.headline ?? "");
   await expect(page.getByLabel("YAML content")).toHaveValue(sampleValidYaml);
+});
+
+test("Flare Feed shows listed dates and confirms Dismiss all", async ({ page }) => {
+  const details = structuredClone(mockJobDetails);
+  details["job-green-2"].posted_at = null;
+  await installMockApi(page, { details });
+
+  await page.goto("/");
+
+  // Undated job sorts first and shows Date not listed in row and inspector header.
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Senior Network Telemetry Engineer" }),
+  ).toBeVisible();
+  await expect(
+    page.locator("[data-job-id='job-green-2']").getByText("Date not listed"),
+  ).toBeVisible();
+
+  // Dated job shows its formatted UTC listed date.
+  await page.locator("[data-job-id='job-green-1']").click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
+  await expect(page.getByText("Dec 14, 2026").first()).toBeVisible();
+
+  // Dismiss all sends active filters to the bulk endpoint after confirmation.
+  await page.getByLabel("Filter by Company").selectOption("apple");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Senior Network Telemetry Engineer" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Dismiss all/i }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText("Dismiss 1 role from Green Flares with these active filters:"),
+  ).toBeVisible();
+  await expect(dialog.getByText("Company: Apple")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Dismiss 1 role" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status")).toContainText(
+    "Dismissed 1 role from Green Flares.",
+  );
+  await expect(page.getByText(/No roles match this view/i)).toBeVisible();
+
+  // Clearing filters shows the remaining Green Flare; Cancel leaves it intact.
+  await page.getByRole("button", { name: /Clear/i }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Dismiss all/i }).click();
+  const confirmDialog = page.getByRole("dialog");
+  await expect(
+    confirmDialog.getByText("Dismiss 1 role from Green Flares across all pages."),
+  ).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmDialog).toBeHidden();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Staff Kernel & eBPF Systems Engineer" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /Dismiss all/i }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Dismiss 1 role" })
+    .click();
+  await expect(page.getByRole("status")).toContainText(
+    "Dismissed 1 role from Green Flares.",
+  );
+  await expect(page.getByText(/No roles match this view/i)).toBeVisible();
 });

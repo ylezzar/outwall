@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
@@ -14,6 +15,7 @@ from outwall.models import Job, TailorSession, Territory, UserJobState
 from outwall.schemas import (
     BatchScoreIngestRequest,
     BatchScoreIngestResponse,
+    BulkDismissResponse,
     JobDetailResponse,
     JobListResponse,
     JobStatusUpdateRequest,
@@ -43,6 +45,7 @@ def _to_summary(
         team=job.team,
         url=job.url,
         posted_date=job.posted_date,
+        posted_at=job.posted_at,
         salary_min=job.salary_min,
         salary_max=job.salary_max,
         salary_currency=job.salary_currency,
@@ -179,6 +182,53 @@ def post_batch_scores(
     )
 
 
+def _apply_job_filters(
+    stmt: Any,
+    *,
+    triage_status: str | None = None,
+    flare: str | None = None,
+    landing_odds: str | None = None,
+    salary_status: str | None = None,
+    workplace_type: str | None = None,
+    company_id: str | None = None,
+    territory_id: str | None = None,
+    min_pre_score: int | None = None,
+    search: str | None = None,
+) -> Any:
+    if triage_status is not None:
+        stmt = stmt.where(UserJobState.triage_status == triage_status)
+    if flare is not None:
+        stmt = stmt.where(UserJobState.flare == flare)
+    if landing_odds is not None:
+        stmt = stmt.where(UserJobState.landing_odds == landing_odds)
+    if salary_status is not None:
+        stmt = stmt.where(UserJobState.salary_status == salary_status)
+    if workplace_type is not None:
+        stmt = stmt.where(Job.workplace_type == workplace_type)
+    if company_id is not None:
+        stmt = stmt.where(Job.company_id == company_id)
+    if territory_id is not None:
+        stmt = stmt.where(
+            or_(
+                UserJobState.matched_territory_id == territory_id,
+                Territory.slug == territory_id,
+            )
+        )
+    if min_pre_score is not None:
+        stmt = stmt.where(UserJobState.pre_score >= min_pre_score)
+    if search:
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Job.title.ilike(pattern),
+                Job.location_raw.ilike(pattern),
+                Job.team.ilike(pattern),
+                Job.description_text.ilike(pattern),
+            )
+        )
+    return stmt
+
+
 @router.get("", response_model=JobListResponse)
 def list_jobs(
     triage_status: str | None = Query(default=None),
@@ -191,59 +241,47 @@ def list_jobs(
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
     search: str | None = Query(default=None),
+    sort: Literal["score", "posted_desc"] = Query(default="score"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ) -> JobListResponse:
     """Query ingested jobs with user triage state, filtering, and pagination."""
-    base_stmt = (
+    base_stmt = _apply_job_filters(
         select(Job, UserJobState, Territory)
         .join(UserJobState, UserJobState.job_id == Job.id)
         .outerjoin(Territory, Territory.id == UserJobState.matched_territory_id)
-        .where(UserJobState.user_id == user_id)
+        .where(UserJobState.user_id == user_id),
+        triage_status=triage_status,
+        flare=flare,
+        landing_odds=landing_odds,
+        salary_status=salary_status,
+        workplace_type=workplace_type,
+        company_id=company_id,
+        territory_id=territory_id,
+        min_pre_score=min_pre_score,
+        search=search,
     )
-
-    if triage_status is not None:
-        base_stmt = base_stmt.where(UserJobState.triage_status == triage_status)
-    if flare is not None:
-        base_stmt = base_stmt.where(UserJobState.flare == flare)
-    if landing_odds is not None:
-        base_stmt = base_stmt.where(UserJobState.landing_odds == landing_odds)
-    if salary_status is not None:
-        base_stmt = base_stmt.where(UserJobState.salary_status == salary_status)
-    if workplace_type is not None:
-        base_stmt = base_stmt.where(Job.workplace_type == workplace_type)
-    if company_id is not None:
-        base_stmt = base_stmt.where(Job.company_id == company_id)
-    if territory_id is not None:
-        base_stmt = base_stmt.where(
-            or_(
-                UserJobState.matched_territory_id == territory_id,
-                Territory.slug == territory_id,
-            )
-        )
-    if min_pre_score is not None:
-        base_stmt = base_stmt.where(UserJobState.pre_score >= min_pre_score)
-    if search:
-        pattern = f"%{search.strip()}%"
-        base_stmt = base_stmt.where(
-            or_(
-                Job.title.ilike(pattern),
-                Job.location_raw.ilike(pattern),
-                Job.team.ilike(pattern),
-                Job.description_text.ilike(pattern),
-            )
-        )
 
     count_stmt = select(func.count()).select_from(base_stmt.subquery())
     total = int(db.scalar(count_stmt) or 0)
 
-    paged_stmt = (
-        base_stmt.order_by(UserJobState.pre_score.desc(), Job.last_seen_at.desc())
-        .offset(offset)
-        .limit(limit)
-    )
+    if sort == "posted_desc":
+        order_by = (
+            case((Job.posted_at.is_(None), 0), else_=1).asc(),
+            Job.posted_at.desc(),
+            Job.first_seen_at.desc(),
+            Job.id.asc(),
+        )
+    else:
+        order_by = (
+            UserJobState.pre_score.desc(),
+            Job.last_seen_at.desc(),
+            Job.id.asc(),
+        )
+
+    paged_stmt = base_stmt.order_by(*order_by).offset(offset).limit(limit)
     rows = db.execute(paged_stmt).all()
     counts = _tailor_counts_for_jobs(
         db, user_id=user_id, job_ids=[job.id for job, _state, _territory in rows]
@@ -258,6 +296,80 @@ def list_jobs(
         for job, state, territory in rows
     ]
     return JobListResponse(total=total, limit=limit, offset=offset, items=items)
+
+
+@router.post("/dismiss-bulk", response_model=BulkDismissResponse)
+def dismiss_bulk_jobs(
+    triage_status: str | None = Query(default=None),
+    flare: str | None = Query(default=None),
+    landing_odds: str | None = Query(default=None),
+    salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"]
+    | None = Query(default=None),
+    workplace_type: Literal["remote", "hybrid", "onsite"] | None = Query(default=None),
+    company_id: str | None = Query(default=None),
+    territory_id: str | None = Query(default=None),
+    min_pre_score: int | None = Query(default=None, ge=0),
+    search: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+) -> BulkDismissResponse:
+    """Dismiss every matching scored job of the active user across all pages."""
+    normalized_search = search.strip() if search and search.strip() else None
+    effective_filters = (
+        triage_status,
+        flare,
+        landing_odds,
+        salary_status,
+        workplace_type,
+        company_id,
+        territory_id,
+        min_pre_score,
+        normalized_search,
+    )
+    if all(value is None for value in effective_filters):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="At least one filter parameter is required for bulk dismiss.",
+        )
+
+    matching_ids = (
+        select(UserJobState.id)
+        .join(Job, UserJobState.job_id == Job.id)
+        .outerjoin(Territory, Territory.id == UserJobState.matched_territory_id)
+        .where(
+            UserJobState.user_id == user_id,
+            UserJobState.triage_status == "scored",
+        )
+    )
+    matching_ids = _apply_job_filters(
+        matching_ids,
+        triage_status=triage_status,
+        flare=flare,
+        landing_odds=landing_odds,
+        salary_status=salary_status,
+        workplace_type=workplace_type,
+        company_id=company_id,
+        territory_id=territory_id,
+        min_pre_score=min_pre_score,
+        search=normalized_search,
+    )
+    now = datetime.now(UTC)
+    result = db.execute(
+        update(UserJobState)
+        .where(
+            UserJobState.id.in_(matching_ids),
+            UserJobState.triage_status == "scored",
+        )
+        .values(
+            triage_status="dismissed",
+            status_updated_at=now,
+            updated_at=now,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    dismissed = int(result.rowcount or 0)
+    db.commit()
+    return BulkDismissResponse(dismissed=dismissed)
 
 
 @router.get("/{job_id}", response_model=JobDetailResponse)

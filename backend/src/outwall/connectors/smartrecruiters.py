@@ -13,6 +13,7 @@ from outwall.connectors.base import (
     dedupe_preserve_order,
     html_to_text,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _SR_LIST_URL = "https://api.smartrecruiters.com/v1/companies/{company}/postings"
 _SR_DETAIL_URL = "https://api.smartrecruiters.com/v1/companies/{company}/postings/{posting_id}"
@@ -118,6 +119,9 @@ class SmartRecruitersConnector(BaseConnector):
                         else ref_url
                     )
 
+                posted_raw = (
+                    str(row["releasedDate"]) if row.get("releasedDate") else None
+                )
                 results.append(
                     NormalizedJob(
                         external_id=ext_id,
@@ -126,7 +130,8 @@ class SmartRecruitersConnector(BaseConnector):
                         locations=locs,
                         team=team,
                         url=posting_url,
-                        posted_date=str(row["releasedDate"]) if row.get("releasedDate") else None,
+                        posted_date=posted_raw,
+                        posted_at=parse_posted_at(posted_raw),
                         workplace_type=_sr_workplace_type(row.get("location")),
                     )
                 )

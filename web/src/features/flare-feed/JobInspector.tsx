@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import type { JobDetailResponse, ManualTriageStatus } from "../../api/types";
 import { FlareBadge } from "../../components/FlareBadge";
 import { SalaryBadge } from "../../components/SalaryBadge";
+import { formatPostedDate } from "../../lib/format";
 
 interface JobInspectorProps {
   job: JobDetailResponse | undefined;
@@ -103,6 +104,8 @@ export function JobInspector({
                   <span>{job.team}</span>
                 </>
               )}
+              <span>·</span>
+              <span>{formatPostedDate(job.posted_at)}</span>
             </div>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-50">
               {job.title}

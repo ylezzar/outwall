@@ -12,6 +12,7 @@ from outwall.connectors.base import (
     dedupe_preserve_order,
     html_to_text,
 )
+from outwall.connectors.dates import parse_posted_at
 
 _APPLE_SEARCH_URL = "https://jobs.apple.com/api/v1/search"
 _APPLE_DETAIL_URL = "https://jobs.apple.com/api/v1/jobDetails/{position_id}"
@@ -120,6 +121,7 @@ class AppleConnector(BaseConnector):
                             row_locs.append(loc_obj.strip())
 
                     posted_date = row.get("postingDate") or row.get("postDateInGMT")
+                    posted_raw = str(posted_date) if posted_date else None
                     slug = str(row.get("transformedPostingTitle") or "").strip()
                     url = (
                         f"https://jobs.apple.com/{locale}/details/{pos_id}/{slug}"
@@ -142,7 +144,8 @@ class AppleConnector(BaseConnector):
                             locations=locs,
                             team=team,
                             url=url,
-                            posted_date=str(posted_date) if posted_date else None,
+                            posted_date=posted_raw,
+                            posted_at=parse_posted_at(posted_raw),
                             workplace_type="remote" if row.get("homeOffice") is True else None,
                             raw_metadata={"locale": locale},
                         )
