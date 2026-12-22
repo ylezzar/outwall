@@ -756,6 +756,160 @@
       },
       "broad_portal": false,
       "enabled": true
+    },
+    {
+      "id": "akamai",
+      "name": "Akamai",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+        "site_number": "CX_1",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "alarmcom",
+      "name": "Alarm.com",
+      "connector_type": "greenhouse",
+      "connector_config_json": {
+        "board_token": "alarmcom"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "ditto",
+      "name": "Ditto",
+      "connector_type": "ashby",
+      "connector_config_json": {
+        "job_board_name": "Ditto"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "fortinet",
+      "name": "Fortinet",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "edel.fa.us2.oraclecloud.com",
+        "site_number": "CX_2001",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "infoblox",
+      "name": "Infoblox",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "efpv.fa.us6.oraclecloud.com",
+        "site_number": "CX_1",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "microsoft",
+      "name": "Microsoft",
+      "connector_type": "eightfold",
+      "connector_config_json": {
+        "host": "apply.careers.microsoft.com",
+        "domain": "microsoft.com",
+        "search_text": "",
+        "location": "",
+        "max_pages": 10
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "nokia",
+      "name": "Nokia",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "jobs.nokia.com",
+        "site_number": "CX_1",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "paloaltonetworks",
+      "name": "Palo Alto Networks",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "paloaltonetworks",
+        "wd_instance": "wd5",
+        "site": "panwexternalcareers",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "qualcomm",
+      "name": "Qualcomm",
+      "connector_type": "eightfold",
+      "connector_config_json": {
+        "host": "careers.qualcomm.com",
+        "domain": "qualcomm.com",
+        "search_text": "",
+        "location": "",
+        "max_pages": 10
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "snap",
+      "name": "Snap",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "snapchat",
+        "wd_instance": "wd1",
+        "site": "snap",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "sunday-robotics",
+      "name": "Sunday Robotics",
+      "connector_type": "ashby",
+      "connector_config_json": {
+        "job_board_name": "sunday"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "telesat",
+      "name": "Telesat",
+      "connector_type": "lever",
+      "connector_config_json": {
+        "site": "telesat"
+      },
+      "broad_portal": false,
+      "enabled": true
     }
   ]
 }

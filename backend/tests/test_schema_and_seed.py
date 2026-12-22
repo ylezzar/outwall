@@ -225,12 +225,18 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     )
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 34
+    assert len(companies) == 46
     by_id = {c.id: c for c in companies}
     assert "ciena" in by_id
     assert by_id["ciena"].connector_config_json["max_pages"] == 5
     assert by_id["aptiv"].connector_config_json["search_text"] == "Wind River"
     assert by_id["palantir"].enabled is False
+    assert by_id["ditto"].connector_type == "ashby"
+    assert by_id["alarmcom"].connector_type == "greenhouse"
+    assert by_id["telesat"].connector_type == "lever"
+    assert by_id["snap"].connector_type == "workday"
+    assert by_id["akamai"].connector_config_json["site_number"] == "CX_1"
+    assert by_id["microsoft"].connector_config_json["domain"] == "microsoft.com"
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",
@@ -239,6 +245,8 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "smartrecruiters",
         "lever",
         "ashby",
+        "oracle_recruiting",
+        "eightfold",
     }
 
 

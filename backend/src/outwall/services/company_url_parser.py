@@ -15,6 +15,7 @@ _SUPPORTED_EXAMPLES = (
     "careers.smartrecruiters.com/<company_identifier>), "
     "Workday (https://<tenant>.<wd_instance>.myworkdayjobs.com/[<locale>/]<site> "
     "or https://<wd_instance>.myworkdaysite.com/[<locale>/]recruiting/<tenant>/<site>), "
+    "Oracle Recruiting Cloud (https://<host>.oraclecloud.com/.../sites/<site_number>/...), "
     "Apple (jobs.apple.com), or Amazon (amazon.jobs)"
 )
 
@@ -274,6 +275,34 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
                 "result_limit": 100,
             },
             broad_portal=True,
+        )
+
+    if host.endswith(".oraclecloud.com"):
+        site_number = ""
+        for idx, segment in enumerate(segments):
+            if segment.lower() == "sites" and idx + 1 < len(segments):
+                site_number = segments[idx + 1]
+                break
+        if not site_number:
+            raise ValueError(
+                "Oracle Recruiting Cloud URL must include a /sites/<site_number> path "
+                f"segment, e.g. https://{host}/hcmUI/CandidateExperience/en/sites/CX_1/requisitions."
+            )
+        host_label = host.split(".")[0]
+        trimmed_label = host_label[3:] if host_label.startswith("fa-") else host_label
+        id_label = trimmed_label or host_label
+        return ParsedCompanyDraft(
+            id=slugify_company_id(id_label),
+            name=humanize_company_name(id_label),
+            connector_type="oracle_recruiting",
+            connector_config_json={
+                "host": host,
+                "site_number": site_number,
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 5,
+            },
+            broad_portal=False,
         )
 
     raise ValueError(

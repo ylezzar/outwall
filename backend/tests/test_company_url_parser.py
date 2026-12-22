@@ -182,6 +182,34 @@ _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
             False,
         ),
         (
+            "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/requisitions",
+            "extu-saasfaprod1",
+            "Extu Saasfaprod1",
+            "oracle_recruiting",
+            {
+                "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+                "site_number": "CX_1",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
+            "https://edel.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001/job/12345",
+            "edel",
+            "Edel",
+            "oracle_recruiting",
+            {
+                "host": "edel.fa.us2.oraclecloud.com",
+                "site_number": "CX_2001",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
             "https://jobs.apple.com/en-ca/search?search=networking",
             "apple",
             "Apple",
@@ -250,6 +278,10 @@ def test_parse_company_career_url_supported_formats(
         ("https://wd5.myworkdaysite.com/recruiting", "myworkdaysite"),
         ("https://wd5.myworkdaysite.com/recruiting/guidewire", "myworkdaysite"),
         ("https://wd5.myworkdaysite.com/careers/guidewire/external", "myworkdaysite"),
+        (
+            "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/requisitions",
+            "sites/<site_number>",
+        ),
     ],
 )
 def test_parse_company_career_url_rejects_invalid_or_unsupported(

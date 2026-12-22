@@ -17,12 +17,12 @@
 
 ## 4. URL auto-fill and API validation
 
-- [ ] 4.1 Extend `backend/src/outwall/services/company_url_parser.py` to parse Oracle Recruiting Cloud `*.oraclecloud.com` URLs containing `/sites/<site_number>` into `oracle_recruiting` drafts and reject Oracle URLs without a site segment with actionable guidance; add parser tests in `backend/tests/test_company_url_parser.py` and verify with `backend/.venv/bin/pytest backend/tests/test_company_url_parser.py`.
-- [ ] 4.2 Add or extend offline API tests in `backend/tests/test_api_integration.py` confirming `POST /api/v1/companies/test` and `POST /api/v1/companies` accept `oracle_recruiting` and `eightfold` configs, `POST /api/v1/companies/parse-url` parses an Oracle URL, and unknown connector types return 422 listing all 9 supported types; verify with `backend/.venv/bin/pytest backend/tests/test_api_integration.py -k "company or parse"`.
+- [x] 4.1 Extend `backend/src/outwall/services/company_url_parser.py` to parse Oracle Recruiting Cloud `*.oraclecloud.com` URLs containing `/sites/<site_number>` into `oracle_recruiting` drafts and reject Oracle URLs without a site segment with actionable guidance; add parser tests in `backend/tests/test_company_url_parser.py` and verify with `backend/.venv/bin/pytest backend/tests/test_company_url_parser.py`.
+- [x] 4.2 Add or extend offline API tests in `backend/tests/test_api_integration.py` confirming `POST /api/v1/companies/test` and `POST /api/v1/companies` accept `oracle_recruiting` and `eightfold` configs, `POST /api/v1/companies/parse-url` parses an Oracle URL, and unknown connector types return 422 listing all 9 supported types; verify with `backend/.venv/bin/pytest backend/tests/test_api_integration.py -k "company or parse"`.
 
 ## 5. Seed catalog refresh
 
-- [ ] 5.1 Confirm public portal configs for target companies (Ditto, Sunday Robotics, Alarm.com, Telesat, Snap, Palo Alto Networks, Akamai, Nokia, Fortinet, Infoblox, Microsoft, Qualcomm) and add only verified entries to `backend/seed/defaults.json` with their correct connector types and configs; update `backend/tests/test_schema_and_seed.py` expected company count and connector-type set, and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py`.
+- [x] 5.1 Confirm public portal configs for target companies (Ditto, Sunday Robotics, Alarm.com, Telesat, Snap, Palo Alto Networks, Akamai, Nokia, Fortinet, Infoblox, Microsoft, Qualcomm) and add only verified entries to `backend/seed/defaults.json` with their correct connector types and configs; update `backend/tests/test_schema_and_seed.py` expected company count and connector-type set, and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py`.
 
 ## 6. Web company form
 
