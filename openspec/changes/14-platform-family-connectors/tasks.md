@@ -8,12 +8,12 @@
 
 ## 2. Oracle Recruiting Cloud connector
 
-- [ ] 2.1 Add offline fixtures `backend/tests/fixtures/connectors/oracle_recruiting_list.json` (two requisition pages with primary/secondary locations, workplace type, and posted date) and `oracle_recruiting_detail.json` (description, qualifications, responsibilities HTML, extra locations), implement `backend/src/outwall/connectors/oracle_recruiting.py` with `check`, offset-paginated `list_jobs`, `fetch_detail`, and actionable host/site error messages, register `oracle_recruiting` in the connector registry, and add mocked list/detail/pagination/error tests; update the registry test to 8 sorted types and verify with `backend/.venv/bin/pytest backend/tests/test_connectors.py -k "registry or oracle_recruiting"`.
+- [x] 2.1 Add offline fixtures `backend/tests/fixtures/connectors/oracle_recruiting_list.json` (two requisition pages with primary/secondary locations, workplace type, and posted date) and `oracle_recruiting_detail.json` (description, qualifications, responsibilities HTML, extra locations), implement `backend/src/outwall/connectors/oracle_recruiting.py` with `check`, offset-paginated `list_jobs`, `fetch_detail`, and actionable host/site error messages, register `oracle_recruiting` in the connector registry, and add mocked list/detail/pagination/error tests; update the registry test to 8 sorted types and verify with `backend/.venv/bin/pytest backend/tests/test_connectors.py -k "registry or oracle_recruiting"`.
 
 ## 3. Eightfold connector
 
-- [ ] 3.1 Add offline fixtures `backend/tests/fixtures/connectors/eightfold_search.json` (two 10-position pages with total count above 10) and `eightfold_detail.json`, implement `backend/src/outwall/connectors/eightfold.py` with fixed 10-position `start` pagination, detail enrichment that preserves list fields, and HTTP 403 PCSX-disabled diagnostics, and register `eightfold` in the connector registry and exports.
-- [ ] 3.2 Update the registry test to all 9 sorted connector types (replace the old `"eightfold"` unknown-type example with a truly unknown type), add mocked tests for Eightfold list normalization/pagination, detail preservation, and 403 check/list errors, and verify with `backend/.venv/bin/pytest backend/tests/test_connectors.py -k "registry or eightfold"`.
+- [x] 3.1 Add offline fixtures `backend/tests/fixtures/connectors/eightfold_search.json` (two 10-position pages with total count above 10) and `eightfold_detail.json`, implement `backend/src/outwall/connectors/eightfold.py` with fixed 10-position `start` pagination, detail enrichment that preserves list fields, and HTTP 403 PCSX-disabled diagnostics, and register `eightfold` in the connector registry and exports.
+- [x] 3.2 Update the registry test to all 9 sorted connector types (replace the old `"eightfold"` unknown-type example with a truly unknown type), add mocked tests for Eightfold list normalization/pagination, detail preservation, and 403 check/list errors, and verify with `backend/.venv/bin/pytest backend/tests/test_connectors.py -k "registry or eightfold"`.
 
 ## 4. URL auto-fill and API validation
 

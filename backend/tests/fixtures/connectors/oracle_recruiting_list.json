@@ -1,0 +1,38 @@
+{
+  "items": [
+    {
+      "SiteNumber": "CX_1",
+      "Offset": 0,
+      "Limit": 100,
+      "SortBy": "POSTING_DATES_DESC",
+      "TotalJobsCount": 3,
+      "requisitionList": [
+        {
+          "Id": "753717",
+          "Title": "Senior Systems Engineer",
+          "PostedDate": "2026-12-18",
+          "PrimaryLocation": "Toronto, ON, Canada",
+          "PrimaryLocationCountry": "CA",
+          "secondaryLocations": [
+            {"Location": "Vancouver, BC, Canada", "LocationCountry": "CA"},
+            {"Location": "Toronto, ON, Canada", "LocationCountry": "CA"}
+          ],
+          "WorkplaceType": "Hybrid",
+          "ShortDescriptionStr": "Build kernel networking data paths."
+        },
+        {
+          "Id": "753718",
+          "Title": "Network Software Developer",
+          "PostedDate": "2026-12-10",
+          "PrimaryLocation": "Ottawa, ON, Canada",
+          "PrimaryLocationCountry": "CA",
+          "secondaryLocations": [],
+          "WorkplaceType": "Remote",
+          "ShortDescriptionStr": "Work on DPDK packet processing."
+        }
+      ]
+    }
+  ],
+  "count": 1,
+  "hasMore": false
+}

@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "error": {"message": "", "body": ""},
+  "data": {
+    "position": {
+      "id": 1970393557053843,
+      "name": "Senior Network Software Engineer",
+      "locations": ["Toronto, ON, Canada", "Vancouver, BC, Canada"],
+      "standardizedLocations": ["Toronto, Ontario, Canada", "Vancouver, British Columbia, Canada"],
+      "department": "Cloud + AI",
+      "workLocationOption": "hybrid",
+      "jobDescription": "<p>Build <strong>DPDK</strong> packet processing and kernel networking data paths.</p><ul><li>Tune Linux data paths</li><li>Improve telemetry</li></ul>",
+      "jobQualifications": "<p>Strong C++17, Linux, and networking experience.</p>",
+      "jobResponsibilities": "<p>Own the data plane performance end to end.</p>",
+      "applyUrl": "https://apply.careers.microsoft.com/careers/job/1970393557053843"
+    }
+  }
+}

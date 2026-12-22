@@ -1,8 +1,9 @@
-"""Offline fixture tests for all 7 public ATS connectors and PoliteHttpClient."""
+"""Offline fixture tests for all 9 public ATS connectors and PoliteHttpClient."""
 
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -41,13 +42,15 @@ def _make_mock_client(handler: Any, *, max_retries: int = 2) -> PoliteHttpClient
     )
 
 
-def test_registry_lists_all_seven_connectors() -> None:
+def test_registry_lists_all_connectors() -> None:
     assert supported_connector_types() == [
         "amazon",
         "apple",
         "ashby",
+        "eightfold",
         "greenhouse",
         "lever",
+        "oracle_recruiting",
         "smartrecruiters",
         "workday",
     ]
@@ -56,7 +59,7 @@ def test_registry_lists_all_seven_connectors() -> None:
     client = _make_mock_client(lambda req: httpx.Response(200, json={}))
     try:
         with pytest.raises(UnsupportedConnectorError):
-            get_connector("eightfold", "broken", {}, client)
+            get_connector("unknown_ats", "broken", {}, client)
     finally:
         client.close()
 
@@ -1293,6 +1296,313 @@ def test_workday_422_returns_actionable_config_error() -> None:
             connector.fetch_detail(job)
         assert detail_exc.value.status_code == 422
         assert "tenant 'acme'" in str(detail_exc.value)
+        assert calls == 1
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 14: Oracle Recruiting Cloud connector
+# ---------------------------------------------------------------------------
+
+
+def _oracle_finder_offset(request: httpx.Request) -> int:
+    finder = request.url.params.get("finder", "")
+    match = re.search(r"offset=(\d+)", finder)
+    return int(match.group(1)) if match else -1
+
+
+def test_oracle_recruiting_connector_paginates_lists_and_fetches_detail() -> None:
+    list_payload = _load_json("oracle_recruiting_list.json")
+    detail_payload = _load_json("oracle_recruiting_detail.json")
+    offsets: list[int] = []
+
+    page_two = {
+        "items": [
+            {
+                "SiteNumber": "CX_1",
+                "TotalJobsCount": 3,
+                "requisitionList": [
+                    {
+                        "Id": "753719",
+                        "Title": "Firmware Engineer",
+                        "PostedDate": "2026-12-12",
+                        "PrimaryLocation": "Vancouver, BC, Canada",
+                        "WorkplaceType": "On-site",
+                    }
+                ],
+            }
+        ],
+        "count": 1,
+        "hasMore": False,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/recruitingCEJobRequisitions"):
+            offset = _oracle_finder_offset(request)
+            offsets.append(offset)
+            finder = request.url.params.get("finder", "")
+            assert "siteNumber=CX_1" in finder
+            assert request.url.params.get("onlyData") == "true"
+            if offset == 0:
+                return httpx.Response(200, json=list_payload)
+            return httpx.Response(200, json=page_two)
+        if request.url.path.endswith("/recruitingCEJobRequisitionDetails"):
+            finder = request.url.params.get("finder", "")
+            if 'ById;Id="753717"' in finder:
+                return httpx.Response(200, json=detail_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "oracle_recruiting",
+            "akamai",
+            {
+                "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+                "site_number": "CX_1",
+                "limit": 100,
+                "max_pages": 2,
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+        assert "total 3" in health.note
+
+        offsets.clear()
+        jobs = connector.list_jobs()
+        assert offsets == [0, 100]
+        assert [j.external_id for j in jobs] == ["753717", "753718", "753719"]
+        first = jobs[0]
+        assert first.title == "Senior Systems Engineer"
+        assert first.locations == ["Toronto, ON, Canada", "Vancouver, BC, Canada"]
+        assert first.posted_date == "2026-12-18"
+        assert first.posted_at == datetime(2026, 12, 18, tzinfo=UTC)
+        assert first.workplace_type == "hybrid"
+        assert first.url == (
+            "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/"
+            "CandidateExperience/en/sites/CX_1/job/753717"
+        )
+        assert jobs[2].workplace_type == "onsite"
+
+        detailed = connector.fetch_detail(first)
+        assert detailed.detail_fetched is True
+        assert "<" not in (detailed.description_text or "")
+        assert "DPDK" in (detailed.description_text or "")
+        assert "C++17" in (detailed.description_text or "")
+        assert "Own the networking data plane" in (detailed.description_text or "")
+        assert detailed.locations == [
+            "Toronto, ON, Canada",
+            "Vancouver, BC, Canada",
+            "Austin, TX, United States",
+        ]
+        assert detailed.url.endswith("/job/753717")
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("status_code", [400, 404, 422])
+def test_oracle_recruiting_connector_errors_include_host_and_site(
+    status_code: int,
+) -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(status_code, json={"detail": "bad"})
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        connector = get_connector(
+            "oracle_recruiting",
+            "akamai",
+            {
+                "host": "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/",
+                "site_number": "CX_1",
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is False
+        error = health.error or ""
+        assert "Oracle Recruiting Cloud" in error
+        assert f"HTTP {status_code}" in error
+        assert "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com" in error
+        assert "CX_1" in error
+        assert calls == 1
+
+        calls = 0
+        with pytest.raises(ConnectorError) as exc_info:
+            connector.list_jobs()
+        assert exc_info.value.status_code == status_code
+        assert "Oracle Recruiting Cloud" in str(exc_info.value)
+        assert calls == 1
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 14: Eightfold connector
+# ---------------------------------------------------------------------------
+
+
+def test_eightfold_connector_paginates_search_and_fetches_detail() -> None:
+    search_payload = _load_json("eightfold_search.json")
+    detail_payload = _load_json("eightfold_detail.json")
+    starts: list[int] = []
+
+    page_two = {
+        "status": 200,
+        "data": {
+            "count": 12,
+            "positions": [
+                {
+                    "id": 1970393557053853,
+                    "name": "Compiler Engineer",
+                    "locations": ["Toronto, ON, Canada"],
+                    "postedTs": 1796800000,
+                    "department": "Core OS",
+                    "workLocationOption": "hybrid",
+                    "positionUrl": "/careers/job/1970393557053853",
+                },
+                {
+                    "id": 1970393557053854,
+                    "name": "Wireless Systems Engineer",
+                    "locations": ["Vancouver, BC, Canada"],
+                    "postedTs": 1796790000,
+                    "department": "Devices",
+                    "workLocationOption": "onsite",
+                },
+            ],
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/pcsx/search":
+            assert request.url.params.get("domain") == "microsoft.com"
+            assert request.url.params.get("query") == "network"
+            assert request.url.params.get("location") == "Canada"
+            assert request.url.params.get("sort_by") == "timestamp"
+            start = int(request.url.params.get("start", "-1"))
+            starts.append(start)
+            if start == 0:
+                return httpx.Response(200, json=search_payload)
+            return httpx.Response(200, json=page_two)
+        if request.url.path == "/api/pcsx/position_details":
+            position_id = request.url.params.get("position_id", "")
+            assert request.url.params.get("domain") == "microsoft.com"
+            if position_id == "1970393557053843":
+                return httpx.Response(200, json=detail_payload)
+            if position_id == "1970393557053845":
+                return httpx.Response(
+                    200,
+                    json={
+                        "status": 200,
+                        "data": {
+                            "position": {
+                                "id": 1970393557053845,
+                                "jobDescription": "<p>Description only role.</p>",
+                            }
+                        },
+                    },
+                )
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "eightfold",
+            "microsoft",
+            {
+                "host": "apply.careers.microsoft.com",
+                "domain": "microsoft.com",
+                "search_text": "network",
+                "location": "Canada",
+                "max_pages": 2,
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 10
+        assert "total 12" in health.note
+
+        starts.clear()
+        jobs = connector.list_jobs()
+        assert starts == [0, 10]
+        assert len(jobs) == 12
+        first = jobs[0]
+        assert first.external_id == "1970393557053843"
+        assert first.title == "Senior Network Software Engineer"
+        assert first.locations == ["Toronto, ON, Canada", "Vancouver, BC, Canada"]
+        assert first.team == "Cloud + AI"
+        assert first.posted_date == "1796900000"
+        assert first.posted_at == datetime.fromtimestamp(1796900000, tz=UTC)
+        assert first.workplace_type == "hybrid"
+        assert first.url == (
+            "https://apply.careers.microsoft.com/careers/job/1970393557053843"
+        )
+        assert jobs[2].workplace_type == "remote"
+        assert jobs[11].url == (
+            "https://apply.careers.microsoft.com/careers/job/1970393557053854"
+        )
+
+        detailed = connector.fetch_detail(first)
+        assert detailed.detail_fetched is True
+        assert "<" not in (detailed.description_text or "")
+        assert "DPDK" in (detailed.description_text or "")
+        assert "C++17" in (detailed.description_text or "")
+        assert "Own the data plane performance" in (detailed.description_text or "")
+        assert detailed.locations == ["Toronto, ON, Canada", "Vancouver, BC, Canada"]
+        assert detailed.workplace_type == "hybrid"
+        assert detailed.url == (
+            "https://apply.careers.microsoft.com/careers/job/1970393557053843"
+        )
+
+        sparse_job = jobs[2]
+        assert sparse_job.workplace_type == "remote"
+        enriched = connector.fetch_detail(sparse_job)
+        assert enriched.detail_fetched is True
+        assert enriched.description_text == "Description only role."
+        assert enriched.workplace_type == "remote"
+        assert enriched.locations == ["United States"]
+    finally:
+        client.close()
+
+
+def test_eightfold_connector_403_reports_pcsx_disabled() -> None:
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(403, json={"message": "PCSX is not enabled for this user."})
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        connector = get_connector(
+            "eightfold",
+            "valley",
+            {"host": "valley.eightfold.ai", "domain": "valley.example"},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is False
+        error = health.error or ""
+        assert "HTTP 403" in error
+        assert "valley.eightfold.ai" in error
+        assert "valley.example" in error
+        assert "PCSX" in error
+        assert calls == 1
+
+        calls = 0
+        with pytest.raises(ConnectorError) as exc_info:
+            connector.list_jobs()
+        assert exc_info.value.status_code == 403
+        assert "PCSX" in str(exc_info.value)
         assert calls == 1
     finally:
         client.close()
