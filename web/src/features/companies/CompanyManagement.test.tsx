@@ -343,6 +343,7 @@ describe("Company Management UI on ExpeditionsPage", () => {
     expect(within(dialog).getByLabelText("Tenant")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Workday Instance")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Search Text")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Portal Host (optional)")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Limit")).toHaveValue(20);
     expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(5);
 
@@ -355,6 +356,20 @@ describe("Company Management UI on ExpeditionsPage", () => {
     await user.selectOptions(typeSelect, "amazon");
     expect(within(dialog).getByLabelText("Query")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Result Limit")).toBeInTheDocument();
+
+    await user.selectOptions(typeSelect, "oracle_recruiting");
+    expect(within(dialog).getByLabelText("Portal Host")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Site Number")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Search Text")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Limit")).toHaveValue(100);
+    expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(5);
+
+    await user.selectOptions(typeSelect, "eightfold");
+    expect(within(dialog).getByLabelText("Portal Host")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Domain")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Location")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Search Text")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(5);
 
     // Switch back to Greenhouse, toggle Advanced JSON, test invalid JSON blocking & extra key preservation
     await user.selectOptions(typeSelect, "greenhouse");
@@ -395,6 +410,92 @@ describe("Company Management UI on ExpeditionsPage", () => {
               .connector_config_json?.custom_flag === true,
         ),
       ).toBe(true),
+    );
+  });
+
+  it("validates oracle_recruiting and eightfold identifiers before saving", async () => {
+    const user = userEvent.setup();
+    const { calls } = setupMockServer();
+
+    renderWithProviders(<ExpeditionsPage />);
+    await screen.findByRole("button", { name: "Edit Ciena" });
+
+    await user.click(screen.getByRole("button", { name: /Add Company/i }));
+    let dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "Oracle Demo");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Connector Type"),
+      "oracle_recruiting",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(/Oracle Recruiting Cloud host is required/i),
+    ).toBeInTheDocument();
+    expect(
+      calls.some((c) => c.method === "POST" && c.url === "/api/v1/companies"),
+    ).toBe(false);
+
+    await user.type(
+      within(dialog).getByLabelText("Portal Host"),
+      "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(
+        /Oracle Recruiting Cloud site_number is required/i,
+      ),
+    ).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText("Site Number"), "CX_1");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/companies" &&
+            (c.body as { id?: string; connector_type?: string }).id ===
+              "oracle-demo" &&
+            (c.body as { connector_type?: string }).connector_type ===
+              "oracle_recruiting",
+        ),
+      ),
+    );
+
+    await user.click(await screen.findByRole("button", { name: /Add Company/i }));
+    dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "Eightfold Demo");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Connector Type"),
+      "eightfold",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(/Eightfold host is required/i),
+    ).toBeInTheDocument();
+
+    await user.type(
+      within(dialog).getByLabelText("Portal Host"),
+      "apply.careers.microsoft.com",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(/Eightfold domain is required/i),
+    ).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText("Domain"), "microsoft.com");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/companies" &&
+            (c.body as { id?: string }).id === "eightfold-demo" &&
+            (c.body as { connector_type?: string }).connector_type ===
+              "eightfold",
+        ),
+      ),
     );
   });
 

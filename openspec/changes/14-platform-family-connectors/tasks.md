@@ -26,8 +26,8 @@
 
 ## 6. Web company form
 
-- [ ] 6.1 Extend `web/src/features/companies/connectorSchemas.ts` with `oracle_recruiting` and `eightfold` connector types, options, defaults, validation (`host` + `site_number`; `host` + `domain`), and optional Workday `host`; verify with `make web-typecheck`.
-- [ ] 6.2 Add guided fields in `web/src/features/companies/CompanyFormModal.tsx` for `oracle_recruiting`, `eightfold`, and optional Workday `host`, update `web/src/features/companies/CompanyManagement.test.tsx` for the new options, validation, and auto-fill, and verify with `make web-test`.
+- [x] 6.1 Extend `web/src/features/companies/connectorSchemas.ts` with `oracle_recruiting` and `eightfold` connector types, options, defaults, validation (`host` + `site_number`; `host` + `domain`), and optional Workday `host`; verify with `make web-typecheck`.
+- [x] 6.2 Add guided fields in `web/src/features/companies/CompanyFormModal.tsx` for `oracle_recruiting`, `eightfold`, and optional Workday `host`, update `web/src/features/companies/CompanyManagement.test.tsx` for the new options, validation, and auto-fill, and verify with `make web-test`.
 
 ## 7. Apple client parity
 

@@ -5,7 +5,9 @@ export type ConnectorType =
   | "smartrecruiters"
   | "workday"
   | "apple"
-  | "amazon";
+  | "amazon"
+  | "oracle_recruiting"
+  | "eightfold";
 
 export const CONNECTOR_OPTIONS: ReadonlyArray<{
   value: ConnectorType;
@@ -18,6 +20,8 @@ export const CONNECTOR_OPTIONS: ReadonlyArray<{
   { value: "workday", label: "Workday" },
   { value: "apple", label: "Apple" },
   { value: "amazon", label: "Amazon" },
+  { value: "oracle_recruiting", label: "Oracle Recruiting Cloud" },
+  { value: "eightfold", label: "Eightfold" },
 ];
 
 export const WORKDAY_INSTANCE_PRESETS = ["wd1", "wd3", "wd5", "wd503"] as const;
@@ -73,6 +77,22 @@ export function getDefaultConnectorConfig(
         query: "",
         max_pages: 3,
         result_limit: 100,
+      };
+    case "oracle_recruiting":
+      return {
+        host: "",
+        site_number: "",
+        search_text: "",
+        limit: 100,
+        max_pages: 5,
+      };
+    case "eightfold":
+      return {
+        host: "",
+        domain: "",
+        search_text: "",
+        location: "",
+        max_pages: 5,
       };
   }
 }
@@ -204,6 +224,22 @@ export function validateCompanyDraft(input: {
       }
       if (!getStringConfigValue(input.config, "site").trim()) {
         return "Workday site is required.";
+      }
+      return null;
+    case "oracle_recruiting":
+      if (!getStringConfigValue(input.config, "host").trim()) {
+        return "Oracle Recruiting Cloud host is required.";
+      }
+      if (!getStringConfigValue(input.config, "site_number").trim()) {
+        return "Oracle Recruiting Cloud site_number is required.";
+      }
+      return null;
+    case "eightfold":
+      if (!getStringConfigValue(input.config, "host").trim()) {
+        return "Eightfold host is required.";
+      }
+      if (!getStringConfigValue(input.config, "domain").trim()) {
+        return "Eightfold domain is required.";
       }
       return null;
     case "apple":
