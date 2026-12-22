@@ -35,7 +35,7 @@
 
 ## 8. Integration verification
 
-- [ ] 8.1 Run `make check` (ruff lint, offline pytest, migrate-check, OpenAPI drift) and `make web-check` (types, lint, typecheck, Vitest, build, Playwright), and confirm all new test files and cases run under the existing `Makefile` targets and `.github/workflows/ci.yml` jobs with zero live network calls and no schema migration.
+- [x] 8.1 Run `make check` (ruff lint, offline pytest, migrate-check, OpenAPI drift) and `make web-check` (types, lint, typecheck, Vitest, build, Playwright), and confirm all new test files and cases run under the existing `Makefile` targets and `.github/workflows/ci.yml` jobs with zero live network calls and no schema migration.
 
 ## Workflow follow-up
 
