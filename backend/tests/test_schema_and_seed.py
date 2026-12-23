@@ -225,7 +225,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     )
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 46
+    assert len(companies) == 51
     by_id = {c.id: c for c in companies}
     assert "ciena" in by_id
     assert by_id["ciena"].connector_config_json["max_pages"] == 5
@@ -245,6 +245,73 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         by_id["qualcomm"].connector_config_json["host"]
         == "qualcomm.eightfold.ai"
     )
+    expected_new_companies = {
+        "a10networks": (
+            "workday",
+            {
+                "tenant": "osv_a10networks",
+                "wd_instance": "wd503",
+                "site": "A10CareerSite",
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        "ericsson": (
+            "eightfold",
+            {
+                "host": "jobs.ericsson.com",
+                "domain": "ericsson.com",
+                "search_text": "",
+                "location": "",
+                "max_pages": 10,
+            },
+            True,
+        ),
+        "ford": (
+            "oracle_recruiting",
+            {
+                "host": "efds.fa.em5.oraclecloud.com",
+                "site_number": "CX_1",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 3,
+            },
+            True,
+        ),
+        "oracle": (
+            "oracle_recruiting",
+            {
+                "host": "eeho.fa.us2.oraclecloud.com",
+                "site_number": "CX_45001",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 3,
+            },
+            True,
+        ),
+        "ribbon": (
+            "workday",
+            {
+                "tenant": "vhr_genband",
+                "wd_instance": "wd1",
+                "site": "ribboncareers",
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 5,
+            },
+            False,
+        ),
+    }
+    for company_id, (connector_type, config, broad_portal) in (
+        expected_new_companies.items()
+    ):
+        assert by_id[company_id].connector_type == connector_type
+        assert by_id[company_id].connector_config_json == config
+        assert by_id[company_id].broad_portal is broad_portal
+        assert by_id[company_id].enabled is True
+    assert "netapp" not in by_id
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",
@@ -275,6 +342,9 @@ def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
     ditto = db_session.get(Company, "ditto")
     assert ditto is not None
     db_session.delete(ditto)
+    a10 = db_session.get(Company, "a10networks")
+    assert a10 is not None
+    db_session.delete(a10)
     db_session.add(
         Company(
             id="custom-co",
@@ -303,7 +373,18 @@ def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
     assert restored is not None
     assert restored.name == "Ditto"
     assert restored.connector_type == "ashby"
-    assert len(db_session.scalars(select(Company)).all()) == 47
+    restored_a10 = db_session.get(Company, "a10networks")
+    assert restored_a10 is not None
+    assert restored_a10.connector_type == "workday"
+    assert restored_a10.connector_config_json == {
+        "tenant": "osv_a10networks",
+        "wd_instance": "wd503",
+        "site": "A10CareerSite",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5,
+    }
+    assert len(db_session.scalars(select(Company)).all()) == 52
 
 
 def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:
