@@ -19,19 +19,23 @@ from outwall.connectors.base import (
     WorkplaceType,
     normalize_workplace_type,
 )
+from outwall.connectors.eightfold import EightfoldConnector
 from outwall.connectors.greenhouse import GreenhouseConnector
 from outwall.connectors.http_client import PoliteHttpClient
 from outwall.connectors.lever import LeverConnector
+from outwall.connectors.oracle_recruiting import OracleRecruitingConnector
 from outwall.connectors.smartrecruiters import SmartRecruitersConnector
 from outwall.connectors.workday import WorkdayConnector
 
 CONNECTOR_REGISTRY: dict[str, type[BaseConnector]] = {
     "apple": AppleConnector,
     "amazon": AmazonConnector,
+    "eightfold": EightfoldConnector,
     "workday": WorkdayConnector,
     "greenhouse": GreenhouseConnector,
     "lever": LeverConnector,
     "ashby": AshbyConnector,
+    "oracle_recruiting": OracleRecruitingConnector,
     "smartrecruiters": SmartRecruitersConnector,
 }
 
@@ -65,10 +69,12 @@ __all__ = [
     "CONNECTOR_REGISTRY",
     "CircuitOpenError",
     "ConnectorError",
+    "EightfoldConnector",
     "GreenhouseConnector",
     "HealthCheckResult",
     "LeverConnector",
     "NormalizedJob",
+    "OracleRecruitingConnector",
     "PoliteHttpClient",
     "PortalChallengeError",
     "RateLimitError",

@@ -30,6 +30,9 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
     workday_detail = _load_json("workday_detail.json")
     greenhouse_list = _load_json("greenhouse_list.json")
     greenhouse_detail = _load_json("greenhouse_detail.json")
+    oracle_list = _load_json("oracle_recruiting_list.json")
+    oracle_detail = _load_json("oracle_recruiting_detail.json")
+    eightfold_search = _load_json("eightfold_search.json")
 
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
@@ -109,6 +112,16 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
             if path == "/v1/boards/cloudflare/jobs/6012346":
                 return httpx.Response(200, json=greenhouse_detail)
 
+        if host.endswith(".oraclecloud.com"):
+            if path.endswith("/recruitingCEJobRequisitions"):
+                return httpx.Response(200, json=oracle_list)
+            if path.endswith("/recruitingCEJobRequisitionDetails"):
+                return httpx.Response(200, json=oracle_detail)
+
+        if host == "apply.careers.microsoft.com":
+            if path == "/api/pcsx/search":
+                return httpx.Response(200, json=eightfold_search)
+
         return httpx.Response(404, json={"error": f"Unhandled mock route: {host}{path}"})
 
     return httpx.MockTransport(handler)
@@ -156,8 +169,9 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 34
+        assert len(companies) == 46
         assert "ciena" in {c["id"] for c in companies}
+        assert "microsoft" in {c["id"] for c in companies}
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
@@ -165,9 +179,9 @@ def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
         invalid = client.post(
             "/api/v1/companies",
             json={
-                "id": "eightfold_co",
-                "name": "Eightfold Co",
-                "connector_type": "eightfold",
+                "id": "unknown_co",
+                "name": "Unknown Co",
+                "connector_type": "unknown_ats",
                 "connector_config_json": {},
             },
         )
@@ -908,6 +922,45 @@ def test_company_parse_url_endpoint_all_supported_and_invalid(tmp_path: Path) ->
             False,
         ),
         (
+            "https://vhr-genband.wd1.myworkdayjobs.com/en-US/ribboncareers",
+            "workday",
+            {
+                "tenant": "vhr_genband",
+                "wd_instance": "wd1",
+                "site": "ribboncareers",
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
+            "https://wd5.myworkdaysite.com/en-US/recruiting/guidewire/external",
+            "workday",
+            {
+                "tenant": "guidewire",
+                "wd_instance": "wd5",
+                "site": "external",
+                "host": "wd5.myworkdaysite.com",
+                "search_text": "",
+                "limit": 20,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
+            "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/requisitions",
+            "oracle_recruiting",
+            {
+                "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+                "site_number": "CX_1",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
             "https://jobs.apple.com/en-us/search?search=kernel",
             "apple",
             {"locale": "en-us", "queries": ["kernel"], "max_pages": 3},
@@ -937,6 +990,15 @@ def test_company_parse_url_endpoint_all_supported_and_invalid(tmp_path: Path) ->
         )
         assert invalid.status_code == 422
         assert "Unsupported career URL host" in invalid.json()["detail"]
+
+        missing_site = client.post(
+            "/api/v1/companies/parse-url",
+            json={
+                "url": "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/requisitions"
+            },
+        )
+        assert missing_site.status_code == 422
+        assert "Oracle Recruiting Cloud" in missing_site.json()["detail"]
 
 
 def test_company_test_endpoint_stateless_and_error_handling(tmp_path: Path) -> None:
@@ -979,14 +1041,99 @@ def test_company_test_endpoint_stateless_and_error_handling(tmp_path: Path) -> N
         assert missing_body["ok"] is False
         assert "board_token" in (missing_body["error"] or "")
 
+        oracle_resp = client.post(
+            "/api/v1/companies/test",
+            json={
+                "connector_type": "oracle_recruiting",
+                "connector_config_json": {
+                    "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+                    "site_number": "CX_1",
+                },
+            },
+        )
+        assert oracle_resp.status_code == 200
+        oracle_body = oracle_resp.json()
+        assert oracle_body["ok"] is True
+        assert oracle_body["sample_count"] == 2
+        assert "Oracle Recruiting Cloud" in oracle_body["note"]
+
+        eightfold_resp = client.post(
+            "/api/v1/companies/test",
+            json={
+                "connector_type": "eightfold",
+                "connector_config_json": {
+                    "host": "apply.careers.microsoft.com",
+                    "domain": "microsoft.com",
+                },
+            },
+        )
+        assert eightfold_resp.status_code == 200
+        eightfold_body = eightfold_resp.json()
+        assert eightfold_body["ok"] is True
+        assert eightfold_body["sample_count"] == 10
+        assert "Eightfold" in eightfold_body["note"]
+
         unsupported_resp = client.post(
             "/api/v1/companies/test",
-            json={"connector_type": "eightfold", "connector_config_json": {}},
+            json={"connector_type": "unknown_ats", "connector_config_json": {}},
         )
         assert unsupported_resp.status_code == 422
+        for connector in (
+            "amazon",
+            "apple",
+            "ashby",
+            "eightfold",
+            "greenhouse",
+            "lever",
+            "oracle_recruiting",
+            "smartrecruiters",
+            "workday",
+        ):
+            assert connector in unsupported_resp.text
 
         after_companies = client.get("/api/v1/companies").json()
         assert after_companies == before_companies
+
+
+def test_company_create_accepts_new_platform_connectors(tmp_path: Path) -> None:
+    for client in _create_test_client(tmp_path):
+        oracle_resp = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "oracle-demo",
+                "name": "Oracle Demo",
+                "connector_type": "oracle_recruiting",
+                "connector_config_json": {
+                    "host": "fa-extu-saasfaprod1.fa.ocs.oraclecloud.com",
+                    "site_number": "CX_1",
+                    "search_text": "",
+                    "limit": 100,
+                    "max_pages": 5,
+                },
+            },
+        )
+        assert oracle_resp.status_code == 201
+        assert oracle_resp.json()["connector_type"] == "oracle_recruiting"
+        assert oracle_resp.json()["connector_config_json"]["site_number"] == "CX_1"
+
+        eightfold_resp = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "eightfold-demo",
+                "name": "Eightfold Demo",
+                "connector_type": "eightfold",
+                "connector_config_json": {
+                    "host": "apply.careers.microsoft.com",
+                    "domain": "microsoft.com",
+                    "search_text": "",
+                    "location": "",
+                    "max_pages": 5,
+                },
+            },
+        )
+        assert eightfold_resp.status_code == 201
+        assert eightfold_resp.json()["connector_type"] == "eightfold"
+        assert eightfold_resp.json()["connector_config_json"]["domain"] == "microsoft.com"
 
 
 def test_delete_company_cascades_ingested_jobs(tmp_path: Path) -> None:

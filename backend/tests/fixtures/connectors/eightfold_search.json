@@ -1,0 +1,119 @@
+{
+  "status": 200,
+  "error": {"message": "", "body": ""},
+  "data": {
+    "count": 12,
+    "positions": [
+      {
+        "id": 1970393557053843,
+        "displayJobId": "200065569",
+        "name": "Senior Network Software Engineer",
+        "locations": ["Toronto, ON, Canada", "Vancouver, BC, Canada"],
+        "standardizedLocations": ["Toronto, Ontario, Canada", "Vancouver, British Columbia, Canada"],
+        "postedTs": 1796900000,
+        "department": "Cloud + AI",
+        "workLocationOption": "hybrid",
+        "positionUrl": "/careers/job/1970393557053843"
+      },
+      {
+        "id": 1970393557053844,
+        "displayJobId": "200065570",
+        "name": "Kernel Engineer",
+        "locations": ["Redmond, WA, United States"],
+        "standardizedLocations": ["Redmond, Washington, United States"],
+        "postedTs": 1796890000,
+        "department": "Core OS",
+        "workLocationOption": "onsite",
+        "positionUrl": "/careers/job/1970393557053844"
+      },
+      {
+        "id": 1970393557053845,
+        "displayJobId": "200065571",
+        "name": "Distributed Systems Engineer",
+        "locations": ["United States"],
+        "standardizedLocations": ["US"],
+        "postedTs": 1796880000,
+        "department": "Azure",
+        "workLocationOption": "remote",
+        "positionUrl": "/careers/job/1970393557053845"
+      },
+      {
+        "id": 1970393557053846,
+        "displayJobId": "200065572",
+        "name": "Data Plane Engineer",
+        "locations": ["Vancouver, BC, Canada"],
+        "standardizedLocations": ["Vancouver, British Columbia, Canada"],
+        "postedTs": 1796870000,
+        "department": "Networking",
+        "workLocationOption": "hybrid",
+        "positionUrl": "/careers/job/1970393557053846"
+      },
+      {
+        "id": 1970393557053847,
+        "displayJobId": "200065573",
+        "name": "Firmware Engineer",
+        "locations": ["Redmond, WA, United States"],
+        "standardizedLocations": ["Redmond, Washington, United States"],
+        "postedTs": 1796860000,
+        "department": "Devices",
+        "workLocationOption": "onsite",
+        "positionUrl": "/careers/job/1970393557053847"
+      },
+      {
+        "id": 1970393557053848,
+        "displayJobId": "200065574",
+        "name": "Systems Software Engineer",
+        "locations": ["Remote, Canada"],
+        "standardizedLocations": ["CA"],
+        "postedTs": 1796850000,
+        "department": "Core OS",
+        "workLocationOption": "remote",
+        "positionUrl": "/careers/job/1970393557053848"
+      },
+      {
+        "id": 1970393557053849,
+        "displayJobId": "200065575",
+        "name": "Site Reliability Engineer",
+        "locations": ["Toronto, ON, Canada"],
+        "standardizedLocations": ["Toronto, Ontario, Canada"],
+        "postedTs": 1796840000,
+        "department": "Azure",
+        "workLocationOption": "hybrid",
+        "positionUrl": "/careers/job/1970393557053849"
+      },
+      {
+        "id": 1970393557053850,
+        "displayJobId": "200065576",
+        "name": "Storage Systems Engineer",
+        "locations": ["Vancouver, BC, Canada"],
+        "standardizedLocations": ["Vancouver, British Columbia, Canada"],
+        "postedTs": 1796830000,
+        "department": "Azure",
+        "workLocationOption": "onsite",
+        "positionUrl": "/careers/job/1970393557053850"
+      },
+      {
+        "id": 1970393557053851,
+        "displayJobId": "200065577",
+        "name": "Network Security Engineer",
+        "locations": ["United States"],
+        "standardizedLocations": ["US"],
+        "postedTs": 1796820000,
+        "department": "Security",
+        "workLocationOption": "remote",
+        "positionUrl": "/careers/job/1970393557053851"
+      },
+      {
+        "id": 1970393557053852,
+        "displayJobId": "200065578",
+        "name": "Platform Infrastructure Engineer",
+        "locations": ["Redmond, WA, United States"],
+        "standardizedLocations": ["Redmond, Washington, United States"],
+        "postedTs": 1796810000,
+        "department": "Cloud + AI",
+        "workLocationOption": "hybrid",
+        "positionUrl": "/careers/job/1970393557053852"
+      }
+    ]
+  }
+}

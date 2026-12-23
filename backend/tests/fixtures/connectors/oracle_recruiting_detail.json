@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "Id": "753717",
+      "Title": "Senior Systems Engineer",
+      "PostedDate": "2026-12-18",
+      "PrimaryLocation": "Toronto, ON, Canada",
+      "WorkplaceType": "Hybrid",
+      "ExternalDescriptionStr": "<p>Build <strong>DPDK</strong> packet pipelines and kernel data paths.</p><ul><li>Tune Linux networking stacks</li><li>Improve telemetry</li></ul>",
+      "ExternalQualificationsStr": "<p>Strong C++17 and Linux kernel experience.</p>",
+      "ExternalResponsibilitiesStr": "<p>Own the networking data plane end to end.</p>",
+      "secondaryLocations": [
+        {"Location": "Vancouver, BC, Canada"},
+        {"Location": "Toronto, ON, Canada"}
+      ],
+      "otherWorkLocations": [
+        {"Location": "Austin, TX, United States"}
+      ],
+      "ExternalURL": "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/753717"
+    }
+  ],
+  "count": 1,
+  "hasMore": false
+}

@@ -225,12 +225,26 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     )
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 34
+    assert len(companies) == 46
     by_id = {c.id: c for c in companies}
     assert "ciena" in by_id
     assert by_id["ciena"].connector_config_json["max_pages"] == 5
     assert by_id["aptiv"].connector_config_json["search_text"] == "Wind River"
     assert by_id["palantir"].enabled is False
+    assert by_id["ditto"].connector_type == "ashby"
+    assert by_id["alarmcom"].connector_type == "greenhouse"
+    assert by_id["telesat"].connector_type == "lever"
+    assert by_id["snap"].connector_type == "workday"
+    assert by_id["akamai"].connector_config_json["site_number"] == "CX_1"
+    assert by_id["microsoft"].connector_config_json["domain"] == "microsoft.com"
+    assert (
+        by_id["nokia"].connector_config_json["host"]
+        == "fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com"
+    )
+    assert (
+        by_id["qualcomm"].connector_config_json["host"]
+        == "qualcomm.eightfold.ai"
+    )
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",
@@ -239,7 +253,57 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "smartrecruiters",
         "lever",
         "ashby",
+        "oracle_recruiting",
+        "eightfold",
     }
+
+
+def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
+    db_session: Session,
+) -> None:
+    seed_defaults(db_session)
+
+    ciena = db_session.get(Company, "ciena")
+    assert ciena is not None
+    ciena.name = "Ciena Custom"
+    ciena.connector_config_json = {
+        "tenant": "custom",
+        "wd_instance": "wd1",
+        "site": "Jobs",
+    }
+    ciena.enabled = False
+    ditto = db_session.get(Company, "ditto")
+    assert ditto is not None
+    db_session.delete(ditto)
+    db_session.add(
+        Company(
+            id="custom-co",
+            name="Custom Co",
+            connector_type="greenhouse",
+            connector_config_json={"board_token": "custom"},
+            enabled=True,
+        )
+    )
+    db_session.commit()
+
+    seed_defaults(db_session)
+    db_session.refresh(ciena)
+
+    assert ciena.name == "Ciena Custom"
+    assert ciena.connector_config_json == {
+        "tenant": "custom",
+        "wd_instance": "wd1",
+        "site": "Jobs",
+    }
+    assert ciena.enabled is False
+    custom = db_session.get(Company, "custom-co")
+    assert custom is not None
+    assert custom.name == "Custom Co"
+    restored = db_session.get(Company, "ditto")
+    assert restored is not None
+    assert restored.name == "Ditto"
+    assert restored.connector_type == "ashby"
+    assert len(db_session.scalars(select(Company)).all()) == 47
 
 
 def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:

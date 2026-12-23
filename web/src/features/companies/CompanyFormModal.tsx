@@ -848,6 +848,26 @@ function GuidedConnectorFields({
             />
           </div>
 
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-wd-host"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Portal Host (optional)
+            </label>
+            <input
+              id="field-wd-host"
+              type="text"
+              value={getStringConfigValue(config, "host")}
+              onChange={(e) => onUpdateField({ host: e.target.value })}
+              placeholder="wd5.myworkdaysite.com"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Use only for myworkdaysite.com portals or a custom Workday host.
+            </p>
+          </div>
+
           <div>
             <label
               htmlFor="field-wd-search-text"
@@ -973,6 +993,201 @@ function GuidedConnectorFields({
               onChange={(e) => onAppleQueriesChange(e.target.value)}
               placeholder="systems, networking"
               className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "oracle_recruiting":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-orc-host"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Portal Host
+            </label>
+            <input
+              id="field-orc-host"
+              type="text"
+              value={getStringConfigValue(config, "host")}
+              onChange={(e) => onUpdateField({ host: e.target.value })}
+              placeholder="fa-extu-saasfaprod1.fa.ocs.oraclecloud.com"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-orc-site-number"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Site Number
+            </label>
+            <input
+              id="field-orc-site-number"
+              type="text"
+              value={getStringConfigValue(config, "site_number")}
+              onChange={(e) => onUpdateField({ site_number: e.target.value })}
+              placeholder="CX_1"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-orc-search-text"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Search Text
+            </label>
+            <input
+              id="field-orc-search-text"
+              type="text"
+              value={getStringConfigValue(config, "search_text")}
+              onChange={(e) => onUpdateField({ search_text: e.target.value })}
+              placeholder="networking systems"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-orc-limit"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Limit
+            </label>
+            <input
+              id="field-orc-limit"
+              type="number"
+              min={1}
+              max={100}
+              value={getNumberConfigValue(config, "limit", 100)}
+              onChange={(e) =>
+                onUpdateField({
+                  limit: Math.min(100, Math.max(1, Number(e.target.value) || 100)),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-orc-max-pages"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Max Pages
+            </label>
+            <input
+              id="field-orc-max-pages"
+              type="number"
+              min={1}
+              max={10}
+              value={getNumberConfigValue(config, "max_pages", 5)}
+              onChange={(e) =>
+                onUpdateField({
+                  max_pages: Math.min(10, Math.max(1, Number(e.target.value) || 5)),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "eightfold":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-ef-host"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Portal Host
+            </label>
+            <input
+              id="field-ef-host"
+              type="text"
+              value={getStringConfigValue(config, "host")}
+              onChange={(e) => onUpdateField({ host: e.target.value })}
+              placeholder="apply.careers.microsoft.com"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ef-domain"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Domain
+            </label>
+            <input
+              id="field-ef-domain"
+              type="text"
+              value={getStringConfigValue(config, "domain")}
+              onChange={(e) => onUpdateField({ domain: e.target.value })}
+              placeholder="microsoft.com"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ef-location"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Location
+            </label>
+            <input
+              id="field-ef-location"
+              type="text"
+              value={getStringConfigValue(config, "location")}
+              onChange={(e) => onUpdateField({ location: e.target.value })}
+              placeholder="Canada"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ef-search-text"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Search Text
+            </label>
+            <input
+              id="field-ef-search-text"
+              type="text"
+              value={getStringConfigValue(config, "search_text")}
+              onChange={(e) => onUpdateField({ search_text: e.target.value })}
+              placeholder="networking systems"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ef-max-pages"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Max Pages
+            </label>
+            <input
+              id="field-ef-max-pages"
+              type="number"
+              min={1}
+              max={20}
+              value={getNumberConfigValue(config, "max_pages", 5)}
+              onChange={(e) =>
+                onUpdateField({
+                  max_pages: Math.max(1, Number(e.target.value) || 5),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>
         </div>
