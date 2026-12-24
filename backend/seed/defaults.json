@@ -910,6 +910,78 @@
       },
       "broad_portal": false,
       "enabled": true
+    },
+    {
+      "id": "a10networks",
+      "name": "A10 Networks",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "osv_a10networks",
+        "wd_instance": "wd503",
+        "site": "A10CareerSite",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "ericsson",
+      "name": "Ericsson",
+      "connector_type": "eightfold",
+      "connector_config_json": {
+        "host": "jobs.ericsson.com",
+        "domain": "ericsson.com",
+        "search_text": "",
+        "location": "",
+        "max_pages": 10
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "ford",
+      "name": "Ford",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "efds.fa.em5.oraclecloud.com",
+        "site_number": "CX_1",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "oracle",
+      "name": "Oracle (OCI)",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "eeho.fa.us2.oraclecloud.com",
+        "site_number": "CX_45001",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "ribbon",
+      "name": "Ribbon Communications",
+      "connector_type": "workday",
+      "connector_config_json": {
+        "tenant": "vhr_genband",
+        "wd_instance": "wd1",
+        "site": "ribboncareers",
+        "search_text": "",
+        "limit": 20,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
     }
   ]
 }

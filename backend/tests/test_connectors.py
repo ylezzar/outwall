@@ -26,10 +26,19 @@ from outwall.connectors import (
 )
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "connectors"
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 def _load_json(filename: str) -> Any:
     return json.loads((_FIXTURES / filename).read_text(encoding="utf-8"))
+
+
+def _load_default_company(company_id: str) -> dict[str, Any]:
+    defaults = json.loads(
+        (_BACKEND_DIR / "seed" / "defaults.json").read_text(encoding="utf-8")
+    )
+    companies = {company["id"]: company for company in defaults["companies"]}
+    return companies[company_id]
 
 
 def _make_mock_client(handler: Any, *, max_retries: int = 2) -> PoliteHttpClient:
@@ -1604,5 +1613,159 @@ def test_eightfold_connector_403_reports_pcsx_disabled() -> None:
         assert exc_info.value.status_code == 403
         assert "PCSX" in str(exc_info.value)
         assert calls == 1
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 15: Seed catalog config compatibility
+# ---------------------------------------------------------------------------
+
+
+def test_seed_company_configs_ericsson_eightfold() -> None:
+    company = _load_default_company("ericsson")
+    search_payload = _load_json("eightfold_search.json")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/pcsx/search":
+            seen.append((request.url.host, dict(request.url.params)))
+            if request.url.params.get("start") == "0":
+                return httpx.Response(200, json=search_payload)
+            return httpx.Response(
+                200,
+                json={"data": {"count": 12, "positions": []}},
+            )
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            company["connector_type"],
+            company["id"],
+            company["connector_config_json"],
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert seen[0][0] == "jobs.ericsson.com"
+        params = seen[0][1]
+        assert params.get("domain") == "ericsson.com"
+        assert params.get("query") == ""
+        assert params.get("location") == ""
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 10
+        assert all(
+            job.url.startswith("https://jobs.ericsson.com/careers/job/")
+            for job in jobs
+        )
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    ("company_id", "expected_host", "expected_site"),
+    [
+        ("oracle", "eeho.fa.us2.oraclecloud.com", "CX_45001"),
+        ("ford", "efds.fa.em5.oraclecloud.com", "CX_1"),
+    ],
+)
+def test_seed_company_configs_oracle_recruiting_connectors(
+    company_id: str, expected_host: str, expected_site: str
+) -> None:
+    company = _load_default_company(company_id)
+    list_payload = _load_json("oracle_recruiting_list.json")
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/recruitingCEJobRequisitions"):
+            finder = request.url.params.get("finder", "")
+            seen.append((request.url.host, finder))
+            assert request.url.host == expected_host
+            assert f"siteNumber={expected_site}," in finder
+            if "offset=0" in finder:
+                return httpx.Response(200, json=list_payload)
+            return httpx.Response(
+                200,
+                json={"items": [{"TotalJobsCount": 3, "requisitionList": []}]},
+            )
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            company["connector_type"],
+            company["id"],
+            company["connector_config_json"],
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+        assert seen[0][0] == expected_host
+        assert f"siteNumber={expected_site}," in seen[0][1]
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 2
+        assert all(
+            job.url.startswith(
+                f"https://{expected_host}/hcmUI/CandidateExperience/en/sites/"
+                f"{expected_site}/job/"
+            )
+            for job in jobs
+        )
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    ("company_id", "expected_host", "expected_path", "expected_site_base"),
+    [
+        (
+            "ribbon",
+            "vhr-genband.wd1.myworkdayjobs.com",
+            "/wday/cxs/vhr_genband/ribboncareers/jobs",
+            "https://vhr-genband.wd1.myworkdayjobs.com/en-US/ribboncareers/",
+        ),
+        (
+            "a10networks",
+            "osv-a10networks.wd503.myworkdayjobs.com",
+            "/wday/cxs/osv_a10networks/A10CareerSite/jobs",
+            "https://osv-a10networks.wd503.myworkdayjobs.com/en-US/A10CareerSite/",
+        ),
+    ],
+)
+def test_seed_company_configs_workday_connectors(
+    company_id: str,
+    expected_host: str,
+    expected_path: str,
+    expected_site_base: str,
+) -> None:
+    company = _load_default_company(company_id)
+    list_payload = _load_json("workday_list.json")
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.url.path))
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=list_payload)
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            company["connector_type"],
+            company["id"],
+            company["connector_config_json"],
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert seen[0] == (expected_host, expected_path)
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 3
+        assert all(job.url.startswith(expected_site_base) for job in jobs)
     finally:
         client.close()

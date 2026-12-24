@@ -169,9 +169,21 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 46
-        assert "ciena" in {c["id"] for c in companies}
-        assert "microsoft" in {c["id"] for c in companies}
+        assert len(companies) == 51
+        companies_by_id = {c["id"]: c for c in companies}
+        assert "ciena" in companies_by_id
+        assert "microsoft" in companies_by_id
+        expected_new_connectors = {
+            "a10networks": "workday",
+            "ericsson": "eightfold",
+            "ford": "oracle_recruiting",
+            "oracle": "oracle_recruiting",
+            "ribbon": "workday",
+        }
+        for company_id, connector_type in expected_new_connectors.items():
+            assert companies_by_id[company_id]["connector_type"] == connector_type
+            assert companies_by_id[company_id]["enabled"] is True
+        assert "netapp" not in companies_by_id
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
