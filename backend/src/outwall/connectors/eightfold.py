@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urljoin
 
 from outwall.connectors.base import (
@@ -10,6 +10,7 @@ from outwall.connectors.base import (
     ConnectorError,
     HealthCheckResult,
     NormalizedJob,
+    RateLimitError,
     dedupe_preserve_order,
     html_to_text,
     normalize_workplace_type,
@@ -21,6 +22,7 @@ _DETAIL_PATH = "/api/pcsx/position_details"
 _APPLY_V2_PATH = "/api/apply/v2/jobs"
 _VALID_API_MODES = frozenset({"pcsx", "apply_v2"})
 _DESCRIPTION_KEYS = ("jobDescription", "jobQualifications", "jobResponsibilities")
+_EIGHTFOLD_MIN_INTERVAL_SECONDS = 1.0
 
 
 def _normalize_host(raw: str) -> str:
@@ -64,6 +66,7 @@ class EightfoldConnector(BaseConnector):
     """Connector for Eightfold PCSX public career sites."""
 
     connector_type = "eightfold"
+    detail_fetch_max_workers: ClassVar[int | None] = 1
     PAGE_SIZE = 10
 
     def _host(self) -> str:
@@ -101,6 +104,12 @@ class EightfoldConnector(BaseConnector):
 
     def _base_url(self) -> str:
         return f"https://{self._host()}"
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Referer": f"{self._base_url()}/careers",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
 
     def _pcsx_error(self, exc: ConnectorError, *, resource: str) -> ConnectorError:
         if exc.status_code == 403:
@@ -145,7 +154,9 @@ class EightfoldConnector(BaseConnector):
                 return self.http_client.get_json(
                     f"{self._base_url()}{_APPLY_V2_PATH}",
                     params=params,
+                    headers=self._headers(),
                     bypass_circuit=bypass_circuit,
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
                 )
             except ConnectorError as exc:
                 raise self._apply_v2_error(exc, resource="search") from exc
@@ -161,7 +172,9 @@ class EightfoldConnector(BaseConnector):
             return self.http_client.get_json(
                 f"{self._base_url()}{_SEARCH_PATH}",
                 params=params,
+                headers=self._headers(),
                 bypass_circuit=bypass_circuit,
+                min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
             )
         except ConnectorError as exc:
             raise self._pcsx_error(exc, resource="search") from exc
@@ -248,7 +261,12 @@ class EightfoldConnector(BaseConnector):
         for page_idx in range(self._max_pages()):
             if mode == "pcsx":
                 start = page_idx * self.PAGE_SIZE
-            data = self._search_page(start)
+            try:
+                data = self._search_page(start)
+            except RateLimitError:
+                if results:
+                    break
+                raise
             rows, count = self._parse_search(data)
             if not rows:
                 break
@@ -287,6 +305,8 @@ class EightfoldConnector(BaseConnector):
                 data = self.http_client.get_json(
                     f"{self._base_url()}{_APPLY_V2_PATH}/{position_id}",
                     params=params,
+                    headers=self._headers(),
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
                 )
             except ConnectorError as exc:
                 raise self._apply_v2_error(exc, resource="detail") from exc
@@ -298,7 +318,10 @@ class EightfoldConnector(BaseConnector):
             }
             try:
                 data = self.http_client.get_json(
-                    f"{self._base_url()}{_DETAIL_PATH}", params=params
+                    f"{self._base_url()}{_DETAIL_PATH}",
+                    params=params,
+                    headers=self._headers(),
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
                 )
             except ConnectorError as exc:
                 raise self._pcsx_error(exc, resource="detail") from exc

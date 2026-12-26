@@ -197,8 +197,12 @@ class PoliteHttpClient:
                 if len(failed_hosts) < self.workday_circuit_threshold:
                     self._bucket_circuit_until.pop(bucket, None)
 
-    def _wait_for_host_slot(self, url: str) -> None:
+    def _wait_for_host_slot(
+        self, url: str, *, min_interval_override: float | None = None
+    ) -> None:
         bucket, min_interval = self._rate_limit_bucket(url)
+        if self.min_interval_seconds > 0 and min_interval_override is not None:
+            min_interval = max(min_interval, min_interval_override)
         with self._lock:
             now = self._monotonic()
             wait_until = now
@@ -222,12 +226,13 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
+        min_interval_seconds: float | None = None,
     ) -> httpx.Response:
         """Perform an HTTP request with pacing, challenge fail-fast, and retries."""
         self._check_circuit(url, bypass_circuit=bypass_circuit)
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
-            self._wait_for_host_slot(url)
+            self._wait_for_host_slot(url, min_interval_override=min_interval_seconds)
             try:
                 response = self._client.request(
                     method=method,
@@ -282,11 +287,15 @@ class PoliteHttpClient:
                     raise last_error
                 if attempt >= self.max_retries:
                     raise last_error
-                delay = (
-                    retry_after
-                    if retry_after is not None
-                    else (self.backoff_base_seconds * (2**attempt))
-                )
+                if retry_after is not None:
+                    delay = retry_after
+                elif status == 429 and self.backoff_base_seconds > 0:
+                    delay = min(
+                        _MAX_RETRY_AFTER_SECONDS,
+                        max(2.0, self.backoff_base_seconds * 4) * (2**attempt),
+                    )
+                else:
+                    delay = self.backoff_base_seconds * (2**attempt)
                 if delay > 0:
                     self._sleep(delay)
                 continue
@@ -311,6 +320,7 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
+        min_interval_seconds: float | None = None,
     ) -> Any:
         """Perform an HTTP request and parse JSON, retrying transient empty/bad payloads."""
         for json_attempt in range(self.max_retries + 1):
@@ -322,6 +332,7 @@ class PoliteHttpClient:
                 headers=headers,
                 retry_429=retry_429,
                 bypass_circuit=bypass_circuit,
+                min_interval_seconds=min_interval_seconds,
             )
             try:
                 parsed = response.json()
@@ -357,6 +368,7 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
+        min_interval_seconds: float | None = None,
     ) -> str:
         """Issue a GET request and return decoded response text."""
         response = self._send_with_retries(
@@ -366,6 +378,7 @@ class PoliteHttpClient:
             headers=headers,
             retry_429=retry_429,
             bypass_circuit=bypass_circuit,
+            min_interval_seconds=min_interval_seconds,
         )
         self._record_host_success(url)
         return response.text
@@ -419,6 +432,7 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
+        min_interval_seconds: float | None = None,
     ) -> Any:
         """Issue a GET request and return parsed JSON."""
         return self.request_json(
@@ -428,6 +442,7 @@ class PoliteHttpClient:
             headers=headers,
             retry_429=retry_429,
             bypass_circuit=bypass_circuit,
+            min_interval_seconds=min_interval_seconds,
         )
 
     def post_json(
@@ -439,6 +454,7 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
+        min_interval_seconds: float | None = None,
     ) -> Any:
         """Issue a POST request with JSON payload and return parsed JSON."""
         return self.request_json(
@@ -449,4 +465,5 @@ class PoliteHttpClient:
             headers=headers,
             retry_429=retry_429,
             bypass_circuit=bypass_circuit,
+            min_interval_seconds=min_interval_seconds,
         )

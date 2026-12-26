@@ -1908,6 +1908,90 @@ def test_http_client_retries_transient_empty_and_caps_non_json_retries() -> None
         client.close()
 
 
+def test_http_client_429_without_retry_after_uses_polite_backoff() -> None:
+    clock = [0.0]
+    sleeps: list[float] = []
+
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, text="rate limited")
+
+    client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=2,
+        backoff_base_seconds=0.5,
+        sleep_fn=fake_sleep,
+        monotonic_fn=lambda: clock[0],
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        with pytest.raises(RateLimitError) as exc_info:
+            client.get_json("https://backoff.test/api/pcsx/search")
+        assert exc_info.value.status_code == 429
+        assert sleeps == [2.0, 4.0]
+    finally:
+        client.close()
+
+
+def test_eightfold_connector_paces_requests_serializes_details_and_stops_cleanly_on_later_429() -> (
+    None
+):
+    clock = [0.0]
+    sleeps: list[float] = []
+    seen_headers: list[dict[str, str]] = []
+    search_payload = _load_json("eightfold_search.json")
+    page_mode = {"fail_page": 1}
+
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_headers.append(dict(request.headers))
+        start = int(request.url.params.get("start", "0"))
+        if page_mode["fail_page"] == 0 or (page_mode["fail_page"] == 1 and start >= 10):
+            return httpx.Response(429, text="rate limited")
+        return httpx.Response(200, json=search_payload)
+
+    client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.25,
+        max_retries=0,
+        backoff_base_seconds=0.0,
+        sleep_fn=fake_sleep,
+        monotonic_fn=lambda: clock[0],
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        connector = get_connector(
+            "eightfold",
+            "microsoft",
+            {
+                "host": "apply.careers.microsoft.com",
+                "domain": "microsoft.com",
+                "max_pages": 3,
+            },
+            client,
+        )
+        assert connector.detail_fetch_max_workers == 1
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 10
+        assert sleeps == [1.0]
+        assert seen_headers[0].get("referer") == "https://apply.careers.microsoft.com/careers"
+        assert seen_headers[0].get("accept-language") == "en-US,en;q=0.9"
+
+        page_mode["fail_page"] = 0
+        with pytest.raises(RateLimitError):
+            connector.list_jobs()
+    finally:
+        client.close()
+
+
 # ---------------------------------------------------------------------------
 # Slice 16: Eightfold legacy apply_v2 mode
 # ---------------------------------------------------------------------------
