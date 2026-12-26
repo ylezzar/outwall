@@ -1137,6 +1137,28 @@ function GuidedConnectorFields({
 
           <div>
             <label
+              htmlFor="field-ef-api-mode"
+              className="block text-xs font-medium text-slate-300"
+            >
+              API Mode (optional)
+            </label>
+            <select
+              id="field-ef-api-mode"
+              value={getStringConfigValue(config, "api_mode", "pcsx") || "pcsx"}
+              onChange={(e) =>
+                onUpdateField({
+                  api_mode: e.target.value === "apply_v2" ? "apply_v2" : "pcsx",
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            >
+              <option value="pcsx">pcsx (default)</option>
+              <option value="apply_v2">apply_v2 (legacy)</option>
+            </select>
+          </div>
+
+          <div>
+            <label
               htmlFor="field-ef-location"
               className="block text-xs font-medium text-slate-300"
             >
@@ -1253,6 +1275,260 @@ function GuidedConnectorFields({
                   result_limit: Math.max(1, Number(e.target.value) || 100),
                 })
               }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "rippling":
+      return (
+        <div>
+          <label
+            htmlFor="field-rippling-slug"
+            className="block text-xs font-medium text-slate-300"
+          >
+            Board Slug
+          </label>
+          <input
+            id="field-rippling-slug"
+            type="text"
+            value={getStringConfigValue(config, "slug")}
+            onChange={(e) => onUpdateField({ slug: e.target.value })}
+            placeholder="todyl-inc"
+            className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+          />
+        </div>
+      );
+
+    case "comeet":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="field-comeet-uid"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Company UID
+            </label>
+            <input
+              id="field-comeet-uid"
+              type="text"
+              value={getStringConfigValue(config, "company_uid")}
+              onChange={(e) => onUpdateField({ company_uid: e.target.value })}
+              placeholder="72.006"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-comeet-token"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Public Board Token
+            </label>
+            <input
+              id="field-comeet-token"
+              type="text"
+              value={getStringConfigValue(config, "token")}
+              onChange={(e) => onUpdateField({ token: e.target.value })}
+              placeholder="Public widget token"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "ukg_pro":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-ukg-host"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Portal Host
+            </label>
+            <input
+              id="field-ukg-host"
+              type="text"
+              value={getStringConfigValue(config, "host")}
+              onChange={(e) => onUpdateField({ host: e.target.value })}
+              placeholder="recruiting2.ultipro.com"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ukg-tenant"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Tenant
+            </label>
+            <input
+              id="field-ukg-tenant"
+              type="text"
+              value={getStringConfigValue(config, "tenant")}
+              onChange={(e) => onUpdateField({ tenant: e.target.value })}
+              placeholder="PRO1053PROC"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ukg-board-id"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Board ID
+            </label>
+            <input
+              id="field-ukg-board-id"
+              type="text"
+              value={getStringConfigValue(config, "board_id")}
+              onChange={(e) => onUpdateField({ board_id: e.target.value })}
+              placeholder="d6eed263-4950-420d-b9f8-5b1a441c931e"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-ukg-search-text"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Search Text
+            </label>
+            <input
+              id="field-ukg-search-text"
+              type="text"
+              value={getStringConfigValue(config, "search_text")}
+              onChange={(e) => onUpdateField({ search_text: e.target.value })}
+              placeholder="software engineer"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ukg-limit"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Limit
+            </label>
+            <input
+              id="field-ukg-limit"
+              type="number"
+              min={1}
+              max={100}
+              value={getNumberConfigValue(config, "limit", 50)}
+              onChange={(e) =>
+                onUpdateField({
+                  limit: Math.min(100, Math.max(1, Number(e.target.value) || 50)),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-ukg-max-pages"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Max Pages
+            </label>
+            <input
+              id="field-ukg-max-pages"
+              type="number"
+              min={1}
+              max={20}
+              value={getNumberConfigValue(config, "max_pages", 5)}
+              onChange={(e) =>
+                onUpdateField({
+                  max_pages: Math.max(1, Number(e.target.value) || 5),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "google_careers":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="field-google-query"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Query (optional)
+            </label>
+            <input
+              id="field-google-query"
+              type="text"
+              value={getStringConfigValue(config, "query")}
+              onChange={(e) => onUpdateField({ query: e.target.value })}
+              placeholder="kernel networking"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-google-employer"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Employer (optional)
+            </label>
+            <input
+              id="field-google-employer"
+              type="text"
+              value={getStringConfigValue(config, "employer")}
+              onChange={(e) => onUpdateField({ employer: e.target.value })}
+              placeholder="Google or DeepMind"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-google-max-jobs"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Max Jobs
+            </label>
+            <input
+              id="field-google-max-jobs"
+              type="number"
+              min={1}
+              max={5000}
+              value={getNumberConfigValue(config, "max_jobs", 500)}
+              onChange={(e) =>
+                onUpdateField({
+                  max_jobs: Math.max(1, Number(e.target.value) || 500),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-google-feed-url"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Feed URL (optional)
+            </label>
+            <input
+              id="field-google-feed-url"
+              type="text"
+              value={getStringConfigValue(config, "feed_url")}
+              onChange={(e) => onUpdateField({ feed_url: e.target.value })}
+              placeholder="https://www.google.com/about/careers/applications/jobs/feed.xml"
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>
