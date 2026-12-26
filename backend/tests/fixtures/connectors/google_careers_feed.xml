@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<jobs>
+  <updated>2026-12-26T02:22:33.907771+00:00</updated>
+  <job>
+    <published>2026-12-20T16:37:55.733Z</published>
+    <jobid>128799456354017990</jobid>
+    <title>Staff Systems Engineer, Linux Kernel Networking</title>
+    <description>&lt;h3&gt;Minimum qualifications:&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;Experience in C++ and Linux kernel.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;US: $195000 - $275000 (USD) + bonus + equity&lt;/p&gt;</description>
+    <url>https://careers.google.com/jobs/results/128799456354017990/</url>
+    <jobtype>FULL_TIME</jobtype>
+    <employer>Google</employer>
+    <categories><category>SOFTWARE_ENGINEERING</category><category>NETWORKING</category></categories>
+    <remote>hybrid</remote>
+    <isRemote>No</isRemote>
+    <isHybrid>Yes</isHybrid>
+    <locations>
+      <location><city>Sunnyvale</city><state>CA</state><country>USA</country></location>
+      <location><city>Seattle</city><state>WA</state><country>USA</country></location>
+    </locations>
+  </job>
+  <job>
+    <published>2026-12-19T12:00:00Z</published>
+    <jobid>128799456354017991</jobid>
+    <title>Research Infrastructure Engineer, DeepMind</title>
+    <description>&lt;p&gt;Distributed GPU networking and RDMA fabrics.&lt;/p&gt;</description>
+    <url>https://careers.google.com/jobs/results/128799456354017991/</url>
+    <employer>DeepMind</employer>
+    <categories><category>AI_INFRASTRUCTURE</category></categories>
+    <remote></remote>
+    <isRemote>Yes</isRemote>
+    <isHybrid>No</isHybrid>
+    <locations>
+      <location><city>Toronto</city><state>ON</state><country>Canada</country></location>
+    </locations>
+  </job>
+  <job>
+    <published>2026-12-18T08:00:00Z</published>
+    <jobid>128799456354017992</jobid>
+    <title>Technical Program Manager, Cloud</title>
+    <description>&lt;p&gt;Drive cross-functional cloud launches.&lt;/p&gt;</description>
+    <url>https://careers.google.com/jobs/results/128799456354017992/</url>
+    <employer>Google</employer>
+    <categories><category>PROGRAM_MANAGEMENT</category></categories>
+    <remote>onsite</remote>
+    <isRemote>No</isRemote>
+    <isHybrid>No</isHybrid>
+    <locations>
+      <location><city>Mountain View</city><state>CA</state><country>USA</country></location>
+    </locations>
+  </job>
+  <job>
+    <published>2026-12-17T08:00:00Z</published>
+    <jobid>128799456354017993</jobid>
+    <title>Staff Packet Processing Engineer</title>
+    <description>&lt;p&gt;High-speed eBPF and DPDK dataplane engineering.&lt;/p&gt;</description>
+    <url>https://careers.google.com/jobs/results/128799456354017993/</url>
+    <employer>Google</employer>
+    <categories><category>SOFTWARE_ENGINEERING</category></categories>
+    <remote></remote>
+    <isRemote>No</isRemote>
+    <isHybrid>Yes</isHybrid>
+    <locations>
+      <location><city>Waterloo</city><state>ON</state><country>Canada</country></location>
+    </locations>
+  </job>
+</jobs>

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -211,7 +212,7 @@ class PoliteHttpClient:
                 self._sleep(wait_until - now)
             self._last_request_by_host[bucket] = self._monotonic()
 
-    def request_json(
+    def _send_with_retries(
         self,
         method: str,
         url: str,
@@ -221,8 +222,8 @@ class PoliteHttpClient:
         headers: dict[str, str] | None = None,
         retry_429: bool = True,
         bypass_circuit: bool = False,
-    ) -> Any:
-        """Perform an HTTP request and parse JSON, failing fast on non-retryable 4xx."""
+    ) -> httpx.Response:
+        """Perform an HTTP request with pacing, challenge fail-fast, and retries."""
         self._check_circuit(url, bypass_circuit=bypass_circuit)
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
@@ -296,15 +297,100 @@ class PoliteHttpClient:
             if status >= 500:
                 raise ConnectorError(f"HTTP {status} for {url}", status_code=status)
 
-            try:
-                parsed = response.json()
-            except ValueError as exc:
-                raise ConnectorError(f"Invalid JSON response from {url}: {exc}") from exc
-
-            self._record_host_success(url)
-            return parsed
+            return response
 
         raise ConnectorError(f"Request failed for {url}: {last_error}")
+
+    def request_json(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        retry_429: bool = True,
+        bypass_circuit: bool = False,
+    ) -> Any:
+        """Perform an HTTP request and parse JSON, failing fast on non-retryable 4xx."""
+        response = self._send_with_retries(
+            method,
+            url,
+            params=params,
+            json_body=json_body,
+            headers=headers,
+            retry_429=retry_429,
+            bypass_circuit=bypass_circuit,
+        )
+        try:
+            parsed = response.json()
+        except ValueError as exc:
+            raise ConnectorError(f"Invalid JSON response from {url}: {exc}") from exc
+
+        self._record_host_success(url)
+        return parsed
+
+    def get_text(
+        self,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        retry_429: bool = True,
+        bypass_circuit: bool = False,
+    ) -> str:
+        """Issue a GET request and return decoded response text."""
+        response = self._send_with_retries(
+            "GET",
+            url,
+            params=params,
+            headers=headers,
+            retry_429=retry_429,
+            bypass_circuit=bypass_circuit,
+        )
+        self._record_host_success(url)
+        return response.text
+
+    @contextmanager
+    def stream_bytes(
+        self,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        bypass_circuit: bool = False,
+        chunk_size: int = 65536,
+    ) -> Iterator[Iterator[bytes]]:
+        """Stream GET response bytes with pacing, cookie isolation, and challenge fail-fast."""
+        self._check_circuit(url, bypass_circuit=bypass_circuit)
+        self._wait_for_host_slot(url)
+        try:
+            with self._client.stream("GET", url, params=params, headers=headers) as response:
+                status = response.status_code
+                if _is_cloudflare_challenge(response):
+                    retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+                    self._record_host_throttle(
+                        url, retry_after=retry_after, is_challenge=True
+                    )
+                    raise PortalChallengeError(
+                        f"Blocked by Cloudflare challenge (HTTP {status}, "
+                        f"cf-mitigated: challenge) for {url}",
+                        status_code=status,
+                    )
+                if status == 429:
+                    retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+                    self._record_host_throttle(
+                        url, retry_after=retry_after, is_challenge=False
+                    )
+                    suffix = f" (Retry-After: {retry_after:.0f}s)" if retry_after else ""
+                    raise RateLimitError(f"HTTP 429 for {url}{suffix}", status_code=status)
+                if status >= 400:
+                    raise ConnectorError(f"HTTP {status} for {url}", status_code=status)
+
+                self._record_host_success(url)
+                yield response.iter_bytes(chunk_size=chunk_size)
+        except (httpx.TimeoutException, httpx.ConnectError, httpx.TransportError) as exc:
+            raise ConnectorError(f"Network error streaming {url}: {exc}") from exc
 
     def get_json(
         self,

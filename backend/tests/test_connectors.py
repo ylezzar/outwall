@@ -1,4 +1,4 @@
-"""Offline fixture tests for all 9 public ATS connectors and PoliteHttpClient."""
+"""Offline fixture tests for all 13 public ATS connectors and PoliteHttpClient."""
 
 from __future__ import annotations
 
@@ -56,11 +56,15 @@ def test_registry_lists_all_connectors() -> None:
         "amazon",
         "apple",
         "ashby",
+        "comeet",
         "eightfold",
+        "google_careers",
         "greenhouse",
         "lever",
         "oracle_recruiting",
+        "rippling",
         "smartrecruiters",
+        "ukg_pro",
         "workday",
     ]
     assert set(CONNECTOR_REGISTRY.keys()) == set(supported_connector_types())
@@ -1769,3 +1773,572 @@ def test_seed_company_configs_workday_connectors(
         assert all(job.url.startswith(expected_site_base) for job in jobs)
     finally:
         client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: PoliteHttpClient non-JSON text and streaming support
+# ---------------------------------------------------------------------------
+
+
+def test_http_client_get_text_cookie_isolation_and_challenge_fail_fast() -> None:
+    seen_cookies: list[str | None] = []
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        seen_cookies.append(request.headers.get("cookie"))
+        if request.url.path == "/challenge":
+            return httpx.Response(
+                403,
+                headers={"cf-mitigated": "challenge"},
+                text="<html>challenge</html>",
+            )
+        return httpx.Response(
+            200,
+            headers={"Set-Cookie": "session=abc123; Path=/"},
+            text="<html>ok</html>",
+        )
+
+    client = _make_mock_client(handler, max_retries=3)
+    try:
+        body1 = client.get_text("https://example.test/page")
+        body2 = client.get_text("https://example.test/page")
+        assert body1 == "<html>ok</html>"
+        assert body2 == "<html>ok</html>"
+        assert seen_cookies == [None, None]
+
+        calls = 0
+        with pytest.raises(PortalChallengeError) as exc_info:
+            client.get_text("https://example.test/challenge")
+        assert exc_info.value.status_code == 403
+        assert calls == 1
+    finally:
+        client.close()
+
+
+def test_http_client_stream_bytes_early_close_and_errors() -> None:
+    closed = False
+
+    class _TrackedStream(httpx.SyncByteStream):
+        def __init__(self, chunks: list[bytes]) -> None:
+            self._chunks = chunks
+
+        def __iter__(self):
+            yield from self._chunks
+
+        def close(self) -> None:
+            nonlocal closed
+            closed = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/stream":
+            return httpx.Response(
+                200,
+                stream=_TrackedStream([b"<jobs>", b"<job>1</job>", b"<job>2</job>"]),
+            )
+        if request.url.path == "/missing":
+            return httpx.Response(404, text="not found")
+        if request.url.path == "/challenge":
+            return httpx.Response(429, headers={"cf-mitigated": "challenge"}, text="gate")
+        return httpx.Response(429, text="slow down")
+
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        with client.stream_bytes("https://stream.test/stream", chunk_size=16) as chunks:
+            first = next(chunks)
+            assert first == b"<jobs><job>1</jo"
+        assert closed is True
+
+        with pytest.raises(ConnectorError) as exc_info:
+            with client.stream_bytes("https://stream-missing.test/missing"):
+                pass
+        assert exc_info.value.status_code == 404
+
+        with pytest.raises(PortalChallengeError) as ch_info:
+            with client.stream_bytes("https://stream-challenge.test/challenge"):
+                pass
+        assert ch_info.value.status_code == 429
+
+        with pytest.raises(RateLimitError) as rl_info:
+            with client.stream_bytes("https://stream-rate.test/ratelimit"):
+                pass
+        assert rl_info.value.status_code == 429
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: Eightfold legacy apply_v2 mode
+# ---------------------------------------------------------------------------
+
+
+def test_eightfold_apply_v2_mode_pagination_detail_and_validation() -> None:
+    list_page1 = _load_json("eightfold_apply_v2_list.json")
+    detail_payload = _load_json("eightfold_apply_v2_detail.json")
+    seen_starts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/apply/v2/jobs":
+            start = request.url.params.get("start", "0")
+            seen_starts.append(start)
+            if start == "0":
+                return httpx.Response(200, json=list_page1)
+            return httpx.Response(
+                200,
+                json={
+                    "count": 3,
+                    "positions": [
+                        {
+                            "id": 45226399,
+                            "name": "Staff Firmware Engineer",
+                            "location": "Boulder, CO, USA",
+                            "department": "Platforms",
+                            "t_create": 1793210000,
+                            "work_location_option": "onsite",
+                        }
+                    ],
+                },
+            )
+        if request.url.path == "/api/apply/v2/jobs/45226397":
+            return httpx.Response(200, json=detail_payload)
+        if request.url.path == "/api/apply/v2/jobs/45226398":
+            return httpx.Response(
+                200,
+                json={"id": 45226398, "job_description": "<p>Kernel networking only.</p>"},
+            )
+        return httpx.Response(404, json={})
+
+    client = _make_mock_client(handler)
+    try:
+        connector = get_connector(
+            "eightfold",
+            "netapp",
+            {
+                "host": "netapp.eightfold.ai",
+                "domain": "netapp.com",
+                "api_mode": "apply_v2",
+                "max_pages": 2,
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+        assert "total 3" in health.note
+
+        seen_starts.clear()
+        jobs = connector.list_jobs()
+        assert seen_starts == ["0", "2"]
+        assert len(jobs) == 3
+
+        first = jobs[0]
+        assert first.external_id == "45226397"
+        assert first.locations == ["San Jose, CA, USA", "Vancouver, BC, Canada"]
+        assert first.workplace_type == "hybrid"
+        assert first.posted_at == datetime.fromtimestamp(1793200180, tz=UTC)
+
+        second = jobs[1]
+        assert second.posted_at == datetime.fromtimestamp(1793209000, tz=UTC)
+        assert second.workplace_type == "remote"
+
+        detailed = connector.fetch_detail(first)
+        assert detailed.detail_fetched is True
+        assert "RDMA" in (detailed.description_text or "")
+        assert "<" not in (detailed.description_text or "")
+        assert "Toronto, ON, Canada" in detailed.locations
+        assert detailed.workplace_type == "hybrid"
+
+        preserved = connector.fetch_detail(second)
+        assert preserved.detail_fetched is True
+        assert preserved.workplace_type == "remote"
+        assert preserved.locations == ["Sunnyvale, CA, USA"]
+
+        bad = get_connector(
+            "eightfold",
+            "bad-ef",
+            {"host": "bad.eightfold.ai", "domain": "bad.com", "api_mode": "bogus"},
+            client,
+        )
+        with pytest.raises(ConnectorError) as exc_info:
+            bad.list_jobs()
+        assert "pcsx" in str(exc_info.value)
+        assert "apply_v2" in str(exc_info.value)
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: Rippling connector
+# ---------------------------------------------------------------------------
+
+
+def test_rippling_connector_pagination_dedupe_detail_and_errors() -> None:
+    list_fixture = _load_json("rippling_list.json")
+    detail_fixture = _load_json("rippling_detail.json")
+    seen_pages: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/platform/api/ats/v2/board/todyl-inc/jobs":
+            page = int(request.url.params.get("page", "0"))
+            seen_pages.append(str(page))
+            return httpx.Response(200, json=list_fixture["pages"][page])
+        if request.url.path == (
+            "/platform/api/ats/v1/board/todyl-inc/jobs/"
+            "8c9ac053-92b6-4dab-80b0-3363180f19c2"
+        ):
+            return httpx.Response(200, json=detail_fixture)
+        return httpx.Response(404, json={"detail": "Not found"})
+
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        connector = get_connector(
+            "rippling",
+            "todyl",
+            {"slug": "todyl-inc", "page_size": 2, "max_pages": 5},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+        assert "total 3" in health.note
+
+        seen_pages.clear()
+        jobs = connector.list_jobs()
+        assert seen_pages == ["0", "1"]
+        assert len(jobs) == 2
+
+        mixed = jobs[0]
+        assert mixed.external_id == "8c9ac053-92b6-4dab-80b0-3363180f19c2"
+        assert mixed.locations == ["Denver, CO", "Atlanta, GA"]
+        assert mixed.workplace_type is None
+        assert mixed.team == "Product & Engineering"
+
+        remote_job = jobs[1]
+        assert remote_job.workplace_type == "remote"
+
+        detailed = connector.fetch_detail(mixed)
+        assert detailed.detail_fetched is True
+        assert "Todyl builds unified security" in (detailed.description_text or "")
+        assert "eBPF" in (detailed.description_text or "")
+        assert "<" not in (detailed.description_text or "")
+        assert "Toronto, ON" in detailed.locations
+        assert detailed.posted_at == datetime(2026, 10, 22, 21, 1, 12, 353000, tzinfo=UTC)
+        assert detailed.salary_raw == "185,000 - 225,000 USD (yearly)"
+
+        bad = get_connector("rippling", "missing", {"slug": "no-such-board"}, client)
+        bad_health = bad.check()
+        assert bad_health.ok is False
+        assert "no-such-board" in (bad_health.error or "")
+
+        with pytest.raises(ConnectorError) as exc_info:
+            bad.list_jobs()
+        assert exc_info.value.status_code == 404
+        assert "no-such-board" in str(exc_info.value)
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: Comeet connector
+# ---------------------------------------------------------------------------
+
+
+def test_comeet_connector_single_request_and_token_redaction() -> None:
+    positions = _load_json("comeet_positions.json")
+    secret_token = "PUBLIC_TEST_TOKEN_ABCDEF123456"
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.url.path == "/careers-api/2.0/company/72.006/positions":
+            assert request.url.params.get("token") == secret_token
+            assert request.url.params.get("details") == "true"
+            return httpx.Response(200, json=positions)
+        return httpx.Response(401, json={"status": 401, "message": "Invalid token"})
+
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        connector = get_connector(
+            "comeet",
+            "drivenets",
+            {"company_uid": "72.006", "token": secret_token},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+
+        calls = 0
+        jobs = connector.list_jobs()
+        assert calls == 1
+        assert len(jobs) == 2
+
+        first = jobs[0]
+        assert first.external_id == "AA.B6C"
+        assert first.detail_fetched is True
+        assert first.team == "R&D"
+        assert first.locations == ["Tel Aviv - Tozeret Haaretz"]
+        assert first.workplace_type == "hybrid"
+        assert first.url == "https://drivenets.com/job/?id=AA.B6C"
+        assert first.posted_at == datetime(2026, 12, 21, 10, 8, 58, tzinfo=UTC)
+        assert "DPDK" in (first.description_text or "")
+        assert "Description" in (first.description_text or "")
+        assert "Requirements" in (first.description_text or "")
+
+        second = jobs[1]
+        assert second.locations == ["Toronto, ON, Canada"]
+        assert second.workplace_type == "remote"
+        assert second.url == "https://www.comeet.com/jobs/drivenets/72.006/BB.9D1"
+
+        same = connector.fetch_detail(first)
+        assert same.detail_fetched is True
+        assert calls == 1
+
+        bad = get_connector(
+            "comeet",
+            "bad-comeet",
+            {"company_uid": "99.999", "token": secret_token},
+            client,
+        )
+        bad_health = bad.check()
+        assert bad_health.ok is False
+        assert "company_uid" in (bad_health.error or "")
+        assert "token" in (bad_health.error or "")
+        assert secret_token not in (bad_health.error or "")
+
+        with pytest.raises(ConnectorError) as exc_info:
+            bad.list_jobs()
+        assert exc_info.value.status_code == 401
+        assert "99.999" in str(exc_info.value)
+        assert secret_token not in str(exc_info.value)
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: UKG Pro Recruiting connector
+# ---------------------------------------------------------------------------
+
+
+def test_ukg_pro_connector_list_detail_fallback_and_errors() -> None:
+    list_fixture = _load_json("ukg_pro_list.json")
+    detail_html = (_FIXTURES / "ukg_pro_detail.html").read_text(encoding="utf-8")
+    seen_skips: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/JobBoardView/LoadSearchResults"):
+            if "BADTENANT" in request.url.path:
+                return httpx.Response(404, text="Not found")
+            body = json.loads(request.content.decode("utf-8"))
+            skip = int(body["opportunitySearch"]["Skip"])
+            seen_skips.append(skip)
+            page_idx = skip // 2
+            return httpx.Response(200, json=list_fixture["pages"][page_idx])
+        if request.url.path.endswith("/OpportunityDetail"):
+            opp_id = request.url.params.get("opportunityId")
+            if opp_id == "opp-101":
+                return httpx.Response(200, text=detail_html)
+            return httpx.Response(200, text="<html><body>No detail marker</body></html>")
+        return httpx.Response(404, text="Not found")
+
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        connector = get_connector(
+            "ukg_pro",
+            "applogicnetworks",
+            {
+                "host": "recruiting2.ultipro.com",
+                "tenant": "PRO1053PROC",
+                "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                "limit": 2,
+                "max_pages": 5,
+            },
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 2
+        assert "total 3" in health.note
+
+        seen_skips.clear()
+        jobs = connector.list_jobs()
+        assert seen_skips == [0, 2]
+        assert len(jobs) == 3
+
+        first = jobs[0]
+        assert first.external_id == "opp-101"
+        assert first.detail_fetched is False
+        assert first.locations == ["Waterloo, ON, Canada (Remote)"]
+        assert first.workplace_type == "remote"
+        assert "DPDK" in (first.description_text or "")
+
+        third = jobs[2]
+        assert third.locations == ["Ottawa, ON, Canada"]
+        assert third.workplace_type == "hybrid"
+
+        detailed = connector.fetch_detail(first)
+        assert detailed.detail_fetched is True
+        assert "100G+ packet flows" in (detailed.description_text or "")
+        assert "Toronto, ON, Canada" in detailed.locations
+        assert detailed.salary_raw == "170,000 - 210,000 CAD"
+
+        fallback = connector.fetch_detail(jobs[1])
+        assert fallback.detail_fetched is True
+        assert "fallback verification" in (fallback.description_text or "")
+
+        with pytest.raises(ConnectorError) as missing_exc:
+            connector.fetch_detail(third)
+        assert "opp-103" in str(missing_exc.value)
+
+        bad = get_connector(
+            "ukg_pro",
+            "bad-ukg",
+            {
+                "host": "recruiting2.ultipro.com",
+                "tenant": "BADTENANT",
+                "board_id": "0000",
+            },
+            client,
+        )
+        bad_health = bad.check()
+        assert bad_health.ok is False
+        assert "BADTENANT" in (bad_health.error or "")
+        assert "0000" in (bad_health.error or "")
+    finally:
+        client.close()
+
+
+# ---------------------------------------------------------------------------
+# Slice 16: Google Careers XML feed connector
+# ---------------------------------------------------------------------------
+
+
+def test_google_careers_connector_streaming_filters_early_close_and_errors() -> None:
+    feed_bytes = (_FIXTURES / "google_careers_feed.xml").read_bytes()
+    bytes_read = 0
+    stream_closed = False
+
+    class _TrackedXmlStream(httpx.SyncByteStream):
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def __iter__(self):
+            nonlocal bytes_read
+            for idx in range(0, len(self._payload), 128):
+                chunk = self._payload[idx : idx + 128]
+                bytes_read += len(chunk)
+                yield chunk
+
+        def close(self) -> None:
+            nonlocal stream_closed
+            stream_closed = True
+
+    huge_xml = (
+        b"<jobs>"
+        + (
+            b"<job><jobid>%d</jobid><title>Eng %d</title><description>C++</description>"
+            b"<url>https://careers.google.com/%d</url><published>2026-12-20T00:00:00Z</published>"
+            b"<employer>Google</employer><locations><location><city>SF</city><state>CA</state>"
+            b"<country>USA</country></location></locations></job>"
+        )
+        * 300
+        % tuple(v for i in range(300) for v in (i, i, i))
+        + b"</jobs>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/feed.xml":
+            return httpx.Response(200, stream=_TrackedXmlStream(feed_bytes))
+        if request.url.path == "/huge.xml":
+            return httpx.Response(200, stream=_TrackedXmlStream(huge_xml))
+        if request.url.path == "/bad.xml":
+            return httpx.Response(200, text="<jobs><job><broken>")
+        return httpx.Response(503, text="unavailable")
+
+    client = _make_mock_client(handler, max_retries=1)
+    try:
+        connector = get_connector(
+            "google_careers",
+            "google",
+            {"feed_url": "https://google.test/feed.xml", "max_jobs": 10},
+            client,
+        )
+        health = connector.check()
+        assert health.ok is True
+        assert health.sample_count == 4
+
+        jobs = connector.list_jobs()
+        assert len(jobs) == 4
+        first = jobs[0]
+        assert first.external_id == "128799456354017990"
+        assert first.detail_fetched is True
+        assert first.locations == ["Sunnyvale, CA, USA", "Seattle, WA, USA"]
+        assert first.workplace_type == "hybrid"
+        assert first.team == "Google | SOFTWARE_ENGINEERING, NETWORKING"
+        assert "$195000 - $275000" in (first.description_text or "")
+        assert jobs[1].workplace_type == "remote"
+        assert jobs[2].workplace_type == "onsite"
+        assert jobs[3].workplace_type == "hybrid"
+
+        filtered = get_connector(
+            "google_careers",
+            "google-filtered",
+            {
+                "feed_url": "https://google.test/feed.xml",
+                "employer": "DeepMind",
+                "query": "rdma",
+                "max_jobs": 10,
+            },
+            client,
+        )
+        f_jobs = filtered.list_jobs()
+        assert [j.external_id for j in f_jobs] == ["128799456354017991"]
+
+        capped = get_connector(
+            "google_careers",
+            "google-capped",
+            {"feed_url": "https://google.test/feed.xml", "max_jobs": 2},
+            client,
+        )
+        assert len(capped.list_jobs()) == 2
+
+        bytes_read = 0
+        stream_closed = False
+        huge = get_connector(
+            "google_careers",
+            "google-huge",
+            {"feed_url": "https://google.test/huge.xml"},
+            client,
+        )
+        huge_health = huge.check()
+        assert huge_health.ok is True
+        assert huge_health.sample_count == 5
+        assert stream_closed is True
+        assert bytes_read < len(huge_xml)
+
+        bad_xml = get_connector(
+            "google_careers",
+            "google-bad",
+            {"feed_url": "https://google.test/bad.xml"},
+            client,
+        )
+        bad_health = bad_xml.check()
+        assert bad_health.ok is False
+        assert "Malformed XML" in (bad_health.error or "")
+
+        down = get_connector(
+            "google_careers",
+            "google-down",
+            {"feed_url": "https://google.test/down.xml"},
+            client,
+        )
+        with pytest.raises(ConnectorError) as exc_info:
+            down.list_jobs()
+        assert exc_info.value.status_code == 503
+    finally:
+        client.close()
+
+
+
