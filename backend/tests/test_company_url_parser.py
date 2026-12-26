@@ -241,6 +241,45 @@ _ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
             {"query": "", "max_pages": 3, "result_limit": 100},
             True,
         ),
+        (
+            "https://ats.rippling.com/todyl-inc/jobs/8c9ac053-92b6-4dab-80b0-3363180f19c2",
+            "todyl-inc",
+            "Todyl Inc",
+            "rippling",
+            {"slug": "todyl-inc"},
+            False,
+        ),
+        (
+            "https://recruiting2.ultipro.com/PRO1053PROC/JobBoard/d6eed263-4950-420d-b9f8-5b1a441c931e/?q=",
+            "pro1053-proc",
+            "Pro1053 PROC",
+            "ukg_pro",
+            {
+                "host": "recruiting2.ultipro.com",
+                "tenant": "PRO1053PROC",
+                "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                "search_text": "",
+                "limit": 50,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
+            "https://careers.google.com/jobs/results/",
+            "google",
+            "Google",
+            "google_careers",
+            {"query": "", "employer": "", "max_jobs": 500},
+            True,
+        ),
+        (
+            "https://www.google.com/about/careers/applications/jobs/results/",
+            "google",
+            "Google",
+            "google_careers",
+            {"query": "", "employer": "", "max_jobs": 500},
+            True,
+        ),
     ],
 )
 def test_parse_company_career_url_supported_formats(
@@ -282,6 +321,9 @@ def test_parse_company_career_url_supported_formats(
             "https://fa-extu-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/requisitions",
             "sites/<site_number>",
         ),
+        ("https://ats.rippling.com/", "board slug"),
+        ("https://recruiting2.ultipro.com/PRO1053PROC", "JobBoard"),
+        ("https://recruiting2.ultipro.com/PRO1053PROC/JobBoard", "JobBoard"),
     ],
 )
 def test_parse_company_career_url_rejects_invalid_or_unsupported(

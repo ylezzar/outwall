@@ -33,6 +33,11 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
     oracle_list = _load_json("oracle_recruiting_list.json")
     oracle_detail = _load_json("oracle_recruiting_detail.json")
     eightfold_search = _load_json("eightfold_search.json")
+    eightfold_apply_v2_list = _load_json("eightfold_apply_v2_list.json")
+    rippling_list = _load_json("rippling_list.json")
+    comeet_positions = _load_json("comeet_positions.json")
+    ukg_pro_list = _load_json("ukg_pro_list.json")
+    google_feed_xml = (_FIXTURES / "google_careers_feed.xml").read_text(encoding="utf-8")
 
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
@@ -122,6 +127,26 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
             if path == "/api/pcsx/search":
                 return httpx.Response(200, json=eightfold_search)
 
+        if host == "netapp.eightfold.ai":
+            if path == "/api/apply/v2/jobs":
+                return httpx.Response(200, json=eightfold_apply_v2_list)
+
+        if host == "api.rippling.com":
+            if path == "/platform/api/ats/v2/board/todyl-inc/jobs":
+                return httpx.Response(200, json=rippling_list["pages"][0])
+
+        if host == "www.comeet.co":
+            if path == "/careers-api/2.0/company/72.006/positions":
+                return httpx.Response(200, json=comeet_positions)
+
+        if host == "recruiting2.ultipro.com":
+            if path.endswith("/JobBoardView/LoadSearchResults"):
+                return httpx.Response(200, json=ukg_pro_list["pages"][0])
+
+        if host == "www.google.com":
+            if path == "/about/careers/applications/jobs/feed.xml":
+                return httpx.Response(200, text=google_feed_xml)
+
         return httpx.Response(404, json={"error": f"Unhandled mock route: {host}{path}"})
 
     return httpx.MockTransport(handler)
@@ -169,7 +194,7 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 51
+        assert len(companies) == 57
         companies_by_id = {c["id"]: c for c in companies}
         assert "ciena" in companies_by_id
         assert "microsoft" in companies_by_id
@@ -179,11 +204,17 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
             "ford": "oracle_recruiting",
             "oracle": "oracle_recruiting",
             "ribbon": "workday",
+            "applogicnetworks": "ukg_pro",
+            "drivenets": "comeet",
+            "google": "google_careers",
+            "netapp": "eightfold",
+            "todyl": "rippling",
+            "uber": "oracle_recruiting",
         }
         for company_id, connector_type in expected_new_connectors.items():
             assert companies_by_id[company_id]["connector_type"] == connector_type
             assert companies_by_id[company_id]["enabled"] is True
-        assert "netapp" not in companies_by_id
+        assert companies_by_id["netapp"]["connector_config_json"]["api_mode"] == "apply_v2"
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
@@ -984,6 +1015,31 @@ def test_company_parse_url_endpoint_all_supported_and_invalid(tmp_path: Path) ->
             {"query": "networking", "max_pages": 3, "result_limit": 100},
             True,
         ),
+        (
+            "https://ats.rippling.com/todyl-inc",
+            "rippling",
+            {"slug": "todyl-inc"},
+            False,
+        ),
+        (
+            "https://recruiting2.ultipro.com/PRO1053PROC/JobBoard/d6eed263-4950-420d-b9f8-5b1a441c931e/",
+            "ukg_pro",
+            {
+                "host": "recruiting2.ultipro.com",
+                "tenant": "PRO1053PROC",
+                "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                "search_text": "",
+                "limit": 50,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        (
+            "https://careers.google.com/jobs/results/",
+            "google_careers",
+            {"query": "", "employer": "", "max_jobs": 500},
+            True,
+        ),
     ]
     for client in _create_test_client(tmp_path):
         for url, expected_type, expected_cfg, expected_broad in cases:
@@ -1094,14 +1150,46 @@ def test_company_test_endpoint_stateless_and_error_handling(tmp_path: Path) -> N
             "amazon",
             "apple",
             "ashby",
+            "comeet",
             "eightfold",
+            "google_careers",
             "greenhouse",
             "lever",
             "oracle_recruiting",
+            "rippling",
             "smartrecruiters",
+            "ukg_pro",
             "workday",
         ):
             assert connector in unsupported_resp.text
+
+        for ctype, cfg in (
+            ("rippling", {"slug": "todyl-inc"}),
+            ("comeet", {"company_uid": "72.006", "token": "PUBLIC_TOKEN"}),
+            (
+                "ukg_pro",
+                {
+                    "host": "recruiting2.ultipro.com",
+                    "tenant": "PRO1053PROC",
+                    "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                },
+            ),
+            ("google_careers", {"max_jobs": 50}),
+            (
+                "eightfold",
+                {
+                    "host": "netapp.eightfold.ai",
+                    "domain": "netapp.com",
+                    "api_mode": "apply_v2",
+                },
+            ),
+        ):
+            test_resp = client.post(
+                "/api/v1/companies/test",
+                json={"connector_type": ctype, "connector_config_json": cfg},
+            )
+            assert test_resp.status_code == 200
+            assert test_resp.json()["ok"] is True
 
         after_companies = client.get("/api/v1/companies").json()
         assert after_companies == before_companies
@@ -1146,6 +1234,41 @@ def test_company_create_accepts_new_platform_connectors(tmp_path: Path) -> None:
         assert eightfold_resp.status_code == 201
         assert eightfold_resp.json()["connector_type"] == "eightfold"
         assert eightfold_resp.json()["connector_config_json"]["domain"] == "microsoft.com"
+
+        for cid, ctype, cfg in (
+            ("rippling-demo", "rippling", {"slug": "todyl-inc"}),
+            ("comeet-demo", "comeet", {"company_uid": "72.006", "token": "DEMO_TOK"}),
+            (
+                "ukg-demo",
+                "ukg_pro",
+                {
+                    "host": "recruiting2.ultipro.com",
+                    "tenant": "PRO1053PROC",
+                    "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                },
+            ),
+            ("google-demo", "google_careers", {"max_jobs": 250}),
+            (
+                "netapp-demo",
+                "eightfold",
+                {
+                    "host": "netapp.eightfold.ai",
+                    "domain": "netapp.com",
+                    "api_mode": "apply_v2",
+                },
+            ),
+        ):
+            resp = client.post(
+                "/api/v1/companies",
+                json={
+                    "id": cid,
+                    "name": cid,
+                    "connector_type": ctype,
+                    "connector_config_json": cfg,
+                },
+            )
+            assert resp.status_code == 201
+            assert resp.json()["connector_type"] == ctype
 
 
 def test_delete_company_cascades_ingested_jobs(tmp_path: Path) -> None:
