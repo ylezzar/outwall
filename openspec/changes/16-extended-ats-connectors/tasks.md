@@ -35,16 +35,16 @@
 
 ## 9. Web guided company modal parity
 
-- [ ] 9.1 Extend `web/src/features/companies/connectorSchemas.ts` with `rippling`, `comeet`, `ukg_pro`, and `google_careers` types, options, defaults, and required-field validation, plus optional `api_mode` on `eightfold`; verify with `make web-typecheck`.
-- [ ] 9.2 Add guided fields in `web/src/features/companies/CompanyFormModal.tsx` for the 4 new connector types and Eightfold `api_mode` selector (`pcsx` / `apply_v2`), extend `web/src/features/companies/CompanyManagement.test.tsx` for all new options, validation rules, and auto-fill flows, and verify with `make web-test`.
+- [x] 9.1 Extend `web/src/features/companies/connectorSchemas.ts` with `rippling`, `comeet`, `ukg_pro`, and `google_careers` types, options, defaults, and required-field validation, plus optional `api_mode` on `eightfold`; verify with `make web-typecheck`.
+- [x] 9.2 Add guided fields in `web/src/features/companies/CompanyFormModal.tsx` for the 4 new connector types and Eightfold `api_mode` selector (`pcsx` / `apply_v2`), extend `web/src/features/companies/CompanyManagement.test.tsx` for all new options, validation rules, and auto-fill flows, and verify with `make web-test`.
 
 ## 10. Apple client parity
 
-- [ ] 10.1 Add `rippling`, `comeet`, `ukg_pro`, and `google_careers` to `connectorTypes` in `apple/Packages/OutwallKit/Sources/OutwallUI/Views/ExpeditionsView.swift` and verify with `make apple-check` (confirming no generated client drift).
+- [x] 10.1 Add `rippling`, `comeet`, `ukg_pro`, and `google_careers` to `connectorTypes` in `apple/Packages/OutwallKit/Sources/OutwallUI/Views/ExpeditionsView.swift` and verify with `make apple-check` (confirming no generated client drift).
 
 ## 11. Integration verification
 
-- [ ] 11.1 Run `make check` (ruff lint, offline pytest, migrate-check, OpenAPI drift) and `make web-check` (types, lint, typecheck, Vitest, build, Playwright), confirming all new fixtures and tests run automatically under existing `Makefile` targets and `.github/workflows/ci.yml` jobs with zero live network calls and no schema migration.
+- [x] 11.1 Run `make check` (ruff lint, offline pytest, migrate-check, OpenAPI drift) and `make web-check` (types, lint, typecheck, Vitest, build, Playwright), confirming all new fixtures and tests run automatically under existing `Makefile` targets and `.github/workflows/ci.yml` jobs with zero live network calls and no schema migration.
 
 ## Workflow follow-up
 
