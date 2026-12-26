@@ -1868,6 +1868,46 @@ def test_http_client_stream_bytes_early_close_and_errors() -> None:
         client.close()
 
 
+def test_http_client_retries_transient_empty_and_caps_non_json_retries() -> None:
+    attempts: dict[str, int] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        attempts[path] = attempts.get(path, 0) + 1
+        if path == "/transient-empty":
+            if attempts[path] == 1:
+                return httpx.Response(200, headers={"content-type": "application/json"}, text="")
+            return httpx.Response(200, json={"ok": True})
+        if path == "/always-empty":
+            return httpx.Response(200, headers={"content-type": "application/json"}, text="")
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8"},
+            text="<html>edge hiccup</html>",
+        )
+
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        assert client.get_json("https://retry.test/transient-empty") == {"ok": True}
+        assert attempts["/transient-empty"] == 2
+
+        with pytest.raises(ConnectorError) as empty_exc:
+            client.get_json("https://retry.test/always-empty")
+        assert attempts["/always-empty"] == 3
+        assert empty_exc.value.status_code == 200
+        assert "0 bytes" in str(empty_exc.value)
+        assert "application/json" in str(empty_exc.value)
+
+        with pytest.raises(ConnectorError) as html_exc:
+            client.get_json("https://retry.test/always-html")
+        assert attempts["/always-html"] == 2
+        assert html_exc.value.status_code == 200
+        assert "text/html" in str(html_exc.value)
+        assert f"{len(b'<html>edge hiccup</html>')} bytes" in str(html_exc.value)
+    finally:
+        client.close()
+
+
 # ---------------------------------------------------------------------------
 # Slice 16: Eightfold legacy apply_v2 mode
 # ---------------------------------------------------------------------------

@@ -312,23 +312,42 @@ class PoliteHttpClient:
         retry_429: bool = True,
         bypass_circuit: bool = False,
     ) -> Any:
-        """Perform an HTTP request and parse JSON, failing fast on non-retryable 4xx."""
-        response = self._send_with_retries(
-            method,
-            url,
-            params=params,
-            json_body=json_body,
-            headers=headers,
-            retry_429=retry_429,
-            bypass_circuit=bypass_circuit,
-        )
-        try:
-            parsed = response.json()
-        except ValueError as exc:
-            raise ConnectorError(f"Invalid JSON response from {url}: {exc}") from exc
+        """Perform an HTTP request and parse JSON, retrying transient empty/bad payloads."""
+        for json_attempt in range(self.max_retries + 1):
+            response = self._send_with_retries(
+                method,
+                url,
+                params=params,
+                json_body=json_body,
+                headers=headers,
+                retry_429=retry_429,
+                bypass_circuit=bypass_circuit,
+            )
+            try:
+                parsed = response.json()
+            except ValueError as exc:
+                content_type = response.headers.get("content-type") or "unknown"
+                body_len = len(response.content)
+                is_empty = not response.content.strip()
+                is_json_type = "json" in content_type.lower()
+                can_retry = json_attempt < self.max_retries and (
+                    is_empty or is_json_type or json_attempt == 0
+                )
+                if can_retry:
+                    if self.backoff_base_seconds > 0:
+                        self._sleep(self.backoff_base_seconds * (2**json_attempt))
+                    continue
+                raise ConnectorError(
+                    f"Invalid JSON response from {url} "
+                    f"(HTTP {response.status_code}, content-type: {content_type}, "
+                    f"{body_len} bytes): {exc}",
+                    status_code=response.status_code,
+                ) from exc
 
-        self._record_host_success(url)
-        return parsed
+            self._record_host_success(url)
+            return parsed
+
+        raise ConnectorError(f"Request failed for {url}: empty JSON retry loop exited")
 
     def get_text(
         self,

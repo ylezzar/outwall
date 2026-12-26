@@ -135,7 +135,10 @@ class OracleRecruitingConnector(BaseConnector):
         }
         try:
             return self.http_client.get_json(
-                url, params=params, bypass_circuit=bypass_circuit
+                url,
+                params=params,
+                headers={"Accept-Language": "en-US,en;q=0.9"},
+                bypass_circuit=bypass_circuit,
             )
         except ConnectorError as exc:
             raise self._config_error(exc, detail=False) from exc
@@ -246,7 +249,11 @@ class OracleRecruitingConnector(BaseConnector):
             "finder": f'ById;Id="{req_id}",siteNumber={self._site_number()}',
         }
         try:
-            data = self.http_client.get_json(url, params=params)
+            data = self.http_client.get_json(
+                url,
+                params=params,
+                headers={"Accept-Language": "en-US,en;q=0.9"},
+            )
         except ConnectorError as exc:
             raise self._config_error(exc, detail=True) from exc
 
