@@ -225,12 +225,12 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     )
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 57
+    assert len(companies) == 56
     by_id = {c.id: c for c in companies}
     assert "ciena" in by_id
     assert by_id["ciena"].connector_config_json["max_pages"] == 5
     assert by_id["aptiv"].connector_config_json["search_text"] == "Wind River"
-    assert by_id["palantir"].enabled is False
+    assert "palantir" not in by_id
     assert by_id["ditto"].connector_type == "ashby"
     assert by_id["alarmcom"].connector_type == "greenhouse"
     assert by_id["telesat"].connector_type == "lever"
@@ -455,7 +455,7 @@ def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
         "limit": 20,
         "max_pages": 5,
     }
-    assert len(db_session.scalars(select(Company)).all()) == 58
+    assert len(db_session.scalars(select(Company)).all()) == 57
 
 
 def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:

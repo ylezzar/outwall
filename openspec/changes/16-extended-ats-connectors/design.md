@@ -102,7 +102,7 @@ Two rounds of live read-only probes on 2026-12-25 established exact portal statu
     - `workplace_type` <- `normalize_workplace_type(<remote>)`, falling back to `<isHybrid>` (`"Yes"` -> `"hybrid"`) then `<isRemote>` (`"Yes"` -> `"remote"`)
 - **URL parser:** `careers.google.com` and `google.com/about/careers/...` (`www.google.com/about/careers/...`) parse deterministically to `id: "google"`, `name: "Google"`, `connector_type: "google_careers"`, `broad_portal: true`.
 
-### 7. Default catalog seed entries (51 -> 57 companies)
+### 7. Default catalog seed entries (51 -> 56 companies, `palantir` removed)
 - `uber`: `oracle_recruiting`, `{"host": "iaziqy.fa.ocs.oraclecloud.com", "site_number": "CX_1", "search_text": "", "limit": 100, "max_pages": 3}`, `broad_portal: true`, `enabled: true`
 - `netapp`: `eightfold`, `{"host": "netapp.eightfold.ai", "domain": "netapp.com", "api_mode": "apply_v2", "search_text": "", "location": "", "max_pages": 10}`, `broad_portal: true`, `enabled: true`
 - `todyl`: `rippling`, `{"slug": "todyl-inc"}`, `broad_portal: false`, `enabled: true`
@@ -129,10 +129,10 @@ Two rounds of live read-only probes on 2026-12-25 established exact portal statu
 - [Comeet token is embedded in public HTML and can rotate] -> Keep token editable in `CompanyFormModal` and omit automatic HTML scraping; surface masked actionable error on auth failure.
 - [UKG Pro `OpportunityDetail` is an HTML wrapper around JS] -> Parse exclusively via `json.JSONDecoder().raw_decode()` on the `CandidateOpportunityDetail(` argument with `BriefDescription` fallback; zero DOM scraping.
 - [Rippling / Comeet / Google / UKG Pro APIs are undocumented public endpoints] -> Lock parsing invariants with offline fixtures and keep per-company fault isolation enabled.
-- [Seed count tests hard-code 51] -> Update expected count to 57 and add per-entry assertions in `test_schema_and_seed.py` and `test_api_integration.py`.
+- [Seed count tests hard-code 51] -> Update expected count to 56 (6 added, `palantir` removed) and add per-entry assertions in `test_schema_and_seed.py` and `test_api_integration.py`.
 
 ## Migration Plan
 
 1. No database schema migration required.
-2. Fresh installs seed all 57 default companies; existing installs gain the 6 new missing IDs on next startup `seed_defaults` run without touching existing rows.
+2. Fresh installs seed all 56 default companies (`palantir` is no longer seeded); existing installs gain the 6 new missing IDs on next startup `seed_defaults` run without touching existing rows.
 3. Rollback: revert code and seed changes; already-seeded company rows can be disabled or removed via the Companies UI.

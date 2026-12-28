@@ -643,16 +643,6 @@
       "enabled": true
     },
     {
-      "id": "palantir",
-      "name": "Palantir Technologies",
-      "connector_type": "lever",
-      "connector_config_json": {
-        "site": "palantir"
-      },
-      "broad_portal": false,
-      "enabled": false
-    },
-    {
       "id": "purestorage",
       "name": "Pure Storage",
       "connector_type": "greenhouse",

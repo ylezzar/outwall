@@ -194,10 +194,11 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 57
+        assert len(companies) == 56
         companies_by_id = {c["id"]: c for c in companies}
         assert "ciena" in companies_by_id
         assert "microsoft" in companies_by_id
+        assert "palantir" not in companies_by_id
         expected_new_connectors = {
             "a10networks": "workday",
             "ericsson": "eightfold",

@@ -31,7 +31,7 @@
 
 ## 8. Default seed catalog expansion
 
-- [x] 8.1 Add verified entries for `uber` (`oracle_recruiting`), `netapp` (`eightfold` with `api_mode: "apply_v2"`), `todyl` (`rippling`), `drivenets` (`comeet`), `applogicnetworks` (`ukg_pro`), and `google` (`google_careers`) to `backend/seed/defaults.json` (totaling 57 companies; omit AMD, GitHub, Keysight, Meta, Molex, and Siemens), update `backend/tests/test_schema_and_seed.py` (counts 51 -> 57, additive test 52 -> 58, per-entry config and connector-type assertions) and `backend/tests/test_api_integration.py` (count 51 -> 57 and new ID assertions), and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py backend/tests/test_api_integration.py -k "seed or health or companies"`.
+- [x] 8.1 Add verified entries for `uber` (`oracle_recruiting`), `netapp` (`eightfold` with `api_mode: "apply_v2"`), `todyl` (`rippling`), `drivenets` (`comeet`), `applogicnetworks` (`ukg_pro`), and `google` (`google_careers`) to `backend/seed/defaults.json` and remove `palantir` from defaults (totaling 56 companies; omit AMD, GitHub, Keysight, Meta, Molex, and Siemens), update `backend/tests/test_schema_and_seed.py` (counts 51 -> 56, additive test 52 -> 57, per-entry config and connector-type assertions) and `backend/tests/test_api_integration.py` (count 51 -> 56 and new ID assertions), and verify with `backend/.venv/bin/pytest backend/tests/test_schema_and_seed.py backend/tests/test_api_integration.py -k "seed or health or companies"`.
 
 ## 9. Web guided company modal parity
 
