@@ -1,0 +1,46 @@
+[
+  {
+    "uid": "AA.B6C",
+    "name": "AI Platform Software Engineer",
+    "department": "R&D",
+    "location": {
+      "name": "Tel Aviv - Tozeret Haaretz",
+      "city": "Tel Aviv",
+      "state": "Israel",
+      "country": "IL",
+      "is_remote": true
+    },
+    "workplace_type": "Hybrid",
+    "time_updated": "2026-12-21T10:08:58Z",
+    "url_active_page": "https://drivenets.com/job/?id=AA.B6C",
+    "details": [
+      {
+        "name": "Description",
+        "value": "<p>Build distributed networking software for AI clusters.</p>"
+      },
+      {
+        "name": "Requirements",
+        "value": "<ul><li>Strong C++, Linux, and DPDK experience.</li></ul>"
+      }
+    ]
+  },
+  {
+    "uid": "BB.9D1",
+    "name": "Senior Distributed Routing Engineer",
+    "department": "Core Routing",
+    "location": {
+      "city": "Toronto",
+      "state": "ON",
+      "country": "Canada",
+      "is_remote": true
+    },
+    "time_updated": "2026-12-22T09:15:00Z",
+    "url_comeet_hosted_page": "https://www.comeet.com/jobs/drivenets/72.006/BB.9D1",
+    "details": [
+      {
+        "name": "Description",
+        "value": "<p>Own BGP and packet forwarding control plane.</p>"
+      }
+    ]
+  }
+]

@@ -19,24 +19,32 @@ from outwall.connectors.base import (
     WorkplaceType,
     normalize_workplace_type,
 )
+from outwall.connectors.comeet import ComeetConnector
 from outwall.connectors.eightfold import EightfoldConnector
+from outwall.connectors.google_careers import GoogleCareersConnector
 from outwall.connectors.greenhouse import GreenhouseConnector
 from outwall.connectors.http_client import PoliteHttpClient
 from outwall.connectors.lever import LeverConnector
 from outwall.connectors.oracle_recruiting import OracleRecruitingConnector
+from outwall.connectors.rippling import RipplingConnector
 from outwall.connectors.smartrecruiters import SmartRecruitersConnector
+from outwall.connectors.ukg_pro import UkgProConnector
 from outwall.connectors.workday import WorkdayConnector
 
 CONNECTOR_REGISTRY: dict[str, type[BaseConnector]] = {
     "apple": AppleConnector,
     "amazon": AmazonConnector,
+    "comeet": ComeetConnector,
     "eightfold": EightfoldConnector,
+    "google_careers": GoogleCareersConnector,
     "workday": WorkdayConnector,
     "greenhouse": GreenhouseConnector,
     "lever": LeverConnector,
     "ashby": AshbyConnector,
     "oracle_recruiting": OracleRecruitingConnector,
+    "rippling": RipplingConnector,
     "smartrecruiters": SmartRecruitersConnector,
+    "ukg_pro": UkgProConnector,
 }
 
 
@@ -68,8 +76,10 @@ __all__ = [
     "BaseConnector",
     "CONNECTOR_REGISTRY",
     "CircuitOpenError",
+    "ComeetConnector",
     "ConnectorError",
     "EightfoldConnector",
+    "GoogleCareersConnector",
     "GreenhouseConnector",
     "HealthCheckResult",
     "LeverConnector",
@@ -78,7 +88,9 @@ __all__ = [
     "PoliteHttpClient",
     "PortalChallengeError",
     "RateLimitError",
+    "RipplingConnector",
     "SmartRecruitersConnector",
+    "UkgProConnector",
     "UnsupportedConnectorError",
     "WorkdayConnector",
     "WorkplaceType",

@@ -1,0 +1,23 @@
+{
+  "uuid": "8c9ac053-92b6-4dab-80b0-3363180f19c2",
+  "name": "Staff Security Systems Engineer",
+  "createdOn": "2026-10-22T14:01:12.353000-07:00",
+  "department": {
+    "name": "Engineering",
+    "displayName": "Product & Engineering"
+  },
+  "description": {
+    "company": "<p>Todyl builds unified security and networking platforms.</p>",
+    "role": "<ul><li>Build eBPF and C++ packet inspection services.</li><li>Own Linux networking reliability.</li></ul>"
+  },
+  "workLocations": ["Denver, CO", "Atlanta, GA", "Toronto, ON"],
+  "payRangeDetails": [
+    {
+      "rangeStart": 185000,
+      "rangeEnd": 225000,
+      "currency": "USD",
+      "frequency": "YEARLY"
+    }
+  ],
+  "url": "https://ats.rippling.com/todyl-inc/jobs/8c9ac053-92b6-4dab-80b0-3363180f19c2"
+}

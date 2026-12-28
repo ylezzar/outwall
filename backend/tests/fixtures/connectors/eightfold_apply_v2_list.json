@@ -1,0 +1,28 @@
+{
+  "count": 3,
+  "positions": [
+    {
+      "id": 45226397,
+      "name": "Senior Storage Systems Engineer",
+      "location": "San Jose, CA, USA",
+      "locations": ["San Jose, CA, USA", "Vancouver, BC, Canada"],
+      "department": "ONTAP Core",
+      "t_create": 1793200180,
+      "t_update": 1793206607,
+      "canonicalPositionUrl": "https://netapp.eightfold.ai/careers/job/45226397",
+      "work_location_option": "hybrid",
+      "job_description": "<p>Summary storage role.</p>"
+    },
+    {
+      "id": 45226398,
+      "name": "Principal Kernel Networking Engineer",
+      "location": "Sunnyvale, CA, USA",
+      "locations": ["Sunnyvale, CA, USA"],
+      "department": "Cloud Data Services",
+      "t_update": 1793209000,
+      "canonicalPositionUrl": "https://netapp.eightfold.ai/careers/job/45226398",
+      "work_location_option": "remote",
+      "job_description": "<p>Build Linux kernel networking stacks.</p>"
+    }
+  ]
+}

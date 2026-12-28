@@ -7,7 +7,11 @@ export type ConnectorType =
   | "apple"
   | "amazon"
   | "oracle_recruiting"
-  | "eightfold";
+  | "eightfold"
+  | "rippling"
+  | "comeet"
+  | "ukg_pro"
+  | "google_careers";
 
 export const CONNECTOR_OPTIONS: ReadonlyArray<{
   value: ConnectorType;
@@ -22,6 +26,10 @@ export const CONNECTOR_OPTIONS: ReadonlyArray<{
   { value: "amazon", label: "Amazon" },
   { value: "oracle_recruiting", label: "Oracle Recruiting Cloud" },
   { value: "eightfold", label: "Eightfold" },
+  { value: "rippling", label: "Rippling" },
+  { value: "comeet", label: "Comeet" },
+  { value: "ukg_pro", label: "UKG Pro Recruiting" },
+  { value: "google_careers", label: "Google Careers XML" },
 ];
 
 export const WORKDAY_INSTANCE_PRESETS = ["wd1", "wd3", "wd5", "wd503"] as const;
@@ -93,6 +101,30 @@ export function getDefaultConnectorConfig(
         search_text: "",
         location: "",
         max_pages: 5,
+      };
+    case "rippling":
+      return {
+        slug: "",
+      };
+    case "comeet":
+      return {
+        company_uid: "",
+        token: "",
+      };
+    case "ukg_pro":
+      return {
+        host: "",
+        tenant: "",
+        board_id: "",
+        search_text: "",
+        limit: 50,
+        max_pages: 5,
+      };
+    case "google_careers":
+      return {
+        query: "",
+        employer: "",
+        max_jobs: 500,
       };
   }
 }
@@ -242,6 +274,31 @@ export function validateCompanyDraft(input: {
         return "Eightfold domain is required.";
       }
       return null;
+    case "rippling":
+      if (!getStringConfigValue(input.config, "slug").trim()) {
+        return "Rippling slug is required.";
+      }
+      return null;
+    case "comeet":
+      if (!getStringConfigValue(input.config, "company_uid").trim()) {
+        return "Comeet company_uid is required.";
+      }
+      if (!getStringConfigValue(input.config, "token").trim()) {
+        return "Comeet token is required.";
+      }
+      return null;
+    case "ukg_pro":
+      if (!getStringConfigValue(input.config, "host").trim()) {
+        return "UKG Pro host is required.";
+      }
+      if (!getStringConfigValue(input.config, "tenant").trim()) {
+        return "UKG Pro tenant is required.";
+      }
+      if (!getStringConfigValue(input.config, "board_id").trim()) {
+        return "UKG Pro board_id is required.";
+      }
+      return null;
+    case "google_careers":
     case "apple":
     case "amazon":
       return null;

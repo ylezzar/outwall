@@ -643,16 +643,6 @@
       "enabled": true
     },
     {
-      "id": "palantir",
-      "name": "Palantir Technologies",
-      "connector_type": "lever",
-      "connector_config_json": {
-        "site": "palantir"
-      },
-      "broad_portal": false,
-      "enabled": false
-    },
-    {
       "id": "purestorage",
       "name": "Pure Storage",
       "connector_type": "greenhouse",
@@ -981,6 +971,83 @@
         "max_pages": 5
       },
       "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "applogicnetworks",
+      "name": "AppLogic Networks",
+      "connector_type": "ukg_pro",
+      "connector_config_json": {
+        "host": "recruiting2.ultipro.com",
+        "tenant": "PRO1053PROC",
+        "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+        "search_text": "",
+        "limit": 50,
+        "max_pages": 5
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "drivenets",
+      "name": "DriveNets",
+      "connector_type": "comeet",
+      "connector_config_json": {
+        "company_uid": "72.006",
+        "token": "2769D81626762C4E762762C4EC4E1626"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "connector_type": "google_careers",
+      "connector_config_json": {
+        "query": "",
+        "employer": "",
+        "max_jobs": 500
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "netapp",
+      "name": "NetApp",
+      "connector_type": "eightfold",
+      "connector_config_json": {
+        "host": "netapp.eightfold.ai",
+        "domain": "netapp.com",
+        "api_mode": "apply_v2",
+        "search_text": "",
+        "location": "",
+        "max_pages": 10
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "todyl",
+      "name": "Todyl",
+      "connector_type": "rippling",
+      "connector_config_json": {
+        "slug": "todyl-inc"
+      },
+      "broad_portal": false,
+      "enabled": true
+    },
+    {
+      "id": "uber",
+      "name": "Uber",
+      "connector_type": "oracle_recruiting",
+      "connector_config_json": {
+        "host": "iaziqy.fa.ocs.oraclecloud.com",
+        "site_number": "CX_1",
+        "search_text": "",
+        "limit": 100,
+        "max_pages": 3
+      },
+      "broad_portal": true,
       "enabled": true
     }
   ]

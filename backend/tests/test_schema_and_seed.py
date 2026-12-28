@@ -225,12 +225,12 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
     )
 
     companies = db_session.scalars(select(Company)).all()
-    assert len(companies) == 51
+    assert len(companies) == 56
     by_id = {c.id: c for c in companies}
     assert "ciena" in by_id
     assert by_id["ciena"].connector_config_json["max_pages"] == 5
     assert by_id["aptiv"].connector_config_json["search_text"] == "Wind River"
-    assert by_id["palantir"].enabled is False
+    assert "palantir" not in by_id
     assert by_id["ditto"].connector_type == "ashby"
     assert by_id["alarmcom"].connector_type == "greenhouse"
     assert by_id["telesat"].connector_type == "lever"
@@ -311,7 +311,74 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         assert by_id[company_id].connector_config_json == config
         assert by_id[company_id].broad_portal is broad_portal
         assert by_id[company_id].enabled is True
-    assert "netapp" not in by_id
+    expected_slice16_companies = {
+        "applogicnetworks": (
+            "ukg_pro",
+            {
+                "host": "recruiting2.ultipro.com",
+                "tenant": "PRO1053PROC",
+                "board_id": "d6eed263-4950-420d-b9f8-5b1a441c931e",
+                "search_text": "",
+                "limit": 50,
+                "max_pages": 5,
+            },
+            False,
+        ),
+        "drivenets": (
+            "comeet",
+            {
+                "company_uid": "72.006",
+                "token": "2769D81626762C4E762762C4EC4E1626",
+            },
+            False,
+        ),
+        "google": (
+            "google_careers",
+            {
+                "query": "",
+                "employer": "",
+                "max_jobs": 500,
+            },
+            True,
+        ),
+        "netapp": (
+            "eightfold",
+            {
+                "host": "netapp.eightfold.ai",
+                "domain": "netapp.com",
+                "api_mode": "apply_v2",
+                "search_text": "",
+                "location": "",
+                "max_pages": 10,
+            },
+            True,
+        ),
+        "todyl": (
+            "rippling",
+            {"slug": "todyl-inc"},
+            False,
+        ),
+        "uber": (
+            "oracle_recruiting",
+            {
+                "host": "iaziqy.fa.ocs.oraclecloud.com",
+                "site_number": "CX_1",
+                "search_text": "",
+                "limit": 100,
+                "max_pages": 3,
+            },
+            True,
+        ),
+    }
+    for company_id, (connector_type, config, broad_portal) in (
+        expected_slice16_companies.items()
+    ):
+        assert by_id[company_id].connector_type == connector_type
+        assert by_id[company_id].connector_config_json == config
+        assert by_id[company_id].broad_portal is broad_portal
+        assert by_id[company_id].enabled is True
+    for excluded_id in ("amd", "github", "keysight", "meta", "molex", "siemens"):
+        assert excluded_id not in by_id
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",
@@ -322,6 +389,10 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         "ashby",
         "oracle_recruiting",
         "eightfold",
+        "rippling",
+        "comeet",
+        "ukg_pro",
+        "google_careers",
     }
 
 
@@ -384,7 +455,7 @@ def test_seed_defaults_adds_missing_companies_without_overwriting_existing(
         "limit": 20,
         "max_pages": 5,
     }
-    assert len(db_session.scalars(select(Company)).all()) == 52
+    assert len(db_session.scalars(select(Company)).all()) == 57
 
 
 def test_seed_defaults_never_overwrites_existing_territories(db_session: Session) -> None:

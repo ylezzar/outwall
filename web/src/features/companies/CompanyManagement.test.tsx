@@ -367,9 +367,29 @@ describe("Company Management UI on ExpeditionsPage", () => {
     await user.selectOptions(typeSelect, "eightfold");
     expect(within(dialog).getByLabelText("Portal Host")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Domain")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("API Mode (optional)")).toHaveValue("pcsx");
     expect(within(dialog).getByLabelText("Location")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Search Text")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(5);
+
+    await user.selectOptions(typeSelect, "rippling");
+    expect(within(dialog).getByLabelText("Board Slug")).toBeInTheDocument();
+
+    await user.selectOptions(typeSelect, "comeet");
+    expect(within(dialog).getByLabelText("Company UID")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Public Board Token")).toBeInTheDocument();
+
+    await user.selectOptions(typeSelect, "ukg_pro");
+    expect(within(dialog).getByLabelText("Portal Host")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Tenant")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Board ID")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Limit")).toHaveValue(50);
+
+    await user.selectOptions(typeSelect, "google_careers");
+    expect(within(dialog).getByLabelText("Query (optional)")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Employer (optional)")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Max Jobs")).toHaveValue(500);
+    expect(within(dialog).getByLabelText("Feed URL (optional)")).toBeInTheDocument();
 
     // Switch back to Greenhouse, toggle Advanced JSON, test invalid JSON blocking & extra key preservation
     await user.selectOptions(typeSelect, "greenhouse");
@@ -496,6 +516,96 @@ describe("Company Management UI on ExpeditionsPage", () => {
               "eightfold",
         ),
       ),
+    );
+  });
+
+  it("validates rippling, comeet, ukg_pro required fields and allows optional google_careers", async () => {
+    const user = userEvent.setup();
+    const { calls } = setupMockServer();
+
+    renderWithProviders(<ExpeditionsPage />);
+    await screen.findByRole("button", { name: "Edit Ciena" });
+
+    // Rippling
+    await user.click(screen.getByRole("button", { name: /Add Company/i }));
+    let dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "Todyl");
+    await user.selectOptions(within(dialog).getByLabelText("Connector Type"), "rippling");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/Rippling slug is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Board Slug"), "todyl-inc");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            (c.body as { connector_type?: string }).connector_type === "rippling",
+        ),
+      ).toBe(true),
+    );
+
+    // Comeet
+    await user.click(await screen.findByRole("button", { name: /Add Company/i }));
+    dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "DriveNets");
+    await user.selectOptions(within(dialog).getByLabelText("Connector Type"), "comeet");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/Comeet company_uid is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Company UID"), "72.006");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/Comeet token is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Public Board Token"), "PUBLIC_TOK");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            (c.body as { connector_type?: string }).connector_type === "comeet",
+        ),
+      ).toBe(true),
+    );
+
+    // UKG Pro
+    await user.click(await screen.findByRole("button", { name: /Add Company/i }));
+    dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "AppLogic");
+    await user.selectOptions(within(dialog).getByLabelText("Connector Type"), "ukg_pro");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/UKG Pro host is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Portal Host"), "recruiting2.ultipro.com");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/UKG Pro tenant is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Tenant"), "PRO1053PROC");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(await within(dialog).findByText(/UKG Pro board_id is required/i)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Board ID"), "board-123");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            (c.body as { connector_type?: string }).connector_type === "ukg_pro",
+        ),
+      ).toBe(true),
+    );
+
+    // Google Careers (optional filters)
+    await user.click(await screen.findByRole("button", { name: /Add Company/i }));
+    dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Company Name"), "Google");
+    await user.selectOptions(within(dialog).getByLabelText("Connector Type"), "google_careers");
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            (c.body as { connector_type?: string }).connector_type === "google_careers",
+        ),
+      ).toBe(true),
     );
   });
 

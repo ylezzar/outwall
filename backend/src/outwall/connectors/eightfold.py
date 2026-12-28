@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urljoin
 
 from outwall.connectors.base import (
@@ -10,6 +10,7 @@ from outwall.connectors.base import (
     ConnectorError,
     HealthCheckResult,
     NormalizedJob,
+    RateLimitError,
     dedupe_preserve_order,
     html_to_text,
     normalize_workplace_type,
@@ -18,7 +19,10 @@ from outwall.connectors.dates import parse_posted_at
 
 _SEARCH_PATH = "/api/pcsx/search"
 _DETAIL_PATH = "/api/pcsx/position_details"
+_APPLY_V2_PATH = "/api/apply/v2/jobs"
+_VALID_API_MODES = frozenset({"pcsx", "apply_v2"})
 _DESCRIPTION_KEYS = ("jobDescription", "jobQualifications", "jobResponsibilities")
+_EIGHTFOLD_MIN_INTERVAL_SECONDS = 1.0
 
 
 def _normalize_host(raw: str) -> str:
@@ -39,6 +43,10 @@ def _collect_locations(row: dict[str, Any]) -> list[str]:
                 entries.append(item.strip())
         if entries:
             break
+    if not entries:
+        single = row.get("location")
+        if isinstance(single, str) and single.strip():
+            entries.append(single.strip())
     return dedupe_preserve_order(entries)
 
 
@@ -49,7 +57,7 @@ def _extract_position(payload: Any) -> dict[str, Any] | None:
     position = root.get("position")
     if isinstance(position, dict):
         return position
-    if any(key in root for key in ("id", "name", "jobDescription")):
+    if any(key in root for key in ("id", "name", "jobDescription", "job_description")):
         return root  # type: ignore[return-value]
     return None
 
@@ -58,6 +66,7 @@ class EightfoldConnector(BaseConnector):
     """Connector for Eightfold PCSX public career sites."""
 
     connector_type = "eightfold"
+    detail_fetch_max_workers: ClassVar[int | None] = 1
     PAGE_SIZE = 10
 
     def _host(self) -> str:
@@ -76,6 +85,16 @@ class EightfoldConnector(BaseConnector):
             )
         return domain
 
+    def _api_mode(self) -> str:
+        raw = str(self.config.get("api_mode") or "pcsx").strip().lower()
+        if raw not in _VALID_API_MODES:
+            valid = ", ".join(sorted(_VALID_API_MODES))
+            raise ConnectorError(
+                f"Invalid Eightfold api_mode '{raw}' for {self.company_id}. "
+                f"Valid modes: {valid}."
+            )
+        return raw
+
     def _max_pages(self) -> int:
         try:
             value = int(self.config.get("max_pages", 5))
@@ -85,6 +104,12 @@ class EightfoldConnector(BaseConnector):
 
     def _base_url(self) -> str:
         return f"https://{self._host()}"
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Referer": f"{self._base_url()}/careers",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
 
     def _pcsx_error(self, exc: ConnectorError, *, resource: str) -> ConnectorError:
         if exc.status_code == 403:
@@ -104,9 +129,38 @@ class EightfoldConnector(BaseConnector):
             )
         return exc
 
+    def _apply_v2_error(self, exc: ConnectorError, *, resource: str) -> ConnectorError:
+        if exc.status_code in {400, 403, 404, 422}:
+            return ConnectorError(
+                f"Eightfold apply_v2 {resource} request failed (HTTP {exc.status_code}) "
+                f"for host '{self._host()}' and domain '{self._domain()}'. Verify "
+                "the host, domain, and api_mode match the careers site.",
+                status_code=exc.status_code,
+            )
+        return exc
+
     def _search_page(
         self, start: int, *, bypass_circuit: bool = False
     ) -> Any:
+        if self._api_mode() == "apply_v2":
+            params = {
+                "domain": self._domain(),
+                "query": str(self.config.get("search_text", "")).strip(),
+                "location": str(self.config.get("location", "")).strip(),
+                "start": start,
+                "num": self.PAGE_SIZE,
+            }
+            try:
+                return self.http_client.get_json(
+                    f"{self._base_url()}{_APPLY_V2_PATH}",
+                    params=params,
+                    headers=self._headers(),
+                    bypass_circuit=bypass_circuit,
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
+                )
+            except ConnectorError as exc:
+                raise self._apply_v2_error(exc, resource="search") from exc
+
         params = {
             "domain": self._domain(),
             "query": str(self.config.get("search_text", "")).strip(),
@@ -118,7 +172,9 @@ class EightfoldConnector(BaseConnector):
             return self.http_client.get_json(
                 f"{self._base_url()}{_SEARCH_PATH}",
                 params=params,
+                headers=self._headers(),
                 bypass_circuit=bypass_circuit,
+                min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
             )
         except ConnectorError as exc:
             raise self._pcsx_error(exc, resource="search") from exc
@@ -126,9 +182,12 @@ class EightfoldConnector(BaseConnector):
     def _parse_search(self, data: Any) -> tuple[list[dict[str, Any]], int]:
         if not isinstance(data, dict):
             raise ConnectorError("Unexpected Eightfold search payload type")
-        body = data.get("data")
-        if not isinstance(body, dict):
-            return [], 0
+        if self._api_mode() == "apply_v2":
+            body = data
+        else:
+            body = data.get("data")
+            if not isinstance(body, dict):
+                return [], 0
         raw_positions = body.get("positions") or []
         rows = [row for row in raw_positions if isinstance(row, dict)]
         try:
@@ -143,8 +202,12 @@ class EightfoldConnector(BaseConnector):
         raw_ts = row.get("postedTs")
         if raw_ts is None:
             raw_ts = row.get("t_create")
+        if raw_ts is None:
+            raw_ts = row.get("t_update")
         posted_raw = str(raw_ts).strip() if raw_ts is not None else None
-        position_url = str(row.get("positionUrl") or "").strip()
+        position_url = str(
+            row.get("canonicalPositionUrl") or row.get("positionUrl") or ""
+        ).strip()
         if position_url:
             url = (
                 position_url
@@ -154,6 +217,9 @@ class EightfoldConnector(BaseConnector):
         else:
             url = f"{self._base_url()}/careers/job/{position_id}"
         team = str(row.get("department") or "").strip() or None
+        raw_workplace = row.get("workLocationOption")
+        if raw_workplace is None:
+            raw_workplace = row.get("work_location_option")
         return NormalizedJob(
             external_id=position_id,
             title=str(row.get("name") or "").strip(),
@@ -163,19 +229,21 @@ class EightfoldConnector(BaseConnector):
             url=url,
             posted_date=posted_raw,
             posted_at=parse_posted_at(posted_raw),
-            workplace_type=normalize_workplace_type(row.get("workLocationOption")),
+            workplace_type=normalize_workplace_type(raw_workplace),
             raw_metadata={"position_id": position_id},
         )
 
     def check(self, *, bypass_circuit: bool = False) -> HealthCheckResult:
         try:
+            mode = self._api_mode()
             data = self._search_page(0, bypass_circuit=bypass_circuit)
             rows, count = self._parse_search(data)
+            label = "Eightfold apply_v2" if mode == "apply_v2" else "Eightfold"
             return HealthCheckResult(
                 company_id=self.company_id,
                 ok=True,
                 sample_count=len(rows),
-                note=f"Eightfold returned {len(rows)} sample rows (total {count})",
+                note=f"{label} returned {len(rows)} sample rows (total {count})",
             )
         except Exception as exc:
             return HealthCheckResult(
@@ -185,12 +253,20 @@ class EightfoldConnector(BaseConnector):
             )
 
     def list_jobs(self) -> list[NormalizedJob]:
+        mode = self._api_mode()
         results: list[NormalizedJob] = []
         seen_ids: set[str] = set()
+        start = 0
 
         for page_idx in range(self._max_pages()):
-            start = page_idx * self.PAGE_SIZE
-            data = self._search_page(start)
+            if mode == "pcsx":
+                start = page_idx * self.PAGE_SIZE
+            try:
+                data = self._search_page(start)
+            except RateLimitError:
+                if results:
+                    break
+                raise
             rows, count = self._parse_search(data)
             if not rows:
                 break
@@ -208,10 +284,13 @@ class EightfoldConnector(BaseConnector):
                 break
             if start + len(rows) >= count:
                 break
+            if mode == "apply_v2":
+                start += len(rows)
 
         return results
 
     def fetch_detail(self, job: NormalizedJob) -> NormalizedJob:
+        mode = self._api_mode()
         position_id = str(
             job.raw_metadata.get("position_id") or job.external_id
         ).strip()
@@ -220,17 +299,32 @@ class EightfoldConnector(BaseConnector):
                 f"Eightfold position id missing for {job.external_id}"
             )
 
-        params = {
-            "position_id": position_id,
-            "domain": self._domain(),
-            "hl": "en",
-        }
-        try:
-            data = self.http_client.get_json(
-                f"{self._base_url()}{_DETAIL_PATH}", params=params
-            )
-        except ConnectorError as exc:
-            raise self._pcsx_error(exc, resource="detail") from exc
+        if mode == "apply_v2":
+            params = {"domain": self._domain()}
+            try:
+                data = self.http_client.get_json(
+                    f"{self._base_url()}{_APPLY_V2_PATH}/{position_id}",
+                    params=params,
+                    headers=self._headers(),
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
+                )
+            except ConnectorError as exc:
+                raise self._apply_v2_error(exc, resource="detail") from exc
+        else:
+            params = {
+                "position_id": position_id,
+                "domain": self._domain(),
+                "hl": "en",
+            }
+            try:
+                data = self.http_client.get_json(
+                    f"{self._base_url()}{_DETAIL_PATH}",
+                    params=params,
+                    headers=self._headers(),
+                    min_interval_seconds=_EIGHTFOLD_MIN_INTERVAL_SECONDS,
+                )
+            except ConnectorError as exc:
+                raise self._pcsx_error(exc, resource="detail") from exc
 
         position = _extract_position(data)
         if position is None:
@@ -249,17 +343,28 @@ class EightfoldConnector(BaseConnector):
             if text:
                 sections.append(text)
         if not sections:
-            text = html_to_text(position.get("description"))
-            if text:
-                sections.append(text)
+            for key in ("job_description", "description"):
+                text = html_to_text(position.get(key))
+                if text:
+                    sections.append(text)
+                    break
         if sections:
             job.description_text = "\n\n".join(sections)
 
-        detail_wt = normalize_workplace_type(position.get("workLocationOption"))
+        raw_wt = position.get("workLocationOption")
+        if raw_wt is None:
+            raw_wt = position.get("work_location_option")
+        detail_wt = normalize_workplace_type(raw_wt)
         if detail_wt is not None:
             job.workplace_type = detail_wt
 
-        for key in ("applyUrl", "jobUrl", "positionUrl"):
+        for key in (
+            "applyUrl",
+            "jobUrl",
+            "positionUrl",
+            "canonicalPositionUrl",
+            "apply_redirect_url",
+        ):
             candidate = str(position.get(key) or "").strip()
             if candidate.startswith("http"):
                 job.url = candidate

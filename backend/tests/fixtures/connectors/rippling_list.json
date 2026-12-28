@@ -1,0 +1,71 @@
+{
+  "pages": [
+    {
+      "page": 0,
+      "pageSize": 2,
+      "totalItems": 3,
+      "totalPages": 2,
+      "items": [
+        {
+          "id": "8c9ac053-92b6-4dab-80b0-3363180f19c2",
+          "name": "Staff Security Systems Engineer",
+          "department": {
+            "name": "Engineering",
+            "displayName": "Product & Engineering"
+          },
+          "locations": [
+            {
+              "name": "Denver, CO",
+              "city": "Denver",
+              "state": "Colorado",
+              "country": "United States",
+              "workplaceType": "ON_SITE"
+            }
+          ],
+          "url": "https://ats.rippling.com/todyl-inc/jobs/8c9ac053-92b6-4dab-80b0-3363180f19c2"
+        },
+        {
+          "id": "8c9ac053-92b6-4dab-80b0-3363180f19c2",
+          "name": "Staff Security Systems Engineer",
+          "department": {
+            "name": "Engineering",
+            "displayName": "Product & Engineering"
+          },
+          "locations": [
+            {
+              "name": "Atlanta, GA",
+              "city": "Atlanta",
+              "state": "Georgia",
+              "country": "United States",
+              "workplaceType": "REMOTE"
+            }
+          ],
+          "url": "https://ats.rippling.com/todyl-inc/jobs/8c9ac053-92b6-4dab-80b0-3363180f19c2"
+        }
+      ]
+    },
+    {
+      "page": 1,
+      "pageSize": 2,
+      "totalItems": 3,
+      "totalPages": 2,
+      "items": [
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "name": "Remote Packet Processing Engineer",
+          "department": {
+            "name": "Core Platform"
+          },
+          "locations": [
+            {
+              "name": "Remote - US",
+              "country": "United States",
+              "workplaceType": "REMOTE"
+            }
+          ],
+          "url": "https://ats.rippling.com/todyl-inc/jobs/11111111-2222-3333-4444-555555555555"
+        }
+      ]
+    }
+  ]
+}

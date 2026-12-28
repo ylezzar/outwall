@@ -13,9 +13,12 @@ _SUPPORTED_EXAMPLES = (
     "Ashby (jobs.ashbyhq.com/<job_board_name>), "
     "SmartRecruiters (jobs.smartrecruiters.com/<company_identifier>, "
     "careers.smartrecruiters.com/<company_identifier>), "
+    "Rippling (ats.rippling.com/<slug>), "
+    "UKG Pro (https://<host>.ultipro.com/<tenant>/JobBoard/<board_id>), "
     "Workday (https://<tenant>.<wd_instance>.myworkdayjobs.com/[<locale>/]<site> "
     "or https://<wd_instance>.myworkdaysite.com/[<locale>/]recruiting/<tenant>/<site>), "
     "Oracle Recruiting Cloud (https://<host>.oraclecloud.com/.../sites/<site_number>/...), "
+    "Google Careers (careers.google.com or google.com/about/careers), "
     "Apple (jobs.apple.com), or Amazon (amazon.jobs)"
 )
 
@@ -41,6 +44,8 @@ _SMARTRECRUITERS_HOSTS = frozenset(
 )
 _APPLE_HOSTS = frozenset({"jobs.apple.com", "www.jobs.apple.com"})
 _AMAZON_HOSTS = frozenset({"amazon.jobs", "www.amazon.jobs"})
+_GOOGLE_CAREERS_HOSTS = frozenset({"careers.google.com", "www.careers.google.com"})
+_GOOGLE_MAIN_HOSTS = frozenset({"google.com", "www.google.com"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +278,62 @@ def parse_company_career_url(raw_url: str) -> ParsedCompanyDraft:
                 "query": base_query,
                 "max_pages": 3,
                 "result_limit": 100,
+            },
+            broad_portal=True,
+        )
+
+    if host == "ats.rippling.com":
+        if not segments:
+            raise ValueError(
+                "Rippling URL must include a board slug, e.g. "
+                "https://ats.rippling.com/<slug>."
+            )
+        slug = segments[0]
+        return ParsedCompanyDraft(
+            id=slugify_company_id(slug),
+            name=humanize_company_name(slug),
+            connector_type="rippling",
+            connector_config_json={"slug": slug},
+            broad_portal=False,
+        )
+
+    if host.endswith(".ultipro.com") or host.endswith(".ultipro.ca"):
+        if len(segments) < 3 or segments[1].lower() != "jobboard":
+            raise ValueError(
+                "UKG Pro Recruiting URL must use the path /<tenant>/JobBoard/<board_id>, "
+                f"e.g. https://{host}/<tenant>/JobBoard/<board_id>."
+            )
+        tenant = segments[0]
+        board_id = segments[2]
+        return ParsedCompanyDraft(
+            id=slugify_company_id(tenant),
+            name=humanize_company_name(tenant),
+            connector_type="ukg_pro",
+            connector_config_json={
+                "host": host,
+                "tenant": tenant,
+                "board_id": board_id,
+                "search_text": "",
+                "limit": 50,
+                "max_pages": 5,
+            },
+            broad_portal=False,
+        )
+
+    if host in _GOOGLE_CAREERS_HOSTS or (
+        host in _GOOGLE_MAIN_HOSTS
+        and len(segments) >= 2
+        and segments[0].lower() == "about"
+        and segments[1].lower() == "careers"
+    ):
+        return ParsedCompanyDraft(
+            id="google",
+            name="Google",
+            connector_type="google_careers",
+            connector_config_json={
+                "query": "",
+                "employer": "",
+                "max_jobs": 500,
             },
             broad_portal=True,
         )

@@ -1,0 +1,62 @@
+{
+  "pages": [
+    {
+      "totalCount": 3,
+      "opportunities": [
+        {
+          "Id": "opp-101",
+          "Title": "Senior C++ Packet Processing Engineer",
+          "BriefDescription": "<p>Build high-throughput DPDK traffic classification engines.</p>",
+          "PostedDate": "2026-12-18T15:08:59.544Z",
+          "JobCategoryName": "Engineering",
+          "JobLocationType": "Remote",
+          "Locations": [
+            {
+              "LocalizedName": "Waterloo, ON, Canada (Remote)",
+              "Address": {
+                "City": "Waterloo",
+                "State": {"Code": "ON"},
+                "Country": {"Code": "CAN", "Name": "Canada"}
+              }
+            }
+          ]
+        },
+        {
+          "Id": "opp-102",
+          "Title": "Network Systems Architect",
+          "BriefDescription": "<p>Summary brief description for fallback verification.</p>",
+          "PostedDate": "2026-12-17T10:00:00Z",
+          "JobCategoryName": "Architecture",
+          "JobLocationType": 2,
+          "Locations": [
+            {
+              "LocalizedName": "London, UK (Remote)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalCount": 3,
+      "opportunities": [
+        {
+          "Id": "opp-103",
+          "Title": "Software Engineer Without Brief",
+          "BriefDescription": "",
+          "PostedDate": "2026-12-16T08:00:00Z",
+          "JobCategoryName": "Engineering",
+          "JobLocationType": "Hybrid",
+          "Locations": [
+            {
+              "Address": {
+                "City": "Ottawa",
+                "State": {"Code": "ON"},
+                "Country": {"Code": "CAN", "Name": "Canada"}
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
