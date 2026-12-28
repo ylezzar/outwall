@@ -201,6 +201,7 @@ private struct AddCompanySheet: View {
     private let connectorTypes = [
         "greenhouse", "lever", "ashby", "smartrecruiters", "workday", "apple", "amazon",
         "oracle_recruiting", "eightfold", "rippling", "comeet", "ukg_pro", "google_careers",
+        "serpapi_google_jobs",
     ]
 
     var body: some View {
