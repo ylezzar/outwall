@@ -27,6 +27,7 @@ from outwall.connectors.http_client import PoliteHttpClient
 from outwall.connectors.lever import LeverConnector
 from outwall.connectors.oracle_recruiting import OracleRecruitingConnector
 from outwall.connectors.rippling import RipplingConnector
+from outwall.connectors.serpapi_google_jobs import SerpApiGoogleJobsConnector
 from outwall.connectors.smartrecruiters import SmartRecruitersConnector
 from outwall.connectors.ukg_pro import UkgProConnector
 from outwall.connectors.workday import WorkdayConnector
@@ -43,6 +44,7 @@ CONNECTOR_REGISTRY: dict[str, type[BaseConnector]] = {
     "ashby": AshbyConnector,
     "oracle_recruiting": OracleRecruitingConnector,
     "rippling": RipplingConnector,
+    "serpapi_google_jobs": SerpApiGoogleJobsConnector,
     "smartrecruiters": SmartRecruitersConnector,
     "ukg_pro": UkgProConnector,
 }
@@ -89,6 +91,7 @@ __all__ = [
     "PortalChallengeError",
     "RateLimitError",
     "RipplingConnector",
+    "SerpApiGoogleJobsConnector",
     "SmartRecruitersConnector",
     "UkgProConnector",
     "UnsupportedConnectorError",

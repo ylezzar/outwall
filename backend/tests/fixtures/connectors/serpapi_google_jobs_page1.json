@@ -1,0 +1,80 @@
+{
+  "search_metadata": {
+    "status": "Success"
+  },
+  "jobs_results": [
+    {
+      "job_id": "serp-amd-1",
+      "title": "Senior Linux Kernel Engineer",
+      "company_name": "AMD",
+      "location": "Austin, TX",
+      "via": "via LinkedIn",
+      "description": "Build Linux networking drivers for AMD data center NICs.",
+      "detected_extensions": {
+        "posted_at": "3 days ago",
+        "salary": "$180K-$230K a year",
+        "work_from_home": true
+      },
+      "apply_options": [
+        {
+          "title": "Apply on AMD Careers",
+          "link": "https://careers.amd.com/jobs/amd-1"
+        }
+      ],
+      "share_link": "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-amd-1"
+    },
+    {
+      "job_id": "serp-amd-2",
+      "title": "Staff Firmware Engineer",
+      "company_name": "Advanced Micro Devices",
+      "location": "San Jose, CA",
+      "via": "via Indeed",
+      "description": "Develop low-level firmware for next-gen accelerators.",
+      "detected_extensions": {
+        "posted_at": "12 hours ago"
+      },
+      "apply_options": [],
+      "share_link": "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-amd-2"
+    },
+    {
+      "job_id": "serp-lambda-1",
+      "title": "ML Systems Engineer",
+      "company_name": "Lambda",
+      "location": "San Francisco, CA",
+      "via": "via Greenhouse",
+      "description": "Build GPU cluster orchestration.",
+      "detected_extensions": {
+        "posted_at": "1 day ago"
+      },
+      "share_link": "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-lambda-1"
+    },
+    {
+      "job_id": "serp-amdocs-1",
+      "title": "Software Engineer",
+      "company_name": "Amdocs",
+      "location": "Dallas, TX",
+      "via": "via Careers",
+      "description": "Work on telecom billing software.",
+      "detected_extensions": {
+        "posted_at": "2 days ago"
+      },
+      "share_link": "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-amdocs-1"
+    },
+    {
+      "job_id": "serp-metal-1",
+      "title": "Backend Engineer",
+      "company_name": "Metal Works",
+      "location": "Remote",
+      "via": "via Indeed",
+      "description": "Maintain manufacturing APIs.",
+      "detected_extensions": {
+        "posted_at": "5 days ago",
+        "work_from_home": true
+      },
+      "share_link": "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-metal-1"
+    }
+  ],
+  "serpapi_pagination": {
+    "next_page_token": "tok_page_2"
+  }
+}

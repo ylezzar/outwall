@@ -33,6 +33,18 @@ class HealthResponse(BaseModel):
     scheduler_status: str = "idle"
 
 
+def assert_no_serpapi_secret_in_config(
+    connector_type: str | None, config: dict[str, Any] | None
+) -> None:
+    """Reject api_key inside connector_config_json for serpapi_google_jobs."""
+    if connector_type == "serpapi_google_jobs" and isinstance(config, dict):
+        if any(str(k).strip().lower() == "api_key" for k in config):
+            raise ValueError(
+                "Do not store 'api_key' in connector_config_json for "
+                "serpapi_google_jobs. Set OUTWALL_SERPAPI_API_KEY in .env instead."
+            )
+
+
 class CompanyCreate(BaseModel):
     """Request payload to register a tracked ATS company portal."""
 
@@ -53,6 +65,13 @@ class CompanyCreate(BaseModel):
             )
         return value
 
+    @model_validator(mode="after")
+    def validate_no_secret_in_config(self) -> CompanyCreate:
+        assert_no_serpapi_secret_in_config(
+            self.connector_type, self.connector_config_json
+        )
+        return self
+
 
 class CompanyUpdate(BaseModel):
     """Request payload to update an existing tracked company."""
@@ -72,6 +91,13 @@ class CompanyUpdate(BaseModel):
                 f"Unsupported connector_type '{value}'. Supported types: {supported}"
             )
         return value
+
+    @model_validator(mode="after")
+    def validate_no_secret_in_config(self) -> CompanyUpdate:
+        assert_no_serpapi_secret_in_config(
+            self.connector_type, self.connector_config_json
+        )
+        return self
 
 
 class CompanyResponse(BaseModel):
@@ -126,6 +152,13 @@ class CompanyTestRequest(BaseModel):
                 f"Unsupported connector_type '{value}'. Supported types: {supported}"
             )
         return value
+
+    @model_validator(mode="after")
+    def validate_no_secret_in_config(self) -> CompanyTestRequest:
+        assert_no_serpapi_secret_in_config(
+            self.connector_type, self.connector_config_json
+        )
+        return self
 
 
 class CompanyTestResponse(BaseModel):

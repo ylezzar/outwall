@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     static_dir: Path | None = None
     public_url: str = "http://localhost:8000"
 
+    # SerpApi Google Jobs connector (.env / environment only; never stored in DB)
+    serpapi_api_key: str | None = None
+
     # Digest Notifications (.env / environment only; never stored in DB or exposed by API)
     notify_webhook_url: str | None = None
     notify_webhook_bearer_token: str | None = None
