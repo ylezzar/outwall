@@ -11,7 +11,8 @@ export type ConnectorType =
   | "rippling"
   | "comeet"
   | "ukg_pro"
-  | "google_careers";
+  | "google_careers"
+  | "serpapi_google_jobs";
 
 export const CONNECTOR_OPTIONS: ReadonlyArray<{
   value: ConnectorType;
@@ -30,6 +31,7 @@ export const CONNECTOR_OPTIONS: ReadonlyArray<{
   { value: "comeet", label: "Comeet" },
   { value: "ukg_pro", label: "UKG Pro Recruiting" },
   { value: "google_careers", label: "Google Careers XML" },
+  { value: "serpapi_google_jobs", label: "SerpApi Google Jobs" },
 ];
 
 export const WORKDAY_INSTANCE_PRESETS = ["wd1", "wd3", "wd5", "wd503"] as const;
@@ -125,6 +127,17 @@ export function getDefaultConnectorConfig(
         query: "",
         employer: "",
         max_jobs: 500,
+      };
+    case "serpapi_google_jobs":
+      return {
+        query: "",
+        company_match: "",
+        location: "United States",
+        gl: "us",
+        hl: "en",
+        chips: "date_posted:week",
+        max_pages: 1,
+        min_refresh_hours: 24,
       };
   }
 }
@@ -298,6 +311,18 @@ export function validateCompanyDraft(input: {
         return "UKG Pro board_id is required.";
       }
       return null;
+    case "serpapi_google_jobs": {
+      const hasApiKey = Object.keys(input.config).some(
+        (key) => key.trim().toLowerCase() === "api_key",
+      );
+      if (hasApiKey) {
+        return "Do not store api_key in connector config. Set OUTWALL_SERPAPI_API_KEY in .env instead.";
+      }
+      if (!getStringConfigValue(input.config, "query").trim()) {
+        return "SerpApi Google Jobs query is required.";
+      }
+      return null;
+    }
     case "google_careers":
     case "apple":
     case "amazon":
