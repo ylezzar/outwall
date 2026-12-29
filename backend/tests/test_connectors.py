@@ -2634,7 +2634,7 @@ def test_serpapi_google_jobs_secret_hygiene_and_redaction(
             )
         return httpx.Response(500, text=f"server error api_key={secret_key}")
 
-    monkeypatch.delenv("OUTWALL_SERPAPI_API_KEY", raising=False)
+    monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", "")
     get_settings.cache_clear()
     client = _make_mock_client(handler, max_retries=2)
     try:

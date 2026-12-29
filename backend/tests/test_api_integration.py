@@ -227,14 +227,13 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         for serpapi_id in ("amd", "github", "keysight", "meta", "molex", "siemens"):
             entry = companies_by_id[serpapi_id]
             assert entry["connector_type"] == "serpapi_google_jobs"
-            assert entry["enabled"] is False
+            assert entry["enabled"] is True
             assert entry["broad_portal"] is True
             cfg = entry["connector_config_json"]
             assert cfg["max_pages"] == 1
             assert cfg["min_refresh_hours"] == 24
             assert all(str(k).strip().lower() != "api_key" for k in cfg)
-        assert sum(1 for c in companies if c["enabled"]) == 56
-        assert sum(1 for c in companies if not c["enabled"]) == 6
+        assert all(c["enabled"] for c in companies)
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
@@ -1355,7 +1354,7 @@ def test_serpapi_api_secret_rejection_isolation_and_cooldown(
         database_url=f"sqlite+pysqlite:///{db_path}",
         http_client=http_client,
     )
-    monkeypatch.delenv("OUTWALL_SERPAPI_API_KEY", raising=False)
+    monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", "")
     get_settings.cache_clear()
 
     try:

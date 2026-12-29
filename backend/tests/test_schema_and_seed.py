@@ -389,7 +389,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         company = by_id[company_id]
         assert company.connector_type == "serpapi_google_jobs"
         assert company.broad_portal is True
-        assert company.enabled is False
+        assert company.enabled is True
         cfg = company.connector_config_json
         assert cfg["query"] == query
         assert cfg["company_match"] == company_match
@@ -400,8 +400,7 @@ def test_seed_defaults_is_idempotent(db_session: Session) -> None:
         assert cfg["max_pages"] == 1
         assert cfg["min_refresh_hours"] == 24
         assert all(str(k).strip().lower() != "api_key" for k in cfg)
-    assert sum(1 for c in companies if c.enabled) == 56
-    assert sum(1 for c in companies if not c.enabled) == 6
+    assert all(c.enabled for c in companies)
     assert {c.connector_type for c in companies} == {
         "apple",
         "amazon",

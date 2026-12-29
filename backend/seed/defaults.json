@@ -1065,7 +1065,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "github",
@@ -1082,7 +1082,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "keysight",
@@ -1099,7 +1099,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "meta",
@@ -1116,7 +1116,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "molex",
@@ -1133,7 +1133,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "siemens",
@@ -1150,7 +1150,7 @@
         "min_refresh_hours": 24
       },
       "broad_portal": true,
-      "enabled": false
+      "enabled": true
     }
   ]
 }

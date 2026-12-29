@@ -38,7 +38,7 @@ cp .env.example .env
 
 Edit `.env` to set at least one LLM provider key (for example `GEMINI_API_KEY`) and, optionally, digest notification settings (`OUTWALL_NOTIFY_NTFY_URL`, `OUTWALL_NOTIFY_WEBHOOK_URL`, or `OUTWALL_NOTIFY_SMTP_*`).
 
-To query employers whose direct portals block automated collection (AMD, Meta, GitHub, Keysight, Molex, and Siemens), optionally set `OUTWALL_SERPAPI_API_KEY` in `.env` (never stored in SQLite or `connector_config_json`). Those 6 `serpapi_google_jobs` seed entries start disabled (`enabled: false`) with `max_pages: 1` and `min_refresh_hours: 24` to protect SerpApi's 250 searches/month free tier (`6 × 1/day × 30 = 180` searches/month); enable them on the Expeditions page once your key is configured.
+To query employers whose direct portals block automated collection (AMD, Meta, GitHub, Keysight, Molex, and Siemens), set `OUTWALL_SERPAPI_API_KEY` in `.env` (never stored in SQLite or `connector_config_json`). Those 6 `serpapi_google_jobs` seed entries are enabled by default (`enabled: true`, consistent with all other companies) with `max_pages: 1` and `min_refresh_hours: 24` to protect SerpApi's 250 searches/month free tier (`6 × 1/day × 30 = 180` searches/month); if `OUTWALL_SERPAPI_API_KEY` is unset, they fail fast with an actionable error (`0` outbound requests, isolating other companies) until configured or toggled off on the Expeditions page.
 
 ### 2. macOS Container Runtime Setup (Homebrew + Colima)
 
