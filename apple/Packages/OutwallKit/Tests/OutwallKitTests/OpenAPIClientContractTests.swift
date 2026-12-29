@@ -39,9 +39,16 @@ struct OpenAPIClientContractTests {
 
         let remoteJob = try decoder.decode(
             JobSummaryResponse.self,
-            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "remote").utf8)
+            from: Data(TestFixtures.jobSummaryJSON(workplaceType: "remote", requiresLeetcode: true).utf8)
         )
         #expect(remoteJob.workplaceType == "remote")
+        #expect(remoteJob.requiresLeetcode == true)
+
+        let companies = try decoder.decode(
+            [CompanyResponse].self,
+            from: Data(TestFixtures.companiesJSON.utf8)
+        )
+        #expect(companies.first?.requiresLeetcode == true)
     }
 
     @Test("OpenAPIOperations index includes all endpoints used by Apple client")
@@ -95,6 +102,7 @@ struct OpenAPIClientContractTests {
             flare: "green",
             salaryStatus: "unlisted",
             workplaceType: "remote",
+            requiresLeetcode: false,
             companyId: "apple",
             territoryId: "toronto",
             search: "systems",
@@ -130,6 +138,7 @@ struct OpenAPIClientContractTests {
         #expect(queryMap["triage_status"] == "scored")
         #expect(queryMap["salary_status"] == "unlisted")
         #expect(queryMap["workplace_type"] == "remote")
+        #expect(queryMap["requires_leetcode"] == "false")
         #expect(queryMap["company_id"] == "apple")
         #expect(queryMap["territory_id"] == "toronto")
         #expect(queryMap["search"] == "systems")

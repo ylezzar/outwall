@@ -86,6 +86,7 @@ export function FlareFeedPage() {
   const [workplaceType, setWorkplaceType] = useState<
     "" | "remote" | "hybrid" | "onsite"
   >("");
+  const [hideLeetcode, setHideLeetcode] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -117,6 +118,7 @@ export function FlareFeedPage() {
       company_id: companyId || undefined,
       salary_status: salaryStatus || undefined,
       workplace_type: workplaceType || undefined,
+      requires_leetcode: hideLeetcode ? false : undefined,
       search: debouncedSearch || undefined,
       limit: PAGE_LIMIT,
       offset,
@@ -127,6 +129,7 @@ export function FlareFeedPage() {
       companyId,
       salaryStatus,
       workplaceType,
+      hideLeetcode,
       debouncedSearch,
       offset,
     ],
@@ -161,6 +164,9 @@ export function FlareFeedPage() {
     if (workplaceType) {
       labels.push(`Workplace: ${WORKPLACE_LABELS[workplaceType]}`);
     }
+    if (hideLeetcode) {
+      labels.push("LeetCode: Hidden");
+    }
     if (debouncedSearch) {
       labels.push(`Search: "${debouncedSearch}"`);
     }
@@ -170,6 +176,7 @@ export function FlareFeedPage() {
     companyId,
     salaryStatus,
     workplaceType,
+    hideLeetcode,
     debouncedSearch,
     territoriesQuery.data,
     companiesQuery.data,
@@ -253,6 +260,7 @@ export function FlareFeedPage() {
       company_id: companyId || undefined,
       salary_status: salaryStatus || undefined,
       workplace_type: workplaceType || undefined,
+      requires_leetcode: hideLeetcode ? false : undefined,
       search: debouncedSearch || undefined,
     };
     bulkDismissMutation.mutate(params, {
@@ -302,13 +310,19 @@ export function FlareFeedPage() {
     setCompanyId("");
     setSalaryStatus("");
     setWorkplaceType("");
+    setHideLeetcode(false);
     setSearchInput("");
     setDebouncedSearch("");
     setOffset(0);
   };
 
   const hasFilters = Boolean(
-    territoryId || companyId || salaryStatus || workplaceType || searchInput,
+    territoryId ||
+      companyId ||
+      salaryStatus ||
+      workplaceType ||
+      hideLeetcode ||
+      searchInput,
   );
 
   const supportsBulkDismiss =
@@ -440,6 +454,22 @@ export function FlareFeedPage() {
             <option value="hybrid">Hybrid</option>
             <option value="onsite">On-site</option>
           </select>
+
+          <button
+            type="button"
+            aria-pressed={hideLeetcode}
+            onClick={() => {
+              setHideLeetcode((prev) => !prev);
+              setOffset(0);
+            }}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              hideLeetcode
+                ? "border-violet-500/50 bg-violet-500/15 text-violet-200"
+                : "border-slate-800 bg-[#090d16] text-slate-300 hover:border-slate-700 hover:text-slate-100"
+            }`}
+          >
+            Hide LeetCode
+          </button>
 
           {hasFilters && (
             <button

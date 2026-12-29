@@ -140,6 +140,11 @@ export function JobInspector({
               Hybrid
             </span>
           )}
+          {job.requires_leetcode && (
+            <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-300">
+              LeetCode
+            </span>
+          )}
           {typeof job.min_base_floor === "number" && (
             <span className="font-mono-tabular rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-xs text-slate-400">
               Floor: ${Math.round(job.min_base_floor / 1000)}k{" "}

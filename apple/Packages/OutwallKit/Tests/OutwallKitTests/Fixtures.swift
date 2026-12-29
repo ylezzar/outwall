@@ -22,7 +22,8 @@ enum TestFixtures {
         salaryMin: Int? = 220000,
         salaryMax: Int? = 250000,
         salaryCurrency: String? = "CAD",
-        workplaceType: String? = nil
+        workplaceType: String? = nil,
+        requiresLeetcode: Bool = false
     ) -> String {
         let flareVal = flare.map { "\"\($0)\"" } ?? "null"
         let scoreVal = aiScore.map(String.init) ?? "null"
@@ -30,6 +31,7 @@ enum TestFixtures {
         let salMaxVal = salaryMax.map(String.init) ?? "null"
         let salCurrVal = salaryCurrency.map { "\"\($0)\"" } ?? "null"
         let workplaceVal = workplaceType.map { "\"\($0)\"" } ?? "null"
+        let leetcodeVal = requiresLeetcode ? "true" : "false"
 
         return """
         {
@@ -47,6 +49,7 @@ enum TestFixtures {
           "salary_currency": \(salCurrVal),
           "salary_raw": null,
           "workplace_type": \(workplaceVal),
+          "requires_leetcode": \(leetcodeVal),
           "first_seen_at": "2026-12-16T10:15:30.123456+00:00",
           "last_seen_at": "2026-12-17T08:00:00Z",
           "matched_territory_id": "terr-toronto",
@@ -99,6 +102,7 @@ enum TestFixtures {
       "salary_currency": null,
       "salary_raw": null,
       "workplace_type": null,
+      "requires_leetcode": true,
       "first_seen_at": "2026-12-16T10:15:30.123456+00:00",
       "last_seen_at": "2026-12-17T08:00:00Z",
       "matched_territory_id": "terr-toronto",
@@ -139,6 +143,7 @@ enum TestFixtures {
         "connector_type": "apple",
         "connector_config_json": {"locale": "en-us"},
         "broad_portal": true,
+        "requires_leetcode": true,
         "enabled": true,
         "last_checked_at": "2026-12-17T08:00:00Z",
         "last_error": null
@@ -149,6 +154,7 @@ enum TestFixtures {
         "connector_type": "workday",
         "connector_config_json": {"site": "NVIDIAExternalCareerSite"},
         "broad_portal": false,
+        "requires_leetcode": true,
         "enabled": true,
         "last_checked_at": null,
         "last_error": null

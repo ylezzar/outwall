@@ -967,6 +967,22 @@
             }
           },
           {
+            "name": "requires_leetcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requires Leetcode"
+            }
+          },
+          {
             "name": "company_id",
             "in": "query",
             "required": false,
@@ -1191,6 +1207,22 @@
                 }
               ],
               "title": "Workplace Type"
+            }
+          },
+          {
+            "name": "requires_leetcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Requires Leetcode"
             }
           },
           {
@@ -2236,6 +2268,11 @@
             "title": "Broad Portal",
             "default": false
           },
+          "requires_leetcode": {
+            "type": "boolean",
+            "title": "Requires Leetcode",
+            "default": false
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -2273,6 +2310,11 @@
           "broad_portal": {
             "type": "boolean",
             "title": "Broad Portal"
+          },
+          "requires_leetcode": {
+            "type": "boolean",
+            "title": "Requires Leetcode",
+            "default": false
           },
           "enabled": {
             "type": "boolean",
@@ -2420,6 +2462,17 @@
               }
             ],
             "title": "Broad Portal"
+          },
+          "requires_leetcode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Leetcode"
           },
           "enabled": {
             "anyOf": [
@@ -3704,6 +3757,11 @@
             ],
             "title": "Workplace Type"
           },
+          "requires_leetcode": {
+            "type": "boolean",
+            "title": "Requires Leetcode",
+            "default": false
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time",
@@ -4267,6 +4325,11 @@
               }
             ],
             "title": "Workplace Type"
+          },
+          "requires_leetcode": {
+            "type": "boolean",
+            "title": "Requires Leetcode",
+            "default": false
           },
           "first_seen_at": {
             "type": "string",

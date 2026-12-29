@@ -53,6 +53,7 @@ class CompanyCreate(BaseModel):
     connector_type: str = Field(..., min_length=1, max_length=64)
     connector_config_json: dict[str, Any] = Field(default_factory=dict)
     broad_portal: bool = False
+    requires_leetcode: bool = False
     enabled: bool = True
 
     @field_validator("connector_type")
@@ -80,6 +81,7 @@ class CompanyUpdate(BaseModel):
     connector_type: str | None = Field(default=None, min_length=1, max_length=64)
     connector_config_json: dict[str, Any] | None = None
     broad_portal: bool | None = None
+    requires_leetcode: bool | None = None
     enabled: bool | None = None
 
     @field_validator("connector_type")
@@ -110,6 +112,7 @@ class CompanyResponse(BaseModel):
     connector_type: str
     connector_config_json: dict[str, Any]
     broad_portal: bool
+    requires_leetcode: bool = False
     enabled: bool
     last_checked_at: datetime | None = None
     last_error: str | None = None
@@ -289,6 +292,7 @@ class JobSummaryResponse(BaseModel):
     salary_currency: str | None = None
     salary_raw: str | None = None
     workplace_type: WorkplaceType | None = None
+    requires_leetcode: bool = False
     first_seen_at: datetime
     last_seen_at: datetime
     matched_territory_id: str | None = None

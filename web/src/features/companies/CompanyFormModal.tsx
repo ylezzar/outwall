@@ -112,6 +112,9 @@ function CompanyFormModalBody({
   const [broadPortal, setBroadPortal] = useState(
     initialCompany?.broad_portal ?? false,
   );
+  const [requiresLeetcode, setRequiresLeetcode] = useState(
+    initialCompany?.requires_leetcode ?? false,
+  );
   const [enabled, setEnabled] = useState(initialCompany?.enabled ?? true);
 
   const [advancedJsonMode, setAdvancedJsonMode] = useState(false);
@@ -319,6 +322,7 @@ function CompanyFormModalBody({
               connector_type: connectorType,
               connector_config_json: activeConfig,
               broad_portal: broadPortal,
+              requires_leetcode: requiresLeetcode,
               enabled,
             })
           : await updateMutation.mutateAsync({
@@ -328,6 +332,7 @@ function CompanyFormModalBody({
                 connector_type: connectorType,
                 connector_config_json: activeConfig,
                 broad_portal: broadPortal,
+                requires_leetcode: requiresLeetcode,
                 enabled,
               },
             });
@@ -480,8 +485,8 @@ function CompanyFormModalBody({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2 lg:col-span-1">
               <label
                 htmlFor="company-connector-type"
                 className="block text-xs font-medium text-slate-300"
@@ -517,6 +522,24 @@ function CompanyFormModalBody({
               >
                 <span>Broad Portal</span>
                 <span>{broadPortal ? "Yes" : "No"}</span>
+              </button>
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={requiresLeetcode}
+                aria-label="LeetCode Interviews"
+                onClick={() => setRequiresLeetcode((prev) => !prev)}
+                className={`flex w-full items-center justify-between rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  requiresLeetcode
+                    ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+                    : "border-slate-800 bg-[#090d16] text-slate-400"
+                }`}
+              >
+                <span>LeetCode Interviews</span>
+                <span>{requiresLeetcode ? "Yes" : "No"}</span>
               </button>
             </div>
 

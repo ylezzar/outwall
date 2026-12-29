@@ -60,6 +60,7 @@ def create_company(
         connector_type=payload.connector_type,
         connector_config_json=payload.connector_config_json,
         broad_portal=payload.broad_portal,
+        requires_leetcode=payload.requires_leetcode,
         enabled=payload.enabled,
     )
     db.add(company)

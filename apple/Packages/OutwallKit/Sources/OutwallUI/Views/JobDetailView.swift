@@ -118,6 +118,9 @@ public struct JobDetailView: View {
                             in: Capsule()
                         )
                 }
+                if job.requiresLeetcode {
+                    LeetCodeBadgeView()
+                }
                 if let archetype = job.bestArchetype {
                     Label(archetype, systemImage: "person.text.rectangle")
                         .font(.caption)

@@ -1927,3 +1927,144 @@ def test_jobs_dismiss_bulk_scope_and_idempotency(tmp_path: Path) -> None:
         )
         assert repeat.status_code == 200
         assert repeat.json() == {"dismissed": 0}
+
+
+def test_company_and_job_leetcode_flag_filter_bulk_dismiss_and_isolation(
+    tmp_path: Path,
+) -> None:
+    for client in _create_test_client(tmp_path):
+        # Default false vs explicit true on company create.
+        default_co = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "practical-co",
+                "name": "Practical Co",
+                "connector_type": "greenhouse",
+                "connector_config_json": {"board_token": "practical"},
+            },
+        )
+        assert default_co.status_code == 201
+        assert default_co.json()["requires_leetcode"] is False
+
+        lc_co = client.post(
+            "/api/v1/companies",
+            json={
+                "id": "dsa-co",
+                "name": "DSA Co",
+                "connector_type": "greenhouse",
+                "connector_config_json": {"board_token": "dsa"},
+                "requires_leetcode": True,
+            },
+        )
+        assert lc_co.status_code == 201
+        assert lc_co.json()["requires_leetcode"] is True
+
+        # Seed two jobs in the DB.
+        with client.app.state.session_factory() as session:
+            for job_id, cid in (("job-lc-1", "dsa-co"), ("job-prac-1", "practical-co")):
+                session.add(
+                    Job(
+                        id=job_id,
+                        company_id=cid,
+                        external_id=f"ext-{job_id}",
+                        title=f"Systems Engineer {job_id}",
+                        location_raw="Toronto, ON",
+                        locations_json=["Toronto, ON"],
+                        url=f"https://example.test/{job_id}",
+                    )
+                )
+                session.add(
+                    UserJobState(
+                        id=f"state-{job_id}",
+                        user_id="local-default",
+                        job_id=job_id,
+                        triage_status="scored",
+                        flare="amber",
+                        pre_score=70,
+                        salary_status="unlisted",
+                    )
+                )
+            session.add(
+                Job(
+                    id="job-pending-lc",
+                    company_id="dsa-co",
+                    external_id="ext-pending-lc",
+                    title="Pending LC Role",
+                    location_raw="Toronto, ON",
+                    locations_json=["Toronto, ON"],
+                    url="https://example.test/job-pending-lc",
+                )
+            )
+            session.add(
+                UserJobState(
+                    id="state-pending-lc",
+                    user_id="local-default",
+                    job_id="job-pending-lc",
+                    triage_status="pending_flare",
+                    pre_score=80,
+                    salary_status="unlisted",
+                )
+            )
+            session.commit()
+
+        # Summary & detail expose live flag.
+        lc_only = client.get("/api/v1/jobs", params={"requires_leetcode": "true"})
+        assert lc_only.status_code == 200
+        assert {i["id"] for i in lc_only.json()["items"]} == {
+            "job-lc-1",
+            "job-pending-lc",
+        }
+        assert all(i["requires_leetcode"] is True for i in lc_only.json()["items"])
+
+        non_lc = client.get("/api/v1/jobs", params={"requires_leetcode": "false"})
+        assert non_lc.status_code == 200
+        assert [i["id"] for i in non_lc.json()["items"]] == ["job-prac-1"]
+        assert non_lc.json()["items"][0]["requires_leetcode"] is False
+
+        assert client.get("/api/v1/jobs", params={"requires_leetcode": "maybe"}).status_code == 422
+
+        detail = client.get("/api/v1/jobs/job-lc-1").json()
+        assert detail["requires_leetcode"] is True
+
+        # Pending-batch schema stays isolated (no requires_leetcode required).
+        pending = client.get("/api/v1/jobs/pending-batch").json()
+        assert pending["count"] == 1
+        assert "requires_leetcode" not in pending["items"][0]
+
+        # Toggling company immediately updates job reads and PATCH /status response.
+        toggled = client.patch(
+            "/api/v1/companies/dsa-co",
+            json={"requires_leetcode": False},
+        )
+        assert toggled.status_code == 200
+        assert toggled.json()["requires_leetcode"] is False
+        assert client.get("/api/v1/jobs/job-lc-1").json()["requires_leetcode"] is False
+
+        patched = client.patch(
+            "/api/v1/jobs/job-lc-1/status",
+            json={"notes": "No longer LC"},
+        )
+        assert patched.status_code == 200
+        assert patched.json()["requires_leetcode"] is False
+
+        # Re-enable dsa-co and verify requires_leetcode alone is a valid bulk-dismiss scope.
+        client.patch("/api/v1/companies/dsa-co", json={"requires_leetcode": True})
+        assert (
+            client.post(
+                "/api/v1/jobs/dismiss-bulk",
+                params={"requires_leetcode": "maybe"},
+            ).status_code
+            == 422
+        )
+        bulk = client.post(
+            "/api/v1/jobs/dismiss-bulk",
+            params={"requires_leetcode": "false"},
+        )
+        assert bulk.status_code == 200
+        assert bulk.json() == {"dismissed": 1}
+
+        remaining_scored = client.get(
+            "/api/v1/jobs",
+            params={"triage_status": "scored"},
+        ).json()
+        assert [i["id"] for i in remaining_scored["items"]] == ["job-lc-1"]
