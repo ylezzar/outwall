@@ -122,6 +122,26 @@ public final class ExpeditionViewModel {
         }
     }
 
+    /// Toggle a company's `requires_leetcode` flag (`PATCH /api/v1/companies/{id}`).
+    public func toggleCompanyRequiresLeetcode(_ company: CompanyResponse) async {
+        guard !isMutatingCompanies else { return }
+        isMutatingCompanies = true
+        errorMessage = nil
+        defer { isMutatingCompanies = false }
+        do {
+            let updated = try await client.updateCompany(
+                id: company.id,
+                request: CompanyUpdate(requiresLeetcode: !company.requiresLeetcode)
+            )
+            if let idx = companies.firstIndex(where: { $0.id == updated.id }) {
+                companies[idx] = updated
+            }
+            await onCompaniesChanged?()
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
     /// Add a tracked ATS company source (`POST /api/v1/companies`).
     @discardableResult
     public func addCompany(_ request: CompanyCreate) async -> Bool {

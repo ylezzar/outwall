@@ -10,6 +10,7 @@ public enum OutwallTheme {
     public static let emerald = Color(red: 0x10 / 255.0, green: 0xB9 / 255.0, blue: 0x81 / 255.0)
     public static let amber = Color(red: 0xF5 / 255.0, green: 0x9E / 255.0, blue: 0x0B / 255.0)
     public static let crimson = Color(red: 0xEF / 255.0, green: 0x44 / 255.0, blue: 0x44 / 255.0)
+    public static let violet = Color(red: 0xA7 / 255.0, green: 0x8B / 255.0, blue: 0xFA / 255.0)
     public static let slateText = Color(red: 0xF8 / 255.0, green: 0xFA / 255.0, blue: 0xFC / 255.0)
     public static let slateMuted = Color(red: 0x94 / 255.0, green: 0xA3 / 255.0, blue: 0xB8 / 255.0)
 
@@ -136,5 +137,20 @@ public struct SalaryStatusPillView: View {
         case "below_floor": return "Below Floor"
         default: return "Salary unlisted"
         }
+    }
+}
+
+/// Violet pill indicating a company requires LeetCode-style DSA interviews.
+public struct LeetCodeBadgeView: View {
+    public init() {}
+
+    public var body: some View {
+        Text("LeetCode")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(OutwallTheme.violet)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(OutwallTheme.violet.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(OutwallTheme.violet.opacity(0.35), lineWidth: 1))
     }
 }

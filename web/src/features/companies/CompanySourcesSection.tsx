@@ -194,6 +194,11 @@ export function CompanySourcesSection({
                         Broad Portal
                       </span>
                     )}
+                    {company.requires_leetcode && (
+                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-300 ring-1 ring-violet-500/30">
+                        LeetCode
+                      </span>
+                    )}
                     {healthBadge}
                   </div>
 

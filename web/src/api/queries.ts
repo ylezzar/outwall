@@ -66,6 +66,7 @@ export function useCreateCompany() {
     mutationFn: (payload: CompanyCreate) => apiClient.createCompany(payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["companies"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
     },
   });
 }
@@ -77,6 +78,8 @@ export function useUpdateCompany() {
       apiClient.updateCompany(companyId, payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["companies"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+      void qc.invalidateQueries({ queryKey: ["jobDetail"] });
     },
   });
 }

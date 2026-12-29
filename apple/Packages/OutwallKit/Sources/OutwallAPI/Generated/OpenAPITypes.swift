@@ -359,14 +359,16 @@ public struct CompanyCreate: Sendable, Codable, Equatable, Identifiable {
     public var connectorType: String
     public var connectorConfigJson: [String: JSONValue]
     public var broadPortal: Bool
+    public var requiresLeetcode: Bool
     public var enabled: Bool
 
-    public init(id: String, name: String, connectorType: String, connectorConfigJson: [String: JSONValue] = [:], broadPortal: Bool = false, enabled: Bool = true) {
+    public init(id: String, name: String, connectorType: String, connectorConfigJson: [String: JSONValue] = [:], broadPortal: Bool = false, requiresLeetcode: Bool = false, enabled: Bool = true) {
         self.id = id
         self.name = name
         self.connectorType = connectorType
         self.connectorConfigJson = connectorConfigJson
         self.broadPortal = broadPortal
+        self.requiresLeetcode = requiresLeetcode
         self.enabled = enabled
     }
 
@@ -376,6 +378,7 @@ public struct CompanyCreate: Sendable, Codable, Equatable, Identifiable {
         case connectorType = "connector_type"
         case connectorConfigJson = "connector_config_json"
         case broadPortal = "broad_portal"
+        case requiresLeetcode = "requires_leetcode"
         case enabled
     }
 
@@ -386,6 +389,7 @@ public struct CompanyCreate: Sendable, Codable, Equatable, Identifiable {
         self.connectorType = try container.decode(String.self, forKey: .connectorType)
         self.connectorConfigJson = try container.decodeIfPresent([String: JSONValue].self, forKey: .connectorConfigJson) ?? [:]
         self.broadPortal = try container.decodeIfPresent(Bool.self, forKey: .broadPortal) ?? false
+        self.requiresLeetcode = try container.decodeIfPresent(Bool.self, forKey: .requiresLeetcode) ?? false
         self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
     }
 
@@ -396,6 +400,7 @@ public struct CompanyCreate: Sendable, Codable, Equatable, Identifiable {
         try container.encode(connectorType, forKey: .connectorType)
         try container.encode(connectorConfigJson, forKey: .connectorConfigJson)
         try container.encode(broadPortal, forKey: .broadPortal)
+        try container.encode(requiresLeetcode, forKey: .requiresLeetcode)
         try container.encode(enabled, forKey: .enabled)
     }
 }
@@ -407,16 +412,18 @@ public struct CompanyResponse: Sendable, Codable, Equatable, Identifiable {
     public var connectorType: String
     public var connectorConfigJson: [String: JSONValue]
     public var broadPortal: Bool
+    public var requiresLeetcode: Bool
     public var enabled: Bool
     public var lastCheckedAt: Date?
     public var lastError: String?
 
-    public init(id: String, name: String, connectorType: String, connectorConfigJson: [String: JSONValue], broadPortal: Bool, enabled: Bool, lastCheckedAt: Date? = nil, lastError: String? = nil) {
+    public init(id: String, name: String, connectorType: String, connectorConfigJson: [String: JSONValue], broadPortal: Bool, requiresLeetcode: Bool = false, enabled: Bool, lastCheckedAt: Date? = nil, lastError: String? = nil) {
         self.id = id
         self.name = name
         self.connectorType = connectorType
         self.connectorConfigJson = connectorConfigJson
         self.broadPortal = broadPortal
+        self.requiresLeetcode = requiresLeetcode
         self.enabled = enabled
         self.lastCheckedAt = lastCheckedAt
         self.lastError = lastError
@@ -428,6 +435,7 @@ public struct CompanyResponse: Sendable, Codable, Equatable, Identifiable {
         case connectorType = "connector_type"
         case connectorConfigJson = "connector_config_json"
         case broadPortal = "broad_portal"
+        case requiresLeetcode = "requires_leetcode"
         case enabled
         case lastCheckedAt = "last_checked_at"
         case lastError = "last_error"
@@ -440,6 +448,7 @@ public struct CompanyResponse: Sendable, Codable, Equatable, Identifiable {
         self.connectorType = try container.decode(String.self, forKey: .connectorType)
         self.connectorConfigJson = try container.decode([String: JSONValue].self, forKey: .connectorConfigJson)
         self.broadPortal = try container.decode(Bool.self, forKey: .broadPortal)
+        self.requiresLeetcode = try container.decodeIfPresent(Bool.self, forKey: .requiresLeetcode) ?? false
         self.enabled = try container.decode(Bool.self, forKey: .enabled)
         self.lastCheckedAt = try container.decodeIfPresent(Date.self, forKey: .lastCheckedAt)
         self.lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
@@ -452,6 +461,7 @@ public struct CompanyResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encode(connectorType, forKey: .connectorType)
         try container.encode(connectorConfigJson, forKey: .connectorConfigJson)
         try container.encode(broadPortal, forKey: .broadPortal)
+        try container.encode(requiresLeetcode, forKey: .requiresLeetcode)
         try container.encode(enabled, forKey: .enabled)
         try container.encodeIfPresent(lastCheckedAt, forKey: .lastCheckedAt)
         try container.encodeIfPresent(lastError, forKey: .lastError)
@@ -530,13 +540,15 @@ public struct CompanyUpdate: Sendable, Codable, Equatable {
     public var connectorType: String?
     public var connectorConfigJson: [String: JSONValue]?
     public var broadPortal: Bool?
+    public var requiresLeetcode: Bool?
     public var enabled: Bool?
 
-    public init(name: String? = nil, connectorType: String? = nil, connectorConfigJson: [String: JSONValue]? = nil, broadPortal: Bool? = nil, enabled: Bool? = nil) {
+    public init(name: String? = nil, connectorType: String? = nil, connectorConfigJson: [String: JSONValue]? = nil, broadPortal: Bool? = nil, requiresLeetcode: Bool? = nil, enabled: Bool? = nil) {
         self.name = name
         self.connectorType = connectorType
         self.connectorConfigJson = connectorConfigJson
         self.broadPortal = broadPortal
+        self.requiresLeetcode = requiresLeetcode
         self.enabled = enabled
     }
 
@@ -545,6 +557,7 @@ public struct CompanyUpdate: Sendable, Codable, Equatable {
         case connectorType = "connector_type"
         case connectorConfigJson = "connector_config_json"
         case broadPortal = "broad_portal"
+        case requiresLeetcode = "requires_leetcode"
         case enabled
     }
 
@@ -554,6 +567,7 @@ public struct CompanyUpdate: Sendable, Codable, Equatable {
         self.connectorType = try container.decodeIfPresent(String.self, forKey: .connectorType)
         self.connectorConfigJson = try container.decodeIfPresent([String: JSONValue].self, forKey: .connectorConfigJson)
         self.broadPortal = try container.decodeIfPresent(Bool.self, forKey: .broadPortal)
+        self.requiresLeetcode = try container.decodeIfPresent(Bool.self, forKey: .requiresLeetcode)
         self.enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled)
     }
 
@@ -563,6 +577,7 @@ public struct CompanyUpdate: Sendable, Codable, Equatable {
         try container.encodeIfPresent(connectorType, forKey: .connectorType)
         try container.encodeIfPresent(connectorConfigJson, forKey: .connectorConfigJson)
         try container.encodeIfPresent(broadPortal, forKey: .broadPortal)
+        try container.encodeIfPresent(requiresLeetcode, forKey: .requiresLeetcode)
         try container.encodeIfPresent(enabled, forKey: .enabled)
     }
 }
@@ -1613,6 +1628,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
     public var salaryCurrency: String?
     public var salaryRaw: String?
     public var workplaceType: String?
+    public var requiresLeetcode: Bool
     public var firstSeenAt: Date
     public var lastSeenAt: Date
     public var matchedTerritoryId: String?
@@ -1643,7 +1659,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
     public var resumeAngle: String?
     public var notes: String?
 
-    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date, descriptionText: String? = nil, minBaseFloor: Int? = nil, floorCurrency: String? = nil, bestArchetype: String? = nil, dealbreakers: [String] = [], whyFit: String? = nil, mainGap: String? = nil, resumeAngle: String? = nil, notes: String? = nil) {
+    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, requiresLeetcode: Bool = false, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date, descriptionText: String? = nil, minBaseFloor: Int? = nil, floorCurrency: String? = nil, bestArchetype: String? = nil, dealbreakers: [String] = [], whyFit: String? = nil, mainGap: String? = nil, resumeAngle: String? = nil, notes: String? = nil) {
         self.id = id
         self.companyId = companyId
         self.externalId = externalId
@@ -1659,6 +1675,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         self.salaryCurrency = salaryCurrency
         self.salaryRaw = salaryRaw
         self.workplaceType = workplaceType
+        self.requiresLeetcode = requiresLeetcode
         self.firstSeenAt = firstSeenAt
         self.lastSeenAt = lastSeenAt
         self.matchedTerritoryId = matchedTerritoryId
@@ -1706,6 +1723,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         case salaryCurrency = "salary_currency"
         case salaryRaw = "salary_raw"
         case workplaceType = "workplace_type"
+        case requiresLeetcode = "requires_leetcode"
         case firstSeenAt = "first_seen_at"
         case lastSeenAt = "last_seen_at"
         case matchedTerritoryId = "matched_territory_id"
@@ -1754,6 +1772,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         self.salaryCurrency = try container.decodeIfPresent(String.self, forKey: .salaryCurrency)
         self.salaryRaw = try container.decodeIfPresent(String.self, forKey: .salaryRaw)
         self.workplaceType = try container.decodeIfPresent(String.self, forKey: .workplaceType)
+        self.requiresLeetcode = try container.decodeIfPresent(Bool.self, forKey: .requiresLeetcode) ?? false
         self.firstSeenAt = try container.decode(Date.self, forKey: .firstSeenAt)
         self.lastSeenAt = try container.decode(Date.self, forKey: .lastSeenAt)
         self.matchedTerritoryId = try container.decodeIfPresent(String.self, forKey: .matchedTerritoryId)
@@ -1802,6 +1821,7 @@ public struct JobDetailResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encodeIfPresent(salaryCurrency, forKey: .salaryCurrency)
         try container.encodeIfPresent(salaryRaw, forKey: .salaryRaw)
         try container.encodeIfPresent(workplaceType, forKey: .workplaceType)
+        try container.encode(requiresLeetcode, forKey: .requiresLeetcode)
         try container.encode(firstSeenAt, forKey: .firstSeenAt)
         try container.encode(lastSeenAt, forKey: .lastSeenAt)
         try container.encodeIfPresent(matchedTerritoryId, forKey: .matchedTerritoryId)
@@ -1985,6 +2005,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
     public var salaryCurrency: String?
     public var salaryRaw: String?
     public var workplaceType: String?
+    public var requiresLeetcode: Bool
     public var firstSeenAt: Date
     public var lastSeenAt: Date
     public var matchedTerritoryId: String?
@@ -2006,7 +2027,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
     public var appliedTailorSessionId: String?
     public var updatedAt: Date
 
-    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date) {
+    public init(id: String, companyId: String, externalId: String, title: String, locationRaw: String, locations: [String], team: String? = nil, url: String, postedDate: String? = nil, postedAt: String? = nil, salaryMin: Int? = nil, salaryMax: Int? = nil, salaryCurrency: String? = nil, salaryRaw: String? = nil, workplaceType: String? = nil, requiresLeetcode: Bool = false, firstSeenAt: Date, lastSeenAt: Date, matchedTerritoryId: String? = nil, matchedTerritory: String? = nil, matchedTerritories: [String] = [], preScore: Int = 0, matchedKeywords: [String] = [], salaryStatus: String = "unlisted", triageStatus: String, filterReason: String? = nil, flare: String? = nil, aiScore: Int? = nil, landingOdds: String? = nil, scoringProvider: String? = nil, scoringModel: String? = nil, scoredAt: Date? = nil, statusUpdatedAt: Date? = nil, tailoredResumeCount: Int = 0, appliedTailorSessionId: String? = nil, updatedAt: Date) {
         self.id = id
         self.companyId = companyId
         self.externalId = externalId
@@ -2022,6 +2043,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         self.salaryCurrency = salaryCurrency
         self.salaryRaw = salaryRaw
         self.workplaceType = workplaceType
+        self.requiresLeetcode = requiresLeetcode
         self.firstSeenAt = firstSeenAt
         self.lastSeenAt = lastSeenAt
         self.matchedTerritoryId = matchedTerritoryId
@@ -2060,6 +2082,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         case salaryCurrency = "salary_currency"
         case salaryRaw = "salary_raw"
         case workplaceType = "workplace_type"
+        case requiresLeetcode = "requires_leetcode"
         case firstSeenAt = "first_seen_at"
         case lastSeenAt = "last_seen_at"
         case matchedTerritoryId = "matched_territory_id"
@@ -2099,6 +2122,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         self.salaryCurrency = try container.decodeIfPresent(String.self, forKey: .salaryCurrency)
         self.salaryRaw = try container.decodeIfPresent(String.self, forKey: .salaryRaw)
         self.workplaceType = try container.decodeIfPresent(String.self, forKey: .workplaceType)
+        self.requiresLeetcode = try container.decodeIfPresent(Bool.self, forKey: .requiresLeetcode) ?? false
         self.firstSeenAt = try container.decode(Date.self, forKey: .firstSeenAt)
         self.lastSeenAt = try container.decode(Date.self, forKey: .lastSeenAt)
         self.matchedTerritoryId = try container.decodeIfPresent(String.self, forKey: .matchedTerritoryId)
@@ -2138,6 +2162,7 @@ public struct JobSummaryResponse: Sendable, Codable, Equatable, Identifiable {
         try container.encodeIfPresent(salaryCurrency, forKey: .salaryCurrency)
         try container.encodeIfPresent(salaryRaw, forKey: .salaryRaw)
         try container.encodeIfPresent(workplaceType, forKey: .workplaceType)
+        try container.encode(requiresLeetcode, forKey: .requiresLeetcode)
         try container.encode(firstSeenAt, forKey: .firstSeenAt)
         try container.encode(lastSeenAt, forKey: .lastSeenAt)
         try container.encodeIfPresent(matchedTerritoryId, forKey: .matchedTerritoryId)

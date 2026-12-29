@@ -67,6 +67,7 @@ describe("Company Management UI on ExpeditionsPage", () => {
           connector_type: "ashby",
           connector_config_json: { job_board_name: "anthropic" },
           broad_portal: false,
+          requires_leetcode: false,
           enabled: true,
           last_checked_at: null,
           last_error: null,
@@ -729,6 +730,64 @@ describe("Company Management UI on ExpeditionsPage", () => {
     );
     await waitFor(() =>
       expect(screen.queryByText("Ciena Corp")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("renders LeetCode badge and persists LeetCode Interviews switch on create and edit", async () => {
+    const user = userEvent.setup();
+    const { calls } = setupMockServer();
+
+    renderWithProviders(<ExpeditionsPage />);
+
+    const sourcesSection = await screen.findByRole("region", {
+      name: "Company ATS Sources",
+    });
+    expect(await within(sourcesSection).findByText("LeetCode")).toBeInTheDocument();
+
+    // Create a new company with LeetCode Interviews enabled.
+    await user.click(within(sourcesSection).getByRole("button", { name: /Add Company/i }));
+    const createDialog = screen.getByRole("dialog");
+    await user.type(within(createDialog).getByLabelText("Company Name"), "Stripe");
+    await user.type(within(createDialog).getByLabelText("Board Token"), "stripe");
+    const lcSwitch = within(createDialog).getByRole("switch", {
+      name: "LeetCode Interviews",
+    });
+    expect(lcSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(lcSwitch);
+    expect(lcSwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(within(createDialog).getByRole("button", { name: /Save Company/i }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/companies" &&
+            (c.body as { id?: string; requires_leetcode?: boolean }).id === "stripe" &&
+            (c.body as { requires_leetcode?: boolean }).requires_leetcode === true,
+        ),
+      ).toBe(true),
+    );
+
+    // Edit Apple to toggle LeetCode Interviews off.
+    await user.click(within(sourcesSection).getByRole("button", { name: "Edit Apple" }));
+    const editDialog = screen.getByRole("dialog");
+    const editSwitch = within(editDialog).getByRole("switch", {
+      name: "LeetCode Interviews",
+    });
+    expect(editSwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(editSwitch);
+    await user.click(within(editDialog).getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/companies/apple" &&
+            (c.body as { requires_leetcode?: boolean }).requires_leetcode === false,
+        ),
+      ).toBe(true),
     );
   });
 });

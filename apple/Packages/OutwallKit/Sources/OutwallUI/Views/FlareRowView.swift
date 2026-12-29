@@ -54,6 +54,10 @@ public struct FlareRowView: View {
                             in: Capsule()
                         )
                 }
+
+                if job.requiresLeetcode {
+                    LeetCodeBadgeView()
+                }
             }
 
             HStack(spacing: 8) {

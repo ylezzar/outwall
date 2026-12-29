@@ -96,6 +96,13 @@ def test_alembic_upgrade_and_downgrade_cycle(tmp_path: Path) -> None:
     }.issubset(dossier_cols)
     assert "workplace_type" in {col["name"] for col in insp.get_columns("jobs")}
     assert "remote_only" in {col["name"] for col in insp.get_columns("territories")}
+    assert "requires_leetcode" in {col["name"] for col in insp.get_columns("companies")}
+    engine.dispose()
+
+    command.downgrade(alembic_cfg, "0009_jobs_posted_at")
+    engine = create_db_engine(db_url)
+    insp = inspect(engine)
+    assert "requires_leetcode" not in {col["name"] for col in insp.get_columns("companies")}
     engine.dispose()
 
     command.downgrade(alembic_cfg, "0006_dossier_experience_guardrails")
@@ -722,3 +729,117 @@ def test_scoring_queue_unique_constraint_enforced(db_session: Session) -> None:
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
+
+
+def test_seed_defaults_pretags_leetcode_companies_without_overwriting(
+    db_session: Session,
+) -> None:
+    expected_leetcode = {
+        "amazon",
+        "apple",
+        "arista",
+        "broadcom",
+        "cisco",
+        "crowdstrike",
+        "databricks",
+        "datadog",
+        "fortinet",
+        "google",
+        "meta",
+        "microsoft",
+        "netskope",
+        "nvidia",
+        "oracle",
+        "paloaltonetworks",
+        "purestorage",
+        "qualcomm",
+        "samsung",
+        "snap",
+        "uber",
+        "zscaler",
+    }
+    seed_defaults(db_session)
+    companies = db_session.scalars(select(Company)).all()
+    assert len(companies) == 62
+    tagged = {c.id for c in companies if c.requires_leetcode}
+    untagged = {c.id for c in companies if not c.requires_leetcode}
+    assert tagged == expected_leetcode
+    assert len(untagged) == 40
+
+    # Manual toggles survive re-seeding.
+    apple = db_session.get(Company, "apple")
+    cloudflare = db_session.get(Company, "cloudflare")
+    assert apple is not None and cloudflare is not None
+    apple.requires_leetcode = False
+    cloudflare.requires_leetcode = True
+    db_session.commit()
+
+    seed_defaults(db_session)
+    db_session.refresh(apple)
+    db_session.refresh(cloudflare)
+    assert apple.requires_leetcode is False
+    assert cloudflare.requires_leetcode is True
+
+
+def test_migration_0010_backfills_present_leetcode_companies_and_skips_missing(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "migration_0010.db"
+    db_url = f"sqlite+pysqlite:///{db_path}"
+
+    alembic_cfg = Config(str(_BACKEND_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", db_url)
+
+    command.upgrade(alembic_cfg, "0009_jobs_posted_at")
+    engine = create_db_engine(db_url)
+    with engine.begin() as conn:
+        # Insert a subset (meta intentionally absent to verify absent-ID safety).
+        conn.exec_driver_sql(
+            "INSERT INTO companies (id, name, connector_type, connector_config_json, "
+            "broad_portal, enabled) VALUES "
+            "('apple', 'Apple', 'apple', '{}', 1, 1), "
+            "('nvidia', 'NVIDIA', 'workday', '{}', 0, 1), "
+            "('cloudflare', 'Cloudflare', 'greenhouse', '{}', 0, 1)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO jobs (id, company_id, external_id, title, location_raw, "
+            "locations_json, url, first_seen_at, last_seen_at) VALUES "
+            "('preserve-job-1', 'apple', 'ext-1', 'Kernel Engineer', 'CA', '[]', "
+            "'https://example.test/1', '2026-12-18 09:00:00', '2026-12-18 09:00:00')"
+        )
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    with engine.connect() as conn:
+        rows = dict(
+            conn.exec_driver_sql(
+                "SELECT id, requires_leetcode FROM companies"
+            ).all()
+        )
+        preserved_jobs = conn.exec_driver_sql(
+            "SELECT id FROM jobs"
+        ).scalars().all()
+    assert bool(rows["apple"]) is True
+    assert bool(rows["nvidia"]) is True
+    assert bool(rows["cloudflare"]) is False
+    assert preserved_jobs == ["preserve-job-1"]
+    engine.dispose()
+
+    # Manual toggle persists across re-running upgrade head.
+    engine = create_db_engine(db_url)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE companies SET requires_leetcode = 0 WHERE id = 'apple'"
+        )
+    engine.dispose()
+
+    command.upgrade(alembic_cfg, "head")
+    engine = create_db_engine(db_url)
+    with engine.connect() as conn:
+        apple_val = conn.exec_driver_sql(
+            "SELECT requires_leetcode FROM companies WHERE id = 'apple'"
+        ).scalar_one()
+    assert bool(apple_val) is False
+    engine.dispose()

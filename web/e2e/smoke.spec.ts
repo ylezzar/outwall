@@ -203,6 +203,7 @@ async function installMockApi(
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
       const workplaceType = url.searchParams.get("workplace_type");
+      const requiresLeetcode = url.searchParams.get("requires_leetcode");
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
       const sort = url.searchParams.get("sort");
@@ -212,6 +213,11 @@ async function installMockApi(
         .filter((j) => (!triage ? true : j.triage_status === triage))
         .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
         .filter((j) => (!workplaceType ? true : j.workplace_type === workplaceType))
+        .filter((j) =>
+          requiresLeetcode === null
+            ? true
+            : Boolean(j.requires_leetcode) === (requiresLeetcode === "true"),
+        )
         .filter((j) => (!companyId ? true : j.company_id === companyId))
         .filter((j) =>
           !search
@@ -248,6 +254,7 @@ async function installMockApi(
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
       const workplaceType = url.searchParams.get("workplace_type");
+      const requiresLeetcode = url.searchParams.get("requires_leetcode");
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
       let dismissed = 0;
@@ -257,6 +264,12 @@ async function installMockApi(
         if (triage && job.triage_status !== triage) continue;
         if (salaryStatus && job.salary_status !== salaryStatus) continue;
         if (workplaceType && job.workplace_type !== workplaceType) continue;
+        if (
+          requiresLeetcode !== null &&
+          Boolean(job.requires_leetcode) !== (requiresLeetcode === "true")
+        ) {
+          continue;
+        }
         if (companyId && job.company_id !== companyId) continue;
         if (
           search &&
@@ -786,4 +799,26 @@ test("Flare Feed shows listed dates and confirms Dismiss all", async ({ page }) 
     "Dismissed 1 role from Green Flares.",
   );
   await expect(page.getByText(/No roles match this view/i)).toBeVisible();
+});
+
+test("Flare Feed shows LeetCode badge and hides LeetCode jobs on toggle", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/");
+
+  await expect(
+    page.locator("[data-job-id='job-green-2']").getByText("LeetCode"),
+  ).toBeVisible();
+  await expect(
+    page.locator("[data-job-id='job-green-1']").getByText("LeetCode"),
+  ).toHaveCount(0);
+
+  const hideBtn = page.getByRole("button", { name: "Hide LeetCode" });
+  await hideBtn.click();
+  await expect(hideBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-job-id='job-green-2']")).toHaveCount(0);
+  await expect(page.locator("[data-job-id='job-green-1']")).toBeVisible();
+
+  await page.getByRole("button", { name: /Clear/i }).click();
+  await expect(hideBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-job-id='job-green-2']")).toBeVisible();
 });

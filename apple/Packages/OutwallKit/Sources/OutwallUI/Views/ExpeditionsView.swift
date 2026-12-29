@@ -102,8 +102,13 @@ public struct ExpeditionsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(company.name)
-                                    .font(.subheadline.weight(.semibold))
+                                HStack(spacing: 6) {
+                                    Text(company.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    if company.requiresLeetcode {
+                                        LeetCodeBadgeView()
+                                    }
+                                }
                                 Text("\(company.id) • \(company.connectorType)")
                                     .font(.caption)
                                     .foregroundStyle(OutwallTheme.slateMuted)
@@ -142,6 +147,9 @@ public struct ExpeditionsView: View {
                     .contextMenu {
                         Button("Check Source") {
                             Task { await environment.expedition.checkSources(companyIds: [company.id]) }
+                        }
+                        Button(company.requiresLeetcode ? "Remove LeetCode Tag" : "Mark LeetCode") {
+                            Task { await environment.expedition.toggleCompanyRequiresLeetcode(company) }
                         }
                         Button("Delete", role: .destructive) {
                             Task { await environment.expedition.deleteCompany(id: company.id) }
@@ -197,6 +205,7 @@ private struct AddCompanySheet: View {
     @State private var configKey: String = "board_token"
     @State private var configValue: String = ""
     @State private var broadPortal: Bool = false
+    @State private var requiresLeetcode: Bool = false
 
     private let connectorTypes = [
         "greenhouse", "lever", "ashby", "smartrecruiters", "workday", "apple", "amazon",
@@ -220,6 +229,7 @@ private struct AddCompanySheet: View {
                         }
                     }
                     Toggle("Broad Portal (high volume)", isOn: $broadPortal)
+                    Toggle("LeetCode Interviews", isOn: $requiresLeetcode)
                 }
 
                 Section("Connector Config") {
@@ -254,6 +264,7 @@ private struct AddCompanySheet: View {
                             connectorType: connectorType,
                             connectorConfigJson: config,
                             broadPortal: broadPortal,
+                            requiresLeetcode: requiresLeetcode,
                             enabled: true
                         )
                         Task {

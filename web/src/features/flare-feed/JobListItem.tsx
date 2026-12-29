@@ -79,6 +79,11 @@ export function JobListItem({
             Hybrid
           </span>
         )}
+        {job.requires_leetcode && (
+          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-300 ring-1 ring-violet-500/30">
+            LeetCode
+          </span>
+        )}
         <span className="font-mono-tabular text-slate-300">{salaryText}</span>
         <span className="text-slate-400">{formatPostedDate(job.posted_at)}</span>
         {job.landing_odds && (
