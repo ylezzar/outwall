@@ -781,6 +781,11 @@ export interface components {
              */
             broad_portal: boolean;
             /**
+             * Requires Leetcode
+             * @default false
+             */
+            requires_leetcode: boolean;
+            /**
              * Enabled
              * @default true
              */
@@ -803,6 +808,11 @@ export interface components {
             };
             /** Broad Portal */
             broad_portal: boolean;
+            /**
+             * Requires Leetcode
+             * @default false
+             */
+            requires_leetcode: boolean;
             /** Enabled */
             enabled: boolean;
             /** Last Checked At */
@@ -857,6 +867,8 @@ export interface components {
             } | null;
             /** Broad Portal */
             broad_portal?: boolean | null;
+            /** Requires Leetcode */
+            requires_leetcode?: boolean | null;
             /** Enabled */
             enabled?: boolean | null;
         };
@@ -1389,6 +1401,11 @@ export interface components {
             /** Workplace Type */
             workplace_type?: ("remote" | "hybrid" | "onsite") | null;
             /**
+             * Requires Leetcode
+             * @default false
+             */
+            requires_leetcode: boolean;
+            /**
              * First Seen At
              * Format: date-time
              */
@@ -1556,6 +1573,11 @@ export interface components {
             salary_raw?: string | null;
             /** Workplace Type */
             workplace_type?: ("remote" | "hybrid" | "onsite") | null;
+            /**
+             * Requires Leetcode
+             * @default false
+             */
+            requires_leetcode: boolean;
             /**
              * First Seen At
              * Format: date-time
@@ -3032,6 +3054,7 @@ export interface operations {
                 landing_odds?: string | null;
                 salary_status?: ("meets_floor" | "straddles_floor" | "unlisted" | "below_floor") | null;
                 workplace_type?: ("remote" | "hybrid" | "onsite") | null;
+                requires_leetcode?: boolean | null;
                 company_id?: string | null;
                 territory_id?: string | null;
                 min_pre_score?: number | null;
@@ -3074,6 +3097,7 @@ export interface operations {
                 landing_odds?: string | null;
                 salary_status?: ("meets_floor" | "straddles_floor" | "unlisted" | "below_floor") | null;
                 workplace_type?: ("remote" | "hybrid" | "onsite") | null;
+                requires_leetcode?: boolean | null;
                 company_id?: string | null;
                 territory_id?: string | null;
                 min_pre_score?: number | null;
