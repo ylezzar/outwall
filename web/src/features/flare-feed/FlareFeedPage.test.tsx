@@ -47,6 +47,7 @@ function createFeedFetchMock(
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
       const workplaceType = url.searchParams.get("workplace_type");
+      const requiresLeetcode = url.searchParams.get("requires_leetcode");
       const territoryId = url.searchParams.get("territory_id");
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
@@ -57,6 +58,11 @@ function createFeedFetchMock(
         .filter((j) => (!triage ? true : j.triage_status === triage))
         .filter((j) => (!salaryStatus ? true : j.salary_status === salaryStatus))
         .filter((j) => (!workplaceType ? true : j.workplace_type === workplaceType))
+        .filter((j) =>
+          requiresLeetcode === null
+            ? true
+            : Boolean(j.requires_leetcode) === (requiresLeetcode === "true"),
+        )
         .filter((j) => (!territoryId ? true : j.matched_territory_id === territoryId))
         .filter((j) => (!companyId ? true : j.company_id === companyId))
         .filter((j) =>
@@ -99,6 +105,7 @@ function createFeedFetchMock(
       const triage = url.searchParams.get("triage_status");
       const salaryStatus = url.searchParams.get("salary_status");
       const workplaceType = url.searchParams.get("workplace_type");
+      const requiresLeetcode = url.searchParams.get("requires_leetcode");
       const territoryId = url.searchParams.get("territory_id");
       const companyId = url.searchParams.get("company_id");
       const search = url.searchParams.get("search")?.toLowerCase();
@@ -109,6 +116,12 @@ function createFeedFetchMock(
         if (triage && job.triage_status !== triage) continue;
         if (salaryStatus && job.salary_status !== salaryStatus) continue;
         if (workplaceType && job.workplace_type !== workplaceType) continue;
+        if (
+          requiresLeetcode !== null &&
+          Boolean(job.requires_leetcode) !== (requiresLeetcode === "true")
+        ) {
+          continue;
+        }
         if (territoryId && job.matched_territory_id !== territoryId) continue;
         if (companyId && job.company_id !== companyId) continue;
         if (
@@ -696,5 +709,74 @@ describe("FlareFeedPage", () => {
         name: "Staff Kernel & eBPF Systems Engineer",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("renders LeetCode badges, filters with Hide LeetCode, and propagates to Dismiss all", async () => {
+    const user = userEvent.setup();
+    const { calls } = createFeedFetchMock();
+
+    renderWithProviders(<FlareFeedPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Staff Kernel & eBPF Systems Engineer",
+      }),
+    ).toBeInTheDocument();
+
+    const nonLcRow = document.querySelector("[data-job-id='job-green-1']")!;
+    const lcRow = document.querySelector("[data-job-id='job-green-2']")!;
+    expect(within(nonLcRow as HTMLElement).queryByText("LeetCode")).not.toBeInTheDocument();
+    expect(within(lcRow as HTMLElement).getByText("LeetCode")).toBeInTheDocument();
+
+    // Selecting the LeetCode job renders the badge in the inspector header too.
+    await user.click(lcRow as HTMLElement);
+    const headings = await screen.findAllByRole("heading", {
+      level: 2,
+      name: "Senior Network Telemetry Engineer",
+    });
+    expect(headings.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("LeetCode").length).toBeGreaterThanOrEqual(2);
+
+    // Toggling Hide LeetCode sends requires_leetcode=false and updates the list.
+    const hideBtn = screen.getByRole("button", { name: "Hide LeetCode" });
+    expect(hideBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(hideBtn);
+    expect(hideBtn).toHaveAttribute("aria-pressed", "true");
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "GET" &&
+            c.url.includes("/api/v1/jobs?") &&
+            c.url.includes("requires_leetcode=false") &&
+            c.url.includes("offset=0"),
+        ),
+      ).toBe(true),
+    );
+    expect(document.querySelector("[data-job-id='job-green-2']")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-job-id='job-green-1']")).toBeInTheDocument();
+
+    // Dismiss all dialog shows the scope label and forwards requires_leetcode=false.
+    await user.click(screen.getByRole("button", { name: /Dismiss all/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("LeetCode: Hidden")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Dismiss 1 role" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.includes("/api/v1/jobs/dismiss-bulk") &&
+            c.url.includes("requires_leetcode=false"),
+        ),
+      ).toBe(true),
+    );
+
+    // Clear resets Hide LeetCode.
+    await user.click(screen.getByRole("button", { name: /Clear/i }));
+    expect(hideBtn).toHaveAttribute("aria-pressed", "false");
   });
 });
