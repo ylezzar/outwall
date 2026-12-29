@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from outwall.api.deps import get_current_user_id, get_db
 from outwall.config import get_settings
-from outwall.models import Job, TailorSession, Territory, UserJobState
+from outwall.models import Company, Job, TailorSession, Territory, UserJobState
 from outwall.schemas import (
     BatchScoreIngestRequest,
     BatchScoreIngestResponse,
@@ -33,6 +33,7 @@ def _to_summary(
     state: UserJobState,
     territory: Territory | None,
     *,
+    requires_leetcode: bool = False,
     tailored_resume_count: int = 0,
 ) -> JobSummaryResponse:
     return JobSummaryResponse(
@@ -51,6 +52,7 @@ def _to_summary(
         salary_currency=job.salary_currency,
         salary_raw=job.salary_raw,
         workplace_type=job.workplace_type,
+        requires_leetcode=requires_leetcode,
         first_seen_at=job.first_seen_at,
         last_seen_at=job.last_seen_at,
         matched_territory_id=state.matched_territory_id,
@@ -79,12 +81,14 @@ def _to_detail(
     state: UserJobState,
     territory: Territory | None,
     *,
+    requires_leetcode: bool = False,
     tailored_resume_count: int = 0,
 ) -> JobDetailResponse:
     summary = _to_summary(
         job,
         state,
         territory,
+        requires_leetcode=requires_leetcode,
         tailored_resume_count=tailored_resume_count,
     )
     return JobDetailResponse(
@@ -190,6 +194,7 @@ def _apply_job_filters(
     landing_odds: str | None = None,
     salary_status: str | None = None,
     workplace_type: str | None = None,
+    requires_leetcode: bool | None = None,
     company_id: str | None = None,
     territory_id: str | None = None,
     min_pre_score: int | None = None,
@@ -205,6 +210,8 @@ def _apply_job_filters(
         stmt = stmt.where(UserJobState.salary_status == salary_status)
     if workplace_type is not None:
         stmt = stmt.where(Job.workplace_type == workplace_type)
+    if requires_leetcode is not None:
+        stmt = stmt.where(Company.requires_leetcode.is_(requires_leetcode))
     if company_id is not None:
         stmt = stmt.where(Job.company_id == company_id)
     if territory_id is not None:
@@ -237,6 +244,7 @@ def list_jobs(
     salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"]
     | None = Query(default=None),
     workplace_type: Literal["remote", "hybrid", "onsite"] | None = Query(default=None),
+    requires_leetcode: bool | None = Query(default=None),
     company_id: str | None = Query(default=None),
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
@@ -249,7 +257,8 @@ def list_jobs(
 ) -> JobListResponse:
     """Query ingested jobs with user triage state, filtering, and pagination."""
     base_stmt = _apply_job_filters(
-        select(Job, UserJobState, Territory)
+        select(Job, Company, UserJobState, Territory)
+        .join(Company, Company.id == Job.company_id)
         .join(UserJobState, UserJobState.job_id == Job.id)
         .outerjoin(Territory, Territory.id == UserJobState.matched_territory_id)
         .where(UserJobState.user_id == user_id),
@@ -258,6 +267,7 @@ def list_jobs(
         landing_odds=landing_odds,
         salary_status=salary_status,
         workplace_type=workplace_type,
+        requires_leetcode=requires_leetcode,
         company_id=company_id,
         territory_id=territory_id,
         min_pre_score=min_pre_score,
@@ -284,16 +294,19 @@ def list_jobs(
     paged_stmt = base_stmt.order_by(*order_by).offset(offset).limit(limit)
     rows = db.execute(paged_stmt).all()
     counts = _tailor_counts_for_jobs(
-        db, user_id=user_id, job_ids=[job.id for job, _state, _territory in rows]
+        db,
+        user_id=user_id,
+        job_ids=[job.id for job, _company, _state, _territory in rows],
     )
     items = [
         _to_summary(
             job,
             state,
             territory,
+            requires_leetcode=bool(company.requires_leetcode),
             tailored_resume_count=counts.get(job.id, 0),
         )
-        for job, state, territory in rows
+        for job, company, state, territory in rows
     ]
     return JobListResponse(total=total, limit=limit, offset=offset, items=items)
 
@@ -306,6 +319,7 @@ def dismiss_bulk_jobs(
     salary_status: Literal["meets_floor", "straddles_floor", "unlisted", "below_floor"]
     | None = Query(default=None),
     workplace_type: Literal["remote", "hybrid", "onsite"] | None = Query(default=None),
+    requires_leetcode: bool | None = Query(default=None),
     company_id: str | None = Query(default=None),
     territory_id: str | None = Query(default=None),
     min_pre_score: int | None = Query(default=None, ge=0),
@@ -321,6 +335,7 @@ def dismiss_bulk_jobs(
         landing_odds,
         salary_status,
         workplace_type,
+        requires_leetcode,
         company_id,
         territory_id,
         min_pre_score,
@@ -335,6 +350,7 @@ def dismiss_bulk_jobs(
     matching_ids = (
         select(UserJobState.id)
         .join(Job, UserJobState.job_id == Job.id)
+        .join(Company, Company.id == Job.company_id)
         .outerjoin(Territory, Territory.id == UserJobState.matched_territory_id)
         .where(
             UserJobState.user_id == user_id,
@@ -348,6 +364,7 @@ def dismiss_bulk_jobs(
         landing_odds=landing_odds,
         salary_status=salary_status,
         workplace_type=workplace_type,
+        requires_leetcode=requires_leetcode,
         company_id=company_id,
         territory_id=territory_id,
         min_pre_score=min_pre_score,
@@ -380,7 +397,8 @@ def get_job(
 ) -> JobDetailResponse:
     """Fetch complete metadata and user triage state for a single job."""
     stmt = (
-        select(Job, UserJobState, Territory)
+        select(Job, Company, UserJobState, Territory)
+        .join(Company, Company.id == Job.company_id)
         .join(UserJobState, UserJobState.job_id == Job.id)
         .outerjoin(Territory, Territory.id == UserJobState.matched_territory_id)
         .where(Job.id == job_id, UserJobState.user_id == user_id)
@@ -391,12 +409,13 @@ def get_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Job '{job_id}' not found.",
         )
-    job, state, territory = row
+    job, company, state, territory = row
     counts = _tailor_counts_for_jobs(db, user_id=user_id, job_ids=[job.id])
     return _to_detail(
         job,
         state,
         territory,
+        requires_leetcode=bool(company.requires_leetcode),
         tailored_resume_count=counts.get(job.id, 0),
     )
 
@@ -426,10 +445,12 @@ def patch_job_status(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
+    company = db.get(Company, job.company_id)
     counts = _tailor_counts_for_jobs(db, user_id=user_id, job_ids=[job.id])
     return _to_detail(
         job,
         state,
         territory,
+        requires_leetcode=bool(company.requires_leetcode) if company is not None else False,
         tailored_resume_count=counts.get(job.id, 0),
     )

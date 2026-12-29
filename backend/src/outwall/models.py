@@ -42,6 +42,9 @@ class Company(Base):
         JSON, nullable=False, default=dict
     )
     broad_portal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    requires_leetcode: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

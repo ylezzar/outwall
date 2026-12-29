@@ -76,6 +76,7 @@ def seed_defaults(session: Session, seed_path: Path | None = None) -> None:
                 connector_type=comp["connector_type"],
                 connector_config_json=comp.get("connector_config_json", {}),
                 broad_portal=comp.get("broad_portal", False),
+                requires_leetcode=bool(comp.get("requires_leetcode", False)),
                 enabled=comp.get("enabled", True),
             )
         )
