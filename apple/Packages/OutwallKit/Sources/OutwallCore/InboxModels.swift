@@ -41,6 +41,7 @@ public enum FlareInboxBucket: String, CaseIterable, Identifiable, Sendable {
         companyId: String? = nil,
         salaryStatus: SalaryStatusFilter? = nil,
         workplaceType: String? = nil,
+        requiresLeetcode: Bool? = nil,
         search: String? = nil,
         limit: Int = 50,
         offset: Int = 0
@@ -69,6 +70,7 @@ public enum FlareInboxBucket: String, CaseIterable, Identifiable, Sendable {
             flare: flare,
             salaryStatus: salaryStatus?.rawValue,
             workplaceType: workplaceType,
+            requiresLeetcode: requiresLeetcode,
             companyId: companyId,
             territoryId: territoryId,
             search: search,

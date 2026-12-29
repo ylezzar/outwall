@@ -16,6 +16,7 @@ public final class FlareInboxViewModel {
     public var selectedTerritoryId: String?
     public var selectedCompanyId: String?
     public var selectedSalaryStatus: SalaryStatusFilter?
+    public var hideLeetcode: Bool = false
     public var searchText: String = ""
 
     public private(set) var companies: [CompanyResponse] = []
@@ -40,6 +41,7 @@ public final class FlareInboxViewModel {
         selectedTerritoryId != nil
             || selectedCompanyId != nil
             || selectedSalaryStatus != nil
+            || hideLeetcode
             || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -73,11 +75,12 @@ public final class FlareInboxViewModel {
         await loadJobs()
     }
 
-    /// Apply territory, company, or salary status filter, resetting `offset = 0`.
+    /// Apply territory, company, salary status, or LeetCode filter, resetting `offset = 0`.
     public func applyFilters(
         territoryId: String?? = nil,
         companyId: String?? = nil,
-        salaryStatus: SalaryStatusFilter?? = nil
+        salaryStatus: SalaryStatusFilter?? = nil,
+        hideLeetcode: Bool? = nil
     ) async {
         if let territoryId {
             selectedTerritoryId = territoryId
@@ -88,6 +91,9 @@ public final class FlareInboxViewModel {
         if let salaryStatus {
             selectedSalaryStatus = salaryStatus
         }
+        if let hideLeetcode {
+            self.hideLeetcode = hideLeetcode
+        }
         offset = 0
         await loadJobs()
     }
@@ -97,6 +103,7 @@ public final class FlareInboxViewModel {
         selectedTerritoryId = nil
         selectedCompanyId = nil
         selectedSalaryStatus = nil
+        hideLeetcode = false
         searchText = ""
         offset = 0
         await loadJobs()
@@ -130,6 +137,7 @@ public final class FlareInboxViewModel {
             territoryId: selectedTerritoryId,
             companyId: selectedCompanyId,
             salaryStatus: selectedSalaryStatus,
+            requiresLeetcode: hideLeetcode ? false : nil,
             search: searchText,
             limit: limit,
             offset: offset

@@ -235,16 +235,39 @@ struct ScoutHQParityTests {
         #expect(vm.companyChecks["apple"]?.ok == true)
         #expect(vm.companyChecks["apple"]?.sampleCount == 25)
 
-        let toggledAppleJSON = #"{"id":"apple","name":"Apple","connector_type":"apple","connector_config_json":{},"broad_portal":true,"enabled":false,"last_checked_at":null,"last_error":null}"#
+        let toggledAppleJSON = #"{"id":"apple","name":"Apple","connector_type":"apple","connector_config_json":{},"broad_portal":true,"requires_leetcode":true,"enabled":false,"last_checked_at":null,"last_error":null}"#
         transport.enqueue(jsonString: toggledAppleJSON)
         await vm.toggleCompanyEnabled(vm.companies[0])
         #expect(vm.companies.first(where: { $0.id == "apple" })?.enabled == false)
 
-        let createdStripeJSON = #"{"id":"stripe","name":"Stripe","connector_type":"greenhouse","connector_config_json":{"board_token":"stripe"},"broad_portal":false,"enabled":true,"last_checked_at":null,"last_error":null}"#
+        // Toggle requires_leetcode succeeds and notifies onCompaniesChanged.
+        var companiesChangedCount = 0
+        vm.onCompaniesChanged = { companiesChangedCount += 1 }
+        let untaggedAppleJSON = #"{"id":"apple","name":"Apple","connector_type":"apple","connector_config_json":{},"broad_portal":true,"requires_leetcode":false,"enabled":false,"last_checked_at":null,"last_error":null}"#
+        transport.enqueue(jsonString: untaggedAppleJSON)
+        let appleBefore = try! #require(vm.companies.first(where: { $0.id == "apple" }))
+        await vm.toggleCompanyRequiresLeetcode(appleBefore)
+        #expect(vm.companies.first(where: { $0.id == "apple" })?.requiresLeetcode == false)
+        #expect(companiesChangedCount == 1)
+
+        // Failed toggle keeps row state unchanged and surfaces errorMessage.
+        transport.enqueue(statusCode: 500, jsonString: #"{"detail":"Write failed"}"#)
+        let appleAfter = try! #require(vm.companies.first(where: { $0.id == "apple" }))
+        await vm.toggleCompanyRequiresLeetcode(appleAfter)
+        #expect(vm.companies.first(where: { $0.id == "apple" })?.requiresLeetcode == false)
+        #expect(vm.errorMessage?.contains("Write failed") == true)
+
+        let createdStripeJSON = #"{"id":"stripe","name":"Stripe","connector_type":"greenhouse","connector_config_json":{"board_token":"stripe"},"broad_portal":false,"requires_leetcode":true,"enabled":true,"last_checked_at":null,"last_error":null}"#
         transport.enqueue(jsonString: createdStripeJSON)
-        let added = await vm.addCompany(CompanyCreate(id: "stripe", name: "Stripe", connectorType: "greenhouse"))
+        let added = await vm.addCompany(CompanyCreate(id: "stripe", name: "Stripe", connectorType: "greenhouse", requiresLeetcode: true))
         #expect(added == true)
-        #expect(vm.companies.contains(where: { $0.id == "stripe" }))
+        #expect(vm.companies.first(where: { $0.id == "stripe" })?.requiresLeetcode == true)
+        if let createBody = transport.recordedRequests.last?.body,
+           let createObj = try? JSONSerialization.jsonObject(with: createBody) as? [String: Any] {
+            #expect(createObj["requires_leetcode"] as? Bool == true)
+        } else {
+            Issue.record("Expected JSON body for createCompany")
+        }
 
         transport.enqueue(statusCode: 204, jsonString: "")
         await vm.deleteCompany(id: "stripe")

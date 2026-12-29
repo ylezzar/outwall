@@ -87,6 +87,10 @@ public final class AppEnvironment {
         self.expedition.onCompaniesChanged = { [weak self] in
             guard let self else { return }
             await self.inbox.loadReferenceData()
+            await self.inbox.loadJobs()
+            if let selectedId = self.inbox.selectedJobId {
+                await self.jobDetail.loadJob(id: selectedId)
+            }
         }
         self.territories.onTerritoriesSaved = { [weak self] in
             guard let self else { return }

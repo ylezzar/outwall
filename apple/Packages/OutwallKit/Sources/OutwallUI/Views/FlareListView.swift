@@ -179,6 +179,27 @@ public struct FlareListView: View {
                     )
                 }
 
+                Button {
+                    Task { await inbox.applyFilters(hideLeetcode: !inbox.hideLeetcode) }
+                } label: {
+                    Text("Hide LeetCode")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(inbox.hideLeetcode ? OutwallTheme.violet : OutwallTheme.slateMuted)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            inbox.hideLeetcode ? OutwallTheme.violet.opacity(0.14) : OutwallTheme.surfaceElevated,
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                inbox.hideLeetcode ? OutwallTheme.violet.opacity(0.45) : OutwallTheme.border,
+                                lineWidth: 1
+                            )
+                        )
+                }
+                .buttonStyle(.plain)
+
                 if inbox.hasActiveFilters {
                     Button("Clear") {
                         Task { await inbox.clearFilters() }

@@ -97,12 +97,27 @@ struct ServerConfigAndInboxTests {
         transport.enqueue(jsonString: TestFixtures.jobListJSON(items: [greenJob]))
         await vm.selectBucket(.green)
         transport.enqueue(jsonString: TestFixtures.jobListJSON(items: [greenJob]))
-        await vm.applyFilters(territoryId: .some("toronto"), companyId: .some("apple"), salaryStatus: .some(.unlisted))
+        await vm.applyFilters(
+            territoryId: .some("toronto"),
+            companyId: .some("apple"),
+            salaryStatus: .some(.unlisted),
+            hideLeetcode: true
+        )
         let filterQuery = try #require(transport.recordedRequests.last?.url.query)
         #expect(filterQuery.contains("territory_id=toronto"))
         #expect(filterQuery.contains("company_id=apple"))
         #expect(filterQuery.contains("salary_status=unlisted"))
+        #expect(filterQuery.contains("requires_leetcode=false"))
         #expect(filterQuery.contains("offset=0"))
+        #expect(vm.hideLeetcode == true)
+        #expect(vm.hasActiveFilters == true)
+
+        transport.enqueue(jsonString: TestFixtures.jobListJSON(items: [greenJob]))
+        await vm.clearFilters()
+        #expect(vm.hideLeetcode == false)
+        #expect(vm.hasActiveFilters == false)
+        let clearedQuery = try #require(transport.recordedRequests.last?.url.query)
+        #expect(!clearedQuery.contains("requires_leetcode="))
 
         // Failed triage rolls back optimistic removal.
         transport.enqueue(statusCode: 500, jsonString: #"{"detail":"Database unavailable"}"#)
