@@ -1,0 +1,45 @@
+name: Auto-Rerun CI
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun-unacquired-runner:
+    name: rerun-unacquired-runner
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun failed jobs if a runner was never acquired
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          echo "Inspecting CI run ${RUN_ID} (attempt ${RUN_ATTEMPT})"
+          if [ "${RUN_ATTEMPT}" -ge 3 ]; then
+            echo "Max automatic attempts (3) reached; skipping rerun."
+            exit 0
+          fi
+
+          JOBS_JSON="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?per_page=100")"
+
+          UNACQUIRED_COUNT="$(printf '%s' "${JOBS_JSON}" | jq '[.jobs[] | select(.runner_id == 0 and (.steps | length) == 0 and (.conclusion == "cancelled" or .conclusion == "failure"))] | length')"
+          REAL_FAILURE_COUNT="$(printf '%s' "${JOBS_JSON}" | jq '[.jobs[] | select(.runner_id != 0 and .conclusion == "failure")] | length')"
+
+          echo "Unacquired runner jobs: ${UNACQUIRED_COUNT}; real failed jobs: ${REAL_FAILURE_COUNT}"
+          if [ "${UNACQUIRED_COUNT}" -gt 0 ] && [ "${REAL_FAILURE_COUNT}" -eq 0 ]; then
+            echo "Retrying unacquired runner job(s) on run ${RUN_ID}."
+            gh run rerun "${RUN_ID}" --failed
+          else
+            echo "Not a pure runner-acquisition timeout; skipping rerun."
+          fi
