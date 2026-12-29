@@ -1,0 +1,41 @@
+{
+  "search_metadata": {
+    "status": "Success"
+  },
+  "jobs_results": [
+    {
+      "job_id": "serp-amd-1",
+      "title": "Senior Linux Kernel Engineer",
+      "company_name": "AMD",
+      "location": "Austin, TX",
+      "via": "via LinkedIn",
+      "description": "Duplicate entry across pages.",
+      "detected_extensions": {
+        "posted_at": "3 days ago"
+      },
+      "apply_options": [
+        {
+          "title": "Apply on AMD Careers",
+          "link": "https://careers.amd.com/jobs/amd-1"
+        }
+      ]
+    },
+    {
+      "job_id": "serp-amd-3",
+      "title": "Principal Networking Architect",
+      "company_name": "AMD, Inc.",
+      "location": "Santa Clara, CA",
+      "via": "via LinkedIn",
+      "description": "Architect high-throughput RoCE fabrics.",
+      "detected_extensions": {
+        "posted_at": "1 week ago"
+      },
+      "apply_options": [
+        {
+          "title": "Apply",
+          "link": "https://careers.amd.com/jobs/amd-3"
+        }
+      ]
+    }
+  ]
+}

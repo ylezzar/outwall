@@ -609,6 +609,68 @@ describe("Company Management UI on ExpeditionsPage", () => {
     );
   });
 
+  it("validates serpapi_google_jobs fields, rejects api_key in JSON, and shows .env guidance", async () => {
+    const user = userEvent.setup();
+    const { calls } = setupMockServer();
+
+    renderWithProviders(<ExpeditionsPage />);
+    await user.click(await screen.findByRole("button", { name: /Add Company/i }));
+    const dialog = screen.getByRole("dialog");
+
+    await user.type(within(dialog).getByLabelText("Company Name"), "AMD");
+    await user.selectOptions(
+      within(dialog).getByLabelText("Connector Type"),
+      "serpapi_google_jobs",
+    );
+
+    expect(within(dialog).getByText(/OUTWALL_SERPAPI_API_KEY/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/api.?key/i)).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("switch", { name: "Broad Portal" }),
+    ).toHaveAttribute("aria-checked", "true");
+    expect(within(dialog).getByLabelText("Max Pages")).toHaveValue(1);
+    expect(within(dialog).getByLabelText("Min Refresh Hours")).toHaveValue(24);
+    expect(within(dialog).getByLabelText("Location")).toHaveValue("United States");
+
+    // Empty query is rejected
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(/SerpApi Google Jobs query is required/i),
+    ).toBeInTheDocument();
+
+    // api_key injected via Advanced JSON is blocked client-side
+    await user.click(
+      within(dialog).getByRole("button", { name: /Advanced JSON/i }),
+    );
+    const jsonBox = within(dialog).getByLabelText("Connector config JSON");
+    await user.clear(jsonBox);
+    await user.click(jsonBox);
+    await user.paste('{"query":"AMD software engineer","api_key":"secret"}');
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    expect(
+      await within(dialog).findByText(/OUTWALL_SERPAPI_API_KEY in \.env instead/i),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+
+    // Valid JSON without api_key submits cleanly
+    await user.clear(jsonBox);
+    await user.click(jsonBox);
+    await user.paste(
+      '{"query":"AMD software engineer","company_match":"AMD","location":"United States","gl":"us","hl":"en","chips":"date_posted:week","max_pages":1,"min_refresh_hours":24}',
+    );
+    await user.click(within(dialog).getByRole("button", { name: /Save Company/i }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            (c.body as { connector_type?: string }).connector_type ===
+              "serpapi_google_jobs",
+        ),
+      ).toBe(true),
+    );
+  });
+
   it("edits an existing company with locked ID and handles cascade Delete confirmation", async () => {
     const user = userEvent.setup();
     const { calls } = setupMockServer();

@@ -1049,6 +1049,108 @@
       },
       "broad_portal": true,
       "enabled": true
+    },
+    {
+      "id": "amd",
+      "name": "AMD",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "AMD software engineer",
+        "company_match": "AMD, Advanced Micro Devices",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "GitHub software engineer",
+        "company_match": "GitHub",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "keysight",
+      "name": "Keysight",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "Keysight software engineer",
+        "company_match": "Keysight, Keysight Technologies",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "meta",
+      "name": "Meta",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "Meta software engineer",
+        "company_match": "Meta, Meta Platforms",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "molex",
+      "name": "Molex",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "Molex software engineer",
+        "company_match": "Molex",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
+    },
+    {
+      "id": "siemens",
+      "name": "Siemens",
+      "connector_type": "serpapi_google_jobs",
+      "connector_config_json": {
+        "query": "Siemens software engineer",
+        "company_match": "Siemens",
+        "location": "United States",
+        "gl": "us",
+        "hl": "en",
+        "chips": "date_posted:week",
+        "max_pages": 1,
+        "min_refresh_hours": 24
+      },
+      "broad_portal": true,
+      "enabled": true
     }
   ]
 }

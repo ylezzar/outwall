@@ -22,6 +22,7 @@ from outwall.schemas import (
     CompanyUpdate,
     CompanyUrlParseRequest,
     CompanyUrlParseResponse,
+    assert_no_serpapi_secret_in_config,
 )
 from outwall.services.company_url_parser import parse_company_career_url
 
@@ -215,6 +216,24 @@ def update_company(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Company '{company_id}' not found.",
         )
+
+    effective_type = (
+        payload.connector_type
+        if payload.connector_type is not None
+        else company.connector_type
+    )
+    effective_config = (
+        payload.connector_config_json
+        if payload.connector_config_json is not None
+        else company.connector_config_json
+    )
+    try:
+        assert_no_serpapi_secret_in_config(effective_type, effective_config)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
 
     updates = payload.model_dump(exclude_unset=True)
     for field_name, value in updates.items():

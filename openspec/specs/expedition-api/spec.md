@@ -203,7 +203,7 @@ The API SHALL expose `POST /api/v1/companies/parse-url` accepting `{url}` and de
 - **THEN** `POST /api/v1/companies/parse-url` MUST return `422 Unprocessable Entity` with a clear `detail` message naming the supported ATS URL formats
 
 ### Requirement: Additive Default Company Seeding
-Startup seeding SHALL add default catalog companies whose IDs are missing from `companies` without modifying, re-enabling, or deleting existing company rows, and the default catalog SHALL include verified entries for target employers on supported connectors.
+Startup seeding SHALL add default catalog companies whose IDs are missing from `companies` without modifying, re-enabling, or deleting existing company rows, and the default catalog SHALL include verified direct-portal entries plus entries for compliant API-backed connectors requiring a user-supplied `.env` key.
 
 #### Scenario: Existing catalog gains missing defaults without overwriting edits
 - **WHEN** `seed_defaults` runs against a database whose `companies` table contains edited defaults, a removed default company, and a custom company
@@ -215,15 +215,26 @@ Startup seeding SHALL add default catalog companies whose IDs are missing from `
 
 #### Scenario: Verified extended connector companies are seeded with live-checked configs
 - **WHEN** `seed_defaults` runs against an empty companies table with the default seed file
-- **THEN** the catalog MUST also include enabled entries for Uber (`id: "uber"`, `oracle_recruiting`, `host: "iaziqy.fa.ocs.oraclecloud.com"`, `site_number: "CX_1"`, `broad_portal: true`), NetApp (`id: "netapp"`, `eightfold`, `host: "netapp.eightfold.ai"`, `domain: "netapp.com"`, `api_mode: "apply_v2"`, `broad_portal: true`), Todyl (`id: "todyl"`, `rippling`, `slug: "todyl-inc"`, `broad_portal: false`), DriveNets (`id: "drivenets"`, `comeet`, `company_uid: "72.006"`, non-empty public `token`, `broad_portal: false`), AppLogic Networks (`id: "applogicnetworks"`, `ukg_pro`, `host: "recruiting2.ultipro.com"`, `tenant: "PRO1053PROC"`, `board_id: "d6eed263-4950-420d-b9f8-5b1a441c931e"`, `broad_portal: false`), and Google (`id: "google"`, `google_careers`, `max_jobs: 500`, `broad_portal: true`), and MUST omit `palantir` from defaults, totaling 56 seeded default companies
+- **THEN** the catalog MUST also include enabled entries for Uber (`id: "uber"`, `oracle_recruiting`, `host: "iaziqy.fa.ocs.oraclecloud.com"`, `site_number: "CX_1"`, `broad_portal: true`), NetApp (`id: "netapp"`, `eightfold`, `host: "netapp.eightfold.ai"`, `domain: "netapp.com"`, `api_mode: "apply_v2"`, `broad_portal: true`), Todyl (`id: "todyl"`, `rippling`, `slug: "todyl-inc"`, `broad_portal: false`), DriveNets (`id: "drivenets"`, `comeet`, `company_uid: "72.006"`, non-empty public `token`, `broad_portal: false`), AppLogic Networks (`id: "applogicnetworks"`, `ukg_pro`, `host: "recruiting2.ultipro.com"`, `tenant: "PRO1053PROC"`, `board_id: "d6eed263-4950-420d-b9f8-5b1a441c931e"`, `broad_portal: false`), and Google (`id: "google"`, `google_careers`, `max_jobs: 500`, `broad_portal: true`), and MUST omit `palantir` from defaults
+
+#### Scenario: SerpApi Google Jobs companies are seeded enabled by default
+- **WHEN** `seed_defaults` runs against an empty companies table with the default seed file
+- **THEN** the catalog MUST include `amd`, `meta`, `github`, `keysight`, `molex`, and `siemens` on `serpapi_google_jobs`, each with `enabled: true`, `broad_portal: true`, `max_pages: 1`, `min_refresh_hours: 24`, non-empty `query` and `company_match`, `location: "United States"`, `gl: "us"`, `hl: "en"`, `chips: "date_posted:week"`, and NO `api_key` field in `connector_config_json`, totaling `62` enabled default companies
 
 #### Scenario: Only portal-verified entries enter the default catalog
-- **WHEN** a candidate company's public portal is blocked, challenged, disallowed by `robots.txt`, or unverified (such as AMD, GitHub, Keysight, Meta, Molex, and Siemens)
-- **THEN** that company MUST NOT be added to the default catalog, and no guessed or placeholder config values MUST be added for it
+- **WHEN** a candidate company's direct public ATS portal is blocked, challenged, disallowed by `robots.txt`, or unverified
+- **THEN** the catalog MUST NOT add guessed or scraping-based direct-portal entries for it; such employers MAY be seeded only through a compliant official API connector (such as `serpapi_google_jobs`) with `enabled: true`, explicit quota-safe defaults, and fail-fast missing-key diagnostics
 
 #### Scenario: Existing installs receive new default companies without overwriting local edits
-- **WHEN** `seed_defaults` runs against an existing database that lacks the new Ericsson, Oracle, Ford, Ribbon Communications, A10 Networks, Uber, NetApp, Todyl, DriveNets, AppLogic Networks, or Google rows while holding edited existing company rows
+- **WHEN** `seed_defaults` runs against an existing database that lacks Ericsson, Oracle, Ford, Ribbon Communications, A10 Networks, Uber, NetApp, Todyl, DriveNets, AppLogic Networks, Google, AMD, Meta, GitHub, Keysight, Molex, or Siemens while holding edited existing company rows
 - **THEN** the missing new defaults MUST be inserted and all existing company rows MUST keep their stored name, connector config, enabled state, and other fields
+
+### Requirement: API Rejection of Secret Keys in SerpApi Connector Config
+The company management API SHALL reject any `api_key` key inside `connector_config_json` for `serpapi_google_jobs` companies with HTTP `422 Unprocessable Entity` so secrets are never persisted in SQLite or passed in company payloads.
+
+#### Scenario: Create, update, and test endpoints reject api_key in serpapi_google_jobs config
+- **WHEN** a client sends `connector_config_json` containing `"api_key"` to `POST /api/v1/companies`, `POST /api/v1/companies/test`, or `PATCH /api/v1/companies/{id}` (whether `connector_type: "serpapi_google_jobs"` is supplied in the payload or inherited from the existing company record)
+- **THEN** the API MUST return `422 Unprocessable Entity` with a `detail` message instructing the user to set `OUTWALL_SERPAPI_API_KEY` in `.env`, without writing to the database or making outbound HTTP requests
 
 ### Requirement: OpenAPI Contract and Multi-Client Generated Type Synchronization
 Updating `expedition-api` schemas or routes SHALL keep `docs/openapi.json` and the generated TypeScript (`web/src/api/generated.ts`) and Swift (`apple/Packages/OutwallKit/Sources/OutwallAPI/Generated/`) client contracts synchronized with zero drift.

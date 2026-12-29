@@ -61,6 +61,23 @@ def test_parse_posted_at_workday_relative_phrases() -> None:
     )
 
 
+def test_parse_posted_at_google_jobs_relative_phrases() -> None:
+    now = datetime(2026, 12, 27, 18, 0, tzinfo=UTC)
+    assert parse_posted_at("Today", now=now) == datetime(2026, 12, 27, tzinfo=UTC)
+    assert parse_posted_at("Yesterday", now=now) == datetime(2026, 12, 26, tzinfo=UTC)
+    assert parse_posted_at("45 minutes ago", now=now) == datetime(
+        2026, 12, 27, 17, 15, tzinfo=UTC
+    )
+    assert parse_posted_at("12 hours ago", now=now) == datetime(
+        2026, 12, 27, 6, 0, tzinfo=UTC
+    )
+    assert parse_posted_at("1 day ago", now=now) == datetime(2026, 12, 26, tzinfo=UTC)
+    assert parse_posted_at("3 days ago", now=now) == datetime(2026, 12, 24, tzinfo=UTC)
+    assert parse_posted_at("2 weeks ago", now=now) == datetime(2026, 12, 13, tzinfo=UTC)
+    assert parse_posted_at("1 month ago", now=now) == datetime(2026, 11, 27, tzinfo=UTC)
+    assert parse_posted_at("30+ days ago", now=now) == datetime(2026, 11, 27, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     "raw",
     [None, "", "   ", "Posted Soon", "next week", "not-a-date"],

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,6 +26,52 @@ from outwall.filtering import (
 from outwall.models import Company, Expedition, Job, Territory, UserJobState
 
 _PRESERVED_TRIAGE_STATUSES = frozenset({"saved", "applied", "dismissed", "scored"})
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def _is_within_refresh_cooldown(
+    session: Session, company: Company, now: datetime
+) -> bool:
+    """Return True if company succeeded in a completed expedition within min_refresh_hours."""
+    raw_hours = (company.connector_config_json or {}).get("min_refresh_hours")
+    if raw_hours is None or raw_hours == "" or isinstance(raw_hours, bool):
+        return False
+    try:
+        hours = float(raw_hours)
+    except (TypeError, ValueError):
+        return False
+    if hours <= 0:
+        return False
+
+    cutoff = _ensure_utc(now) - timedelta(hours=hours)
+    recent_expeditions = session.scalars(
+        select(Expedition)
+        .where(
+            Expedition.status == "completed",
+            Expedition.finished_at.is_not(None),
+        )
+        .order_by(Expedition.finished_at.desc())
+        .limit(100)
+    ).all()
+
+    for exp in recent_expeditions:
+        if exp.finished_at is None:
+            continue
+        finished_utc = _ensure_utc(exp.finished_at)
+        if finished_utc < cutoff:
+            break
+        if company.id not in (exp.company_ids_json or []):
+            continue
+        stats = exp.stats_json or {}
+        if company.id in (stats.get("errors") or {}):
+            continue
+        if company.id in (stats.get("skipped_cooldown") or []):
+            continue
+        return True
+    return False
 
 
 def _apply_detail_to_job(job: Job, detailed: NormalizedJob) -> None:
@@ -109,11 +155,15 @@ def run_expedition(
         "errors": {},
     }
     errors: dict[str, str] = {}
+    skipped_cooldown: list[str] = []
     detail_fetches_used = 0
     newly_unseen_job_ids: set[str] = set()
 
     for company in companies:
         now = datetime.now(UTC)
+        if _is_within_refresh_cooldown(session, company, now):
+            skipped_cooldown.append(company.id)
+            continue
         try:
             connector = get_connector(
                 connector_type=company.connector_type,
@@ -376,6 +426,8 @@ def run_expedition(
         session.commit()
 
     stats["errors"] = errors
+    if skipped_cooldown:
+        stats["skipped_cooldown"] = skipped_cooldown
     expedition.finished_at = datetime.now(UTC)
     expedition.status = "completed"
     expedition.stats_json = stats

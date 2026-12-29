@@ -38,6 +38,8 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
     comeet_positions = _load_json("comeet_positions.json")
     ukg_pro_list = _load_json("ukg_pro_list.json")
     google_feed_xml = (_FIXTURES / "google_careers_feed.xml").read_text(encoding="utf-8")
+    serpapi_page1 = _load_json("serpapi_google_jobs_page1.json")
+    serpapi_page2 = _load_json("serpapi_google_jobs_page2.json")
 
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host
@@ -147,6 +149,12 @@ def _build_ats_mock_transport(*, apple_forbidden: bool = False) -> httpx.MockTra
             if path == "/about/careers/applications/jobs/feed.xml":
                 return httpx.Response(200, text=google_feed_xml)
 
+        if host == "serpapi.com":
+            if path == "/search.json":
+                if request.url.params.get("next_page_token") == "tok_page_2":
+                    return httpx.Response(200, json=serpapi_page2)
+                return httpx.Response(200, json=serpapi_page1)
+
         return httpx.Response(404, json={"error": f"Unhandled mock route: {host}{path}"})
 
     return httpx.MockTransport(handler)
@@ -194,7 +202,7 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
         assert remote_us["remote_only"] is True
 
         companies = client.get("/api/v1/companies").json()
-        assert len(companies) == 56
+        assert len(companies) == 62
         companies_by_id = {c["id"]: c for c in companies}
         assert "ciena" in companies_by_id
         assert "microsoft" in companies_by_id
@@ -216,6 +224,16 @@ def test_health_and_seeded_defaults(tmp_path: Path) -> None:
             assert companies_by_id[company_id]["connector_type"] == connector_type
             assert companies_by_id[company_id]["enabled"] is True
         assert companies_by_id["netapp"]["connector_config_json"]["api_mode"] == "apply_v2"
+        for serpapi_id in ("amd", "github", "keysight", "meta", "molex", "siemens"):
+            entry = companies_by_id[serpapi_id]
+            assert entry["connector_type"] == "serpapi_google_jobs"
+            assert entry["enabled"] is True
+            assert entry["broad_portal"] is True
+            cfg = entry["connector_config_json"]
+            assert cfg["max_pages"] == 1
+            assert cfg["min_refresh_hours"] == 24
+            assert all(str(k).strip().lower() != "api_key" for k in cfg)
+        assert all(c["enabled"] for c in companies)
 
 
 def test_company_crud_validation_and_live_check(tmp_path: Path) -> None:
@@ -1158,6 +1176,7 @@ def test_company_test_endpoint_stateless_and_error_handling(tmp_path: Path) -> N
             "lever",
             "oracle_recruiting",
             "rippling",
+            "serpapi_google_jobs",
             "smartrecruiters",
             "ukg_pro",
             "workday",
@@ -1295,6 +1314,170 @@ def test_delete_company_cascades_ingested_jobs(tmp_path: Path) -> None:
 
         missing_again = client.delete("/api/v1/companies/apple")
         assert missing_again.status_code == 404
+
+
+def test_serpapi_api_secret_rejection_isolation_and_cooldown(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from outwall.config import get_settings
+    from outwall.models import Expedition
+
+    serpapi_page1 = _load_json("serpapi_google_jobs_page1.json")
+    apple_search = _load_json("apple_search.json")
+    apple_detail = _load_json("apple_detail.json")
+    serpapi_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal serpapi_calls
+        if request.url.host == "serpapi.com" and request.url.path == "/search.json":
+            serpapi_calls += 1
+            return httpx.Response(200, json=serpapi_page1)
+        if request.url.host == "jobs.apple.com":
+            if request.url.path == "/api/v1/search":
+                body = json.loads(request.content.decode("utf-8"))
+                if body.get("page") == 1 and body.get("query") == "systems":
+                    return httpx.Response(200, json=apple_search)
+                return httpx.Response(200, json={"res": {"searchResults": []}})
+            if request.url.path == "/api/v1/jobDetails/200581001":
+                return httpx.Response(200, json=apple_detail)
+        return httpx.Response(404, json={"error": "not found"})
+
+    db_path = tmp_path / "serpapi_integration.db"
+    http_client = PoliteHttpClient(
+        timeout_seconds=5.0,
+        min_interval_seconds=0.0,
+        max_retries=1,
+        backoff_base_seconds=0.0,
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(
+        database_url=f"sqlite+pysqlite:///{db_path}",
+        http_client=http_client,
+    )
+    monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", "")
+    get_settings.cache_clear()
+
+    try:
+        with TestClient(app) as client:
+            # 422 rejection of api_key on POST create, POST /test, and PATCH (with/without type)
+            bad_create = client.post(
+                "/api/v1/companies",
+                json={
+                    "id": "serpapi-bad",
+                    "name": "SerpApi Bad",
+                    "connector_type": "serpapi_google_jobs",
+                    "connector_config_json": {"query": "AMD", "api_key": "secret"},
+                },
+            )
+            assert bad_create.status_code == 422
+            assert "OUTWALL_SERPAPI_API_KEY" in bad_create.text
+
+            bad_test = client.post(
+                "/api/v1/companies/test",
+                json={
+                    "connector_type": "serpapi_google_jobs",
+                    "connector_config_json": {"query": "AMD", "API_KEY": "secret"},
+                },
+            )
+            assert bad_test.status_code == 422
+            assert "OUTWALL_SERPAPI_API_KEY" in bad_test.text
+
+            bad_patch_no_type = client.patch(
+                "/api/v1/companies/amd",
+                json={"connector_config_json": {"query": "AMD", "api_key": "secret"}},
+            )
+            assert bad_patch_no_type.status_code == 422
+            assert "OUTWALL_SERPAPI_API_KEY" in bad_patch_no_type.text
+
+            bad_patch_with_type = client.patch(
+                "/api/v1/companies/amd",
+                json={
+                    "connector_type": "serpapi_google_jobs",
+                    "connector_config_json": {"query": "AMD", "api_key": "secret"},
+                },
+            )
+            assert bad_patch_with_type.status_code == 422
+
+            # Missing OUTWALL_SERPAPI_API_KEY isolates amd error while apple succeeds
+            exp_missing = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amd", "apple"], "max_batch": 10},
+            )
+            assert exp_missing.status_code == 201
+            exp_missing_body = exp_missing.json()
+            assert serpapi_calls == 0
+            assert "amd" in exp_missing_body["errors"]
+            assert "OUTWALL_SERPAPI_API_KEY" in exp_missing_body["errors"]["amd"]
+            assert "apple" not in exp_missing_body["errors"]
+            assert exp_missing_body["raw_fetched"] > 0
+
+            # Now configure key -> prior failed run does NOT block immediate retry
+            monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", "sk_live_test_key")
+            get_settings.cache_clear()
+
+            # Health check (/check) does NOT consume expedition cooldown
+            chk = client.post("/api/v1/companies/check", json={"company_ids": ["amd"]})
+            assert chk.status_code == 200
+            assert chk.json()["results"][0]["ok"] is True
+            assert serpapi_calls == 1
+
+            # First expedition after check still runs (1 more call)
+            exp1 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amd"], "max_batch": 10},
+            )
+            assert exp1.status_code == 201
+            assert exp1.json()["errors"] == {}
+            assert exp1.json()["raw_fetched"] == 2
+            assert serpapi_calls == 2
+
+            # Immediate second expedition is skipped by min_refresh_hours=24
+            exp2 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amd"], "max_batch": 10},
+            )
+            assert exp2.status_code == 201
+            exp2_body = exp2.json()
+            assert exp2_body["errors"] == {}
+            assert exp2_body["raw_fetched"] == 0
+            assert serpapi_calls == 2
+            with app.state.session_factory() as session:
+                row = session.get(Expedition, exp2_body["id"])
+                assert row is not None
+                assert (row.stats_json or {}).get("skipped_cooldown") == ["amd"]
+                # Backdate exp1 finished_at by 25 hours so cooldown expires
+                first_exp = session.get(Expedition, exp1.json()["id"])
+                assert first_exp is not None
+                first_exp.finished_at = datetime.now(UTC) - timedelta(hours=25)
+                session.commit()
+
+            # After cooldown expires, expedition fetches again
+            exp3 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["amd"], "max_batch": 10},
+            )
+            assert exp3.status_code == 201
+            assert exp3.json()["errors"] == {}
+            assert exp3.json()["raw_fetched"] == 2
+            assert serpapi_calls == 3
+
+            # Confirm stateless /test works when key is configured
+            ok_test = client.post(
+                "/api/v1/companies/test",
+                json={
+                    "connector_type": "serpapi_google_jobs",
+                    "connector_config_json": {
+                        "query": "AMD software engineer",
+                        "company_match": "AMD, Advanced Micro Devices",
+                    },
+                },
+            )
+            assert ok_test.status_code == 200
+            assert ok_test.json()["ok"] is True
+            assert ok_test.json()["sample_count"] == 2
+    finally:
+        http_client.close()
+        get_settings.cache_clear()
 
 
 # ---------------------------------------------------------------------------

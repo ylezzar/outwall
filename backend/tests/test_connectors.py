@@ -1,4 +1,4 @@
-"""Offline fixture tests for all 13 public ATS connectors and PoliteHttpClient."""
+"""Offline fixture tests for all 14 public ATS connectors and PoliteHttpClient."""
 
 from __future__ import annotations
 
@@ -63,6 +63,7 @@ def test_registry_lists_all_connectors() -> None:
         "lever",
         "oracle_recruiting",
         "rippling",
+        "serpapi_google_jobs",
         "smartrecruiters",
         "ukg_pro",
         "workday",
@@ -2463,6 +2464,235 @@ def test_google_careers_connector_streaming_filters_early_close_and_errors() -> 
         assert exc_info.value.status_code == 503
     finally:
         client.close()
+
+
+def test_serpapi_google_jobs_normalization_filtering_and_pagination(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from outwall.config import get_settings
+    from outwall.connectors.serpapi_google_jobs import SerpApiGoogleJobsConnector
+
+    page1 = _load_json("serpapi_google_jobs_page1.json")
+    page2 = _load_json("serpapi_google_jobs_page2.json")
+    empty_payload = _load_json("serpapi_google_jobs_empty.json")
+    seen_requests: list[httpx.Request] = []
+    secret_key = "sk_test_serpapi_secret_12345"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        q = request.url.params.get("q", "")
+        token = request.url.params.get("next_page_token")
+        if q == "empty query":
+            return httpx.Response(200, json=empty_payload)
+        if q == "loop query":
+            return httpx.Response(
+                200,
+                json={
+                    "jobs_results": page1["jobs_results"][:1],
+                    "serpapi_pagination": {"next_page_token": "same_tok"},
+                },
+            )
+        if token == "tok_page_2":
+            return httpx.Response(200, json=page2)
+        return httpx.Response(200, json=page1)
+
+    monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", secret_key)
+    get_settings.cache_clear()
+    client = _make_mock_client(handler)
+    try:
+        connector = SerpApiGoogleJobsConnector(
+            company_id="amd",
+            config={
+                "query": "AMD software engineer",
+                "company_match": "AMD, Advanced Micro Devices",
+                "location": "United States",
+                "gl": "us",
+                "hl": "en",
+                "chips": "date_posted:week",
+            },
+            http_client=client,
+        )
+        # Default max_pages=1
+        jobs = connector.list_jobs()
+        assert len(seen_requests) == 1
+        params = seen_requests[0].url.params
+        assert params["engine"] == "google_jobs"
+        assert params["q"] == "AMD software engineer"
+        assert params["api_key"] == secret_key
+        assert params["location"] == "United States"
+        assert params["gl"] == "us"
+        assert params["hl"] == "en"
+        assert params["chips"] == "date_posted:week"
+
+        assert [j.external_id for j in jobs] == ["serp-amd-1", "serp-amd-2"]
+        first, second = jobs
+        assert first.title == "Senior Linux Kernel Engineer"
+        assert first.locations == ["Austin, TX"]
+        assert first.location_raw == "Austin, TX"
+        assert first.team is None
+        assert first.salary_raw == "$180K-$230K a year"
+        assert first.workplace_type == "remote"
+        assert first.detail_fetched is True
+        assert first.url == "https://careers.amd.com/jobs/amd-1"
+        assert first.posted_date == "3 days ago"
+        assert first.posted_at is not None
+        assert first.description_text is not None
+        assert "Linux networking drivers" in first.description_text
+        assert first.raw_metadata["company_name"] == "AMD"
+
+        # Unlisted salary preserved as None and share_link fallback used
+        assert second.salary_raw is None
+        assert second.workplace_type is None
+        assert second.url == (
+            "https://www.google.com/search?ibp=htl;jobs#fpstate=tldetail&htidocid=serp-amd-2"
+        )
+        assert second.posted_date == "12 hours ago"
+
+        # fetch_detail is a no-op with 0 additional HTTP requests
+        enriched = connector.fetch_detail(first)
+        assert enriched.detail_fetched is True
+        assert len(seen_requests) == 1
+
+        # Meta word-boundary check rejects "Metal Works"
+        seen_requests.clear()
+        meta = SerpApiGoogleJobsConnector(
+            company_id="meta",
+            config={"query": "Meta software engineer", "company_match": "Meta"},
+            http_client=client,
+        )
+        assert meta.list_jobs() == []
+
+        # max_pages=2 paginates and deduplicates overlapping job_id
+        seen_requests.clear()
+        paged = SerpApiGoogleJobsConnector(
+            company_id="amd",
+            config={
+                "query": "AMD software engineer",
+                "company_match": "AMD, Advanced Micro Devices",
+                "max_pages": 2,
+            },
+            http_client=client,
+        )
+        paged_jobs = paged.list_jobs()
+        assert len(seen_requests) == 2
+        assert seen_requests[1].url.params["next_page_token"] == "tok_page_2"
+        assert [j.external_id for j in paged_jobs] == [
+            "serp-amd-1",
+            "serp-amd-2",
+            "serp-amd-3",
+        ]
+
+        # Repeated next_page_token terminates cleanly without looping
+        seen_requests.clear()
+        looped = SerpApiGoogleJobsConnector(
+            company_id="amd",
+            config={"query": "loop query", "max_pages": 5},
+            http_client=client,
+        )
+        loop_jobs = looped.list_jobs()
+        assert len(loop_jobs) == 1
+        assert len(seen_requests) == 2
+
+        # Empty-result payload yields [] and healthy check with sample_count=0
+        seen_requests.clear()
+        empty = SerpApiGoogleJobsConnector(
+            company_id="amd",
+            config={"query": "empty query"},
+            http_client=client,
+        )
+        assert empty.list_jobs() == []
+        empty_health = empty.check()
+        assert empty_health.ok is True
+        assert empty_health.sample_count == 0
+    finally:
+        client.close()
+        get_settings.cache_clear()
+
+
+def test_serpapi_google_jobs_secret_hygiene_and_redaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from outwall.config import get_settings
+    from outwall.connectors.serpapi_google_jobs import SerpApiGoogleJobsConnector
+
+    requests_made: list[httpx.Request] = []
+    secret_key = "super_secret_serpapi_value_999"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests_made.append(request)
+        q = request.url.params.get("q", "")
+        if q == "http-401":
+            return httpx.Response(401, json={"error": f"bad key {secret_key}"})
+        if q == "http-429":
+            return httpx.Response(429, json={"error": "rate limited"})
+        if q == "timeout":
+            raise httpx.ReadTimeout(f"timeout fetching {request.url}")
+        if q == "json-err":
+            return httpx.Response(
+                200,
+                json={"error": f"Your account has run out of searches ({secret_key})"},
+            )
+        return httpx.Response(500, text=f"server error api_key={secret_key}")
+
+    monkeypatch.setenv("OUTWALL_SERPAPI_API_KEY", "")
+    get_settings.cache_clear()
+    client = _make_mock_client(handler, max_retries=2)
+    try:
+        # Missing API key fails fast with 0 outbound requests
+        missing = get_connector(
+            "serpapi_google_jobs",
+            "amd",
+            {"query": "AMD software engineer"},
+            client,
+        )
+        with pytest.raises(ConnectorError, match="OUTWALL_SERPAPI_API_KEY"):
+            missing.list_jobs()
+        health = missing.check()
+        assert health.ok is False
+        assert "OUTWALL_SERPAPI_API_KEY" in (health.error or "")
+        assert requests_made == []
+
+        # api_key in connector_config_json is rejected even if env key is set
+        bad_cfg = SerpApiGoogleJobsConnector(
+            company_id="amd",
+            config={"query": "AMD", "api_key": secret_key},
+            http_client=client,
+            api_key=secret_key,
+        )
+        with pytest.raises(ConnectorError, match="OUTWALL_SERPAPI_API_KEY"):
+            bad_cfg.list_jobs()
+        assert bad_cfg.check().ok is False
+        assert requests_made == []
+
+        # HTTP 401, 429 (retry_429=False -> 1 attempt), timeout, and JSON error redact secret
+        for query_mode, expected_calls in (
+            ("http-401", 1),
+            ("http-429", 1),
+            ("timeout", 3),
+            ("json-err", 1),
+        ):
+            requests_made.clear()
+            conn = SerpApiGoogleJobsConnector(
+                company_id="amd",
+                config={"query": query_mode},
+                http_client=client,
+                api_key=secret_key,
+            )
+            with pytest.raises(ConnectorError) as exc_info:
+                conn.list_jobs()
+            msg = str(exc_info.value)
+            assert secret_key not in msg
+            assert f"api_key={secret_key}" not in msg
+            assert len(requests_made) == expected_calls
+
+            requests_made.clear()
+            check_res = conn.check()
+            assert check_res.ok is False
+            assert secret_key not in (check_res.error or "")
+    finally:
+        client.close()
+        get_settings.cache_clear()
+
 
 
 

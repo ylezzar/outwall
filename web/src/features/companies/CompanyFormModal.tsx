@@ -170,7 +170,12 @@ function CompanyFormModalBody({
     const nextConfig = getDefaultConnectorConfig(nextTypeValue);
     setConnectorType(nextTypeValue);
     applyConfig(nextConfig, nextTypeValue);
-    if (mode === "create" && (nextTypeValue === "apple" || nextTypeValue === "amazon")) {
+    if (
+      mode === "create" &&
+      (nextTypeValue === "apple" ||
+        nextTypeValue === "amazon" ||
+        nextTypeValue === "serpapi_google_jobs")
+    ) {
       setBroadPortal(true);
     }
     setFormError(null);
@@ -1529,6 +1534,168 @@ function GuidedConnectorFields({
               value={getStringConfigValue(config, "feed_url")}
               onChange={(e) => onUpdateField({ feed_url: e.target.value })}
               placeholder="https://www.google.com/about/careers/applications/jobs/feed.xml"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+        </div>
+      );
+
+    case "serpapi_google_jobs":
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-2 text-xs text-slate-300 sm:col-span-2">
+            Set <code className="font-mono-tabular text-emerald-300">OUTWALL_SERPAPI_API_KEY</code> in{" "}
+            <code className="font-mono-tabular text-slate-200">.env</code> (never stored in SQLite or
+            connector config). Free tier is 250 searches/month; default{" "}
+            <code className="font-mono-tabular">max_pages: 1</code> and{" "}
+            <code className="font-mono-tabular">min_refresh_hours: 24</code> protect quota.
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-serpapi-query"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Query
+            </label>
+            <input
+              id="field-serpapi-query"
+              type="text"
+              value={getStringConfigValue(config, "query")}
+              onChange={(e) => onUpdateField({ query: e.target.value })}
+              placeholder="AMD software engineer"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="field-serpapi-company-match"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Company Match
+            </label>
+            <input
+              id="field-serpapi-company-match"
+              type="text"
+              value={getStringConfigValue(config, "company_match")}
+              onChange={(e) => onUpdateField({ company_match: e.target.value })}
+              placeholder="AMD, Advanced Micro Devices"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-location"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Location
+            </label>
+            <input
+              id="field-serpapi-location"
+              type="text"
+              value={getStringConfigValue(config, "location")}
+              onChange={(e) => onUpdateField({ location: e.target.value })}
+              placeholder="United States"
+              className="mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-chips"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Chips Filter
+            </label>
+            <input
+              id="field-serpapi-chips"
+              type="text"
+              value={getStringConfigValue(config, "chips")}
+              onChange={(e) => onUpdateField({ chips: e.target.value })}
+              placeholder="date_posted:week"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-gl"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Country Code (gl)
+            </label>
+            <input
+              id="field-serpapi-gl"
+              type="text"
+              value={getStringConfigValue(config, "gl")}
+              onChange={(e) => onUpdateField({ gl: e.target.value })}
+              placeholder="us"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-hl"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Language (hl)
+            </label>
+            <input
+              id="field-serpapi-hl"
+              type="text"
+              value={getStringConfigValue(config, "hl")}
+              onChange={(e) => onUpdateField({ hl: e.target.value })}
+              placeholder="en"
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-max-pages"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Max Pages
+            </label>
+            <input
+              id="field-serpapi-max-pages"
+              type="number"
+              min={1}
+              max={10}
+              value={getNumberConfigValue(config, "max_pages", 1)}
+              onChange={(e) =>
+                onUpdateField({
+                  max_pages: Math.min(10, Math.max(1, Number(e.target.value) || 1)),
+                })
+              }
+              className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="field-serpapi-min-refresh-hours"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Min Refresh Hours
+            </label>
+            <input
+              id="field-serpapi-min-refresh-hours"
+              type="number"
+              min={0}
+              max={720}
+              value={getNumberConfigValue(config, "min_refresh_hours", 24)}
+              onChange={(e) =>
+                onUpdateField({
+                  min_refresh_hours: Math.min(
+                    720,
+                    Math.max(0, Number(e.target.value) || 0),
+                  ),
+                })
+              }
               className="font-mono-tabular mt-1 w-full rounded-lg border border-slate-800 bg-[#0f172a] px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>
