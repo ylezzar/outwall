@@ -21,6 +21,7 @@ from outwall.tailoring.compiler import (
     build_pdf_filename,
     compile_one_page_resume,
     escape_typst,
+    measure_page_fill,
 )
 
 
@@ -258,3 +259,227 @@ def test_typst_reference_layout_unicode_normalization_and_six_bullets(tmp_path: 
     assert "Pacific Institute of Technology" in extracted
     assert "Publications" in extracted
     assert "milestone 6" in extracted
+
+
+def test_attempt_one_preserves_more_than_six_recent_and_three_older_bullets(
+    tmp_path: Path,
+) -> None:
+    recent_bullets = [
+        f"Delivered Linux dataplane improvement {i} with deterministic profiling."
+        for i in range(1, 9)
+    ]
+    older_bullets = [
+        f"Built control-plane test harness component {i} in Python and C++."
+        for i in range(1, 5)
+    ]
+    content = TailoredResumeContent(
+        headline="Senior Linux Systems Engineer",
+        summary="Experienced C++ engineer specializing in Linux performance and networking.",
+        skill_groups=[
+            TailoredSkillGroup(category="Systems", items=["C++", "DPDK", "eBPF", "Linux"]),
+            TailoredSkillGroup(category="Tools", items=["perf", "GDB", "CMake", "Git"]),
+        ],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Senior Systems Engineer",
+                period="2022 - 2026",
+                bullets=recent_bullets,
+            ),
+            TailoredExperienceSection(
+                organization="EdgeWave Systems",
+                role="Software Engineer",
+                period="2019 - 2022",
+                bullets=older_bullets,
+            ),
+        ],
+        education_lines=["M.A.Sc. Computer Engineering"],
+    )
+
+    result = compile_one_page_resume(
+        session_id="sess-no-truncate",
+        content=content,
+        candidate_header=CandidateHeaderInput(full_name="Alex Rivera"),
+        output_root=tmp_path,
+        max_attempts=4,
+    )
+
+    assert result.page_count == 1
+    assert result.compile_attempts == 1
+    assert result.dropped_bullets is False
+    assert len(result.rendered_content.experience_sections[0].bullets) == 8
+    assert len(result.rendered_content.experience_sections[1].bullets) == 4
+    extracted = PdfReader(str(result.pdf_path)).pages[0].extract_text() or ""
+    assert "improvement 8" in extracted
+    assert "component 4" in extracted
+
+
+def test_slight_overflow_compacts_typography_before_dropping_bullets(tmp_path: Path) -> None:
+    bullets_a = [
+        f"Engineered Linux packet pipeline milestone {i} with telemetry, zero-copy queues, "
+        "DPDK eventdev scheduling, and automated verification."
+        for i in range(1, 16)
+    ]
+    bullets_b = [
+        f"Maintained carrier-grade control-plane service {i} handling NETCONF subscriptions, "
+        "health watchdogs, and CI integration."
+        for i in range(1, 6)
+    ]
+    content = TailoredResumeContent(
+        headline="Staff Systems Engineer",
+        summary="Built high-throughput Linux packet pipelines and diagnostics across production.",
+        skill_groups=[
+            TailoredSkillGroup(category="Systems", items=["C++", "DPDK", "Linux", "TCP/IP"])
+        ],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Senior Engineer",
+                period="2021 - 2026",
+                bullets=bullets_a,
+            ),
+            TailoredExperienceSection(
+                organization="EdgeNet Corp",
+                role="Software Engineer",
+                period="2018 - 2021",
+                bullets=bullets_b,
+            ),
+        ],
+        education_lines=["M.Sc. Computer Engineering"],
+    )
+
+    result = compile_one_page_resume(
+        session_id="sess-typography-compact",
+        content=content,
+        candidate_header=CandidateHeaderInput(full_name="Jane Doe"),
+        output_root=tmp_path,
+        max_attempts=4,
+    )
+
+    assert result.page_count == 1
+    assert result.compile_attempts == 2
+    assert result.dropped_bullets is False
+    assert len(result.rendered_content.experience_sections[0].bullets) == 15
+    assert len(result.rendered_content.experience_sections[1].bullets) == 5
+    extracted = PdfReader(str(result.pdf_path)).pages[0].extract_text() or ""
+    assert "milestone 15" in extracted
+    assert "service 5" in extracted
+
+
+@pytest.mark.parametrize("max_attempts", [3, 4])
+def test_heavy_overflow_trims_bullets_and_matches_rendered_content(
+    tmp_path: Path, max_attempts: int
+) -> None:
+    verbose_bullets = [
+        (
+            f"Engineered distributed packet processing pipeline stage {i} across "
+            "multi-region Linux clusters with deterministic telemetry, zero-copy DMA rings, "
+            "automated fault isolation, and continuous regression verification."
+        )
+        for i in range(1, 8)
+    ]
+    sections = [
+        TailoredExperienceSection(
+            organization=f"Network Corp {idx}",
+            role="Senior Systems Engineer",
+            period=f"201{idx} - 202{idx}",
+            bullets=verbose_bullets,
+        )
+        for idx in range(1, 6)
+    ]
+    content = TailoredResumeContent(
+        headline="Staff Systems & Networking Engineer",
+        summary=" ".join(["Extensive systems and packet engineering leadership."] * 10),
+        skill_groups=[
+            TailoredSkillGroup(
+                category="Systems",
+                items=["C++", "Linux", "DPDK", "TCP/IP", "Wireshark", "Rust"],
+            )
+        ],
+        experience_sections=sections,
+        education_lines=["M.Sc. Computer Science", "B.Sc. Computer Engineering"],
+    )
+
+    result = compile_one_page_resume(
+        session_id=f"sess-heavy-overflow-{max_attempts}",
+        content=content,
+        candidate_header=CandidateHeaderInput(full_name="Jane Doe", email="jane@example.com"),
+        output_root=tmp_path,
+        max_attempts=max_attempts,
+    )
+
+    assert result.page_count == 1
+    assert result.compile_attempts >= 2
+    assert result.dropped_bullets is True
+    assert len(result.rendered_content.experience_sections[0].bullets) <= 6
+    assert len(result.rendered_content.experience_sections[1].bullets) <= 3
+
+
+def test_measure_page_fill_ranks_sparse_and_dense_one_page_pdfs(tmp_path: Path) -> None:
+    sparse = TailoredResumeContent(
+        headline="Systems Engineer",
+        summary="C++ and Linux systems engineer.",
+        skill_groups=[TailoredSkillGroup(category="Systems", items=["C++", "Linux"])],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Engineer",
+                period="2023 - 2026",
+                bullets=["Built Linux packet tools in C++."],
+            )
+        ],
+    )
+    dense = TailoredResumeContent(
+        headline="Staff Systems Engineer",
+        summary="C++ and Linux systems engineer building high-throughput dataplanes.",
+        skill_groups=[
+            TailoredSkillGroup(
+                category="Systems",
+                items=["C++", "DPDK", "eBPF", "Linux", "TCP/IP", "UDP", "gRPC", "perf"],
+            )
+        ],
+        experience_sections=[
+            TailoredExperienceSection(
+                organization="CoreNet Labs",
+                role="Senior Engineer",
+                period="2021 - 2026",
+                bullets=[
+                    f"Delivered production Linux networking optimization milestone {i} "
+                    "reducing tail latency and improving CPU efficiency."
+                    for i in range(1, 10)
+                ],
+            ),
+            TailoredExperienceSection(
+                organization="EdgeNet Corp",
+                role="Software Engineer",
+                period="2018 - 2021",
+                bullets=[
+                    f"Built automated packet regression and telemetry validation suite {i}."
+                    for i in range(1, 5)
+                ],
+            ),
+        ],
+        education_lines=["M.Sc. Electrical and Computer Engineering"],
+        publications=["Rivera, A. Packet Scheduling on Linux. NetSys, 2020."],
+    )
+
+    sparse_res = compile_one_page_resume(
+        session_id="sess-fill-sparse",
+        content=sparse,
+        candidate_header=CandidateHeaderInput(full_name="Jane Doe"),
+        output_root=tmp_path,
+    )
+    dense_res = compile_one_page_resume(
+        session_id="sess-fill-dense",
+        content=dense,
+        candidate_header=CandidateHeaderInput(full_name="Jane Doe"),
+        output_root=tmp_path,
+    )
+
+    direct_fill, direct_rem = measure_page_fill(
+        sparse_res.pdf_path, margin_top_in=0.48, margin_bottom_in=0.46, font_pt=9.9
+    )
+    assert direct_fill == sparse_res.page_fill_ratio
+    assert direct_rem == sparse_res.remaining_pt
+    assert 0.0 < sparse_res.page_fill_ratio < dense_res.page_fill_ratio <= 1.0
+    assert sparse_res.remaining_pt > dense_res.remaining_pt >= 0.0

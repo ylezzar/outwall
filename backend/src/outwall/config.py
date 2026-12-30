@@ -109,7 +109,9 @@ class Settings(BaseSettings):
     tailor_output_dir: Path = Path("data/resumes")
     typst_bin: str = "typst"
     tailor_max_questions: int = 5
-    tailor_max_compile_attempts: int = 3
+    tailor_max_compile_attempts: int = Field(default=4, ge=1, le=10)
+    tailor_target_min_fill_ratio: float = Field(default=0.90, ge=0.0, le=1.0)
+    tailor_max_expansion_passes: int = Field(default=1, ge=0, le=3)
     resume_candidate_name: str | None = None
     resume_candidate_email: str | None = None
     resume_candidate_phone: str | None = None

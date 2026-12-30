@@ -16,6 +16,7 @@ from outwall.schemas import (
     EducationEntry,
     GapTalkingPoint,
     TailoredExperienceSection,
+    TailoredResumeContent,
     TailoredSkillGroup,
     TailorGapAnswerRecord,
 )
@@ -34,7 +35,9 @@ from outwall.scoring.providers import (
 from outwall.tailoring.prompts import (
     GAP_EXTRACTION_SYSTEM_PROMPT,
     RESUME_DRAFT_SYSTEM_PROMPT,
+    RESUME_EXPAND_SYSTEM_PROMPT,
     build_gap_extraction_prompt,
+    build_resume_expansion_prompt,
     build_tailored_resume_prompt,
     gap_extraction_json_schema,
     tailored_resume_json_schema,
@@ -462,6 +465,45 @@ class TailorLlmClient:
                 company_name=company_name,
                 dossier=dossier,
                 answers=answers,
+                resume_angle=resume_angle,
+            ),
+            schema_name="tailored_resume",
+            schema_with_additional_props=tailored_resume_json_schema(
+                include_additional_properties=True,
+                openapi_nullable=False,
+            ),
+            schema_no_additional_props=tailored_resume_json_schema(
+                include_additional_properties=False,
+                openapi_nullable=True,
+            ),
+            model_cls=TailoredResumePayload,
+        )
+
+    def expand_tailored_resume(
+        self,
+        *,
+        job: Job,
+        company_name: str,
+        dossier: ScoringDossierInput,
+        answers: list[TailorGapAnswerRecord],
+        current_content: TailoredResumeContent,
+        page_fill_ratio: float,
+        remaining_pt: float,
+        unused_inventory: dict[str, Any],
+        resume_angle: str | None = None,
+    ) -> TailoredResumePayload:
+        """Expand an underfilled 1-page resume using unused verified Dossier items."""
+        return self._invoke_with_retries(
+            system_prompt=RESUME_EXPAND_SYSTEM_PROMPT,
+            user_prompt=build_resume_expansion_prompt(
+                job=job,
+                company_name=company_name,
+                dossier=dossier,
+                answers=answers,
+                current_content=current_content,
+                page_fill_ratio=page_fill_ratio,
+                remaining_pt=remaining_pt,
+                unused_inventory=unused_inventory,
                 resume_angle=resume_angle,
             ),
             schema_name="tailored_resume",

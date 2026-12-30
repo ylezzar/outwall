@@ -24,6 +24,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
+      fonts-liberation \
       xz-utils \
     && case "${TARGETARCH:-amd64}" in \
          amd64) TYPST_ARCH="x86_64-unknown-linux-musl" ;; \

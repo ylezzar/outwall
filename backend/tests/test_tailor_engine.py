@@ -355,6 +355,7 @@ def test_confirm_dossier_learning_guardrails_and_zero_gap_auto_complete(
         tailor_provider="gemini",
         tailor_output_dir=tmp_path / "resumes",
         resume_candidate_name="Jane Doe",
+        tailor_max_expansion_passes=0,
     )
     client = httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -508,6 +509,7 @@ def test_gemini_draft_schema_uses_openapi_nullable_strings(
         tailor_provider="gemini",
         tailor_output_dir=tmp_path / "resumes",
         resume_candidate_name="Jane Doe",
+        tailor_max_expansion_passes=0,
     )
     client = httpx.Client(transport=httpx.MockTransport(handler))
     session = create_tailor_session(
@@ -675,3 +677,495 @@ def test_confirmed_skill_merges_into_existing_group_without_extra_category() -> 
         payload_without_go, dossier, [confirmed_rust]
     )
     assert guarded_forbidden.skill_groups == payload_without_go.skill_groups
+
+
+def _seed_rich_job_and_dossier(db: Session) -> tuple[Job, str]:
+    from outwall.schemas import VerifiedFact
+
+    seed_defaults(db)
+    job = Job(
+        company_id="cloudflare",
+        external_id="tailor-expand-1",
+        title="Senior Software Engineer - Linux Performance",
+        location_raw="Toronto, ON",
+        locations_json=["Toronto, ON"],
+        url="https://boards.greenhouse.io/cloudflare/jobs/tailor-expand-1",
+        description_text=(
+            "Optimize high-throughput C/C++ Linux networking systems using perf, eBPF, "
+            "DPDK, multithreading, lock-free queues, TCP/IP, UDP, and Wireshark."
+        ),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+
+    upsert_dossier(
+        db,
+        "local-default",
+        DossierUpsertRequest(
+            headline="Senior C++ Linux Performance Engineer",
+            summary="6 years building carrier-grade multithreaded Linux networking systems.",
+            work_authorization=WorkAuthorization(
+                canadian_citizen=True,
+                canada_work_authorized=True,
+            ),
+            role_archetypes=[RoleArchetype(name="Systems & Performance", priority=10)],
+            skills=[
+                SkillCategory(category="Languages", items=["C++", "Python", "Bash", "CMake"]),
+                SkillCategory(
+                    category="Dataplane",
+                    items=["DPDK", "eBPF", "perf", "GDB", "Wireshark", "gRPC", "TCP/IP"],
+                ),
+            ],
+            verified_skills=[
+                "C++",
+                "Python",
+                "Bash",
+                "CMake",
+                "DPDK",
+                "eBPF",
+                "perf",
+                "GDB",
+                "Wireshark",
+                "gRPC",
+                "TCP/IP",
+            ],
+            experience_highlights=[
+                ExperienceHighlight(
+                    organization="CoreNet Labs",
+                    role="Senior Software Developer",
+                    location="Ottawa, ON",
+                    period="Sep 2022 - Nov 2026",
+                    highlights=[
+                        "Saved 3 CPU cores via DPDK eventdev atomic scheduling and inline crypto.",
+                        "Raised throughput by 50% (3 to 4.5 Gbps) with SO_REUSEPORT and eBPF.",
+                        "Eliminated leaks and double frees across DPDK mbuf pools in CI.",
+                        "Led a team of 10 engineers delivering 4 releases as product owner.",
+                    ],
+                    technologies=["C++", "DPDK", "eBPF", "perf", "gRPC"],
+                )
+            ],
+            verified_facts=[
+                VerifiedFact(
+                    category="experience_fact",
+                    statement=(
+                        "Patched DPDK with 32-byte aligned mbuf dynamic fields for lock-free "
+                        "per-allocation stack trace diagnostics."
+                    ),
+                    tags=["DPDK", "lock-free"],
+                )
+            ],
+            non_experience_guardrails=[
+                NonExperienceGuardrail(
+                    skill="Rust",
+                    keywords=["Rust"],
+                    reason="No production Rust experience",
+                    do_not_claim=True,
+                    do_not_ask_again=True,
+                )
+            ],
+        ),
+    )
+    return job, "local-default"
+
+
+def test_underfilled_baseline_runs_single_expansion_pass_and_enforces_guardrails(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    from pypdf import PdfReader
+
+    job, user_id = _seed_rich_job_and_dossier(db_session)
+    call_log: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_text = body["systemInstruction"]["parts"][0]["text"]
+        user_text = body["contents"][0]["parts"][0]["text"]
+        if "Identify up to 8 high-impact" in sys_text:
+            call_log.append(("extract", user_text))
+            payload: dict[str, Any] = {
+                "gaps": [
+                    {
+                        "skill": "IPv6",
+                        "importance": "medium",
+                        "jd_context": "IPv6 networking",
+                        "question": "Have you used IPv6?",
+                    },
+                    {
+                        "skill": "PCAP",
+                        "importance": "medium",
+                        "jd_context": "PCAP capture tooling",
+                        "question": "Have you used PCAP?",
+                    },
+                ]
+            }
+        elif "unused whitespace" in sys_text:
+            call_log.append(("expand", user_text))
+            # Include both valid unused Dossier content AND forbidden/fabricated items
+            # to prove guardrails sanitize expanded drafts before PDF compilation.
+            payload = {
+                "headline": "Senior C++ Linux Performance Engineer",
+                "summary": (
+                    "Senior C++ engineer building carrier-grade Linux networking systems. "
+                    "Authored Rust kernel drivers."
+                ),
+                "skill_groups": [
+                    {"category": "Languages", "items": ["C++", "Python", "Bash", "CMake", "Rust"]},
+                    {
+                        "category": "Dataplane & Diagnostics",
+                        "items": ["DPDK", "eBPF", "perf", "GDB", "Wireshark", "gRPC", "IPv6"],
+                    },
+                ],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Software Developer",
+                        "location": "Ottawa, ON",
+                        "period": "Sep 2022 - Nov 2026",
+                        "bullets": [
+                            "Saved 3 CPU cores via DPDK eventdev atomic scheduling and "
+                            "inline crypto.",
+                            "Raised throughput by 50% (3 to 4.5 Gbps) with SO_REUSEPORT "
+                            "and eBPF.",
+                            "Eliminated leaks and double frees across DPDK mbuf pools in CI.",
+                            "Patched DPDK with 32-byte aligned mbuf dynamic fields for "
+                            "lock-free per-allocation stack trace diagnostics.",
+                            "Led a team of 10 engineers delivering 4 releases as product owner.",
+                            "Used PCAP to speed packet triage by 99% across 500 servers.",
+                            "Migrated stack to Rust for lower memory overhead.",
+                        ],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++", "DPDK", "eBPF", "perf", "Wireshark"],
+                "gap_talking_points": [],
+            }
+        else:
+            call_log.append(("draft", user_text))
+            payload = {
+                "headline": "Senior C++ Linux Performance Engineer",
+                "summary": "C++ Linux systems engineer.",
+                "skill_groups": [{"category": "Languages", "items": ["C++", "DPDK"]}],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Software Developer",
+                        "location": "Ottawa, ON",
+                        "period": "Sep 2022 - Nov 2026",
+                        "bullets": [
+                            "Saved 3 CPU cores via DPDK eventdev atomic scheduling and "
+                            "inline crypto."
+                        ],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++", "DPDK"],
+                "gap_talking_points": [],
+            }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        tailor_provider="gemini",
+        tailor_output_dir=tmp_path / "resumes",
+        resume_candidate_name="Alex Rivera",
+        resume_candidate_email="secret.pii@example.com",
+        tailor_target_min_fill_ratio=0.90,
+        tailor_max_expansion_passes=1,
+    )
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    s = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s.status == "awaiting_gap_answers"
+
+    s = confirm_tailor_session(
+        db_session,
+        user_id=user_id,
+        session_id=s.id,
+        payload=TailorSessionConfirmRequest(
+            answers=[
+                TailorGapAnswerInput(question_id="gap-1", status="adjacent"),
+                TailorGapAnswerInput(question_id="gap-2", status="confirmed", user_context=""),
+            ]
+        ),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s.status == "completed"
+    assert s.page_count == 1
+    assert [kind for kind, _ in call_log] == ["extract", "draft", "expand"]
+
+    expand_prompt = call_log[2][1]
+    assert "Layout Fill Feedback" in expand_prompt
+    assert "remaining_pt" in expand_prompt
+    assert "Unused Verified Dossier Inventory" in expand_prompt
+    assert "Wireshark" in expand_prompt
+    assert "32-byte aligned" in expand_prompt
+    assert "secret.pii@example.com" not in expand_prompt
+    assert "Alex Rivera" not in expand_prompt
+
+    content_dump = json.dumps(s.tailored_content_json)
+    assert "Wireshark" in content_dump
+    assert "32-byte aligned" in content_dump
+    assert "product owner" in content_dump
+    assert "Rust" not in content_dump
+    assert "IPv6" not in content_dump
+    assert "99%" not in content_dump
+    assert "500 servers" not in content_dump
+
+    pdf_text = PdfReader(str(s.pdf_path)).pages[0].extract_text() or ""
+    assert "Wireshark" in pdf_text
+    assert "32-byte aligned" in pdf_text
+    assert "Rust" not in pdf_text
+    assert "IPv6" not in pdf_text
+    assert "99%" not in pdf_text
+
+
+@pytest.mark.parametrize("failure_mode", ["llm_error", "non_improving", "bullet_drop_overflow"])
+def test_expansion_failure_or_rejection_falls_back_to_baseline_one_page_pdf(
+    db_session: Session,
+    tmp_path: Path,
+    failure_mode: str,
+) -> None:
+    from pypdf import PdfReader
+
+    job, user_id = _seed_rich_job_and_dossier(db_session)
+    call_kinds: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_text = body["systemInstruction"]["parts"][0]["text"]
+        if "Identify up to 8 high-impact" in sys_text:
+            call_kinds.append("extract")
+            payload: dict[str, Any] = {"gaps": []}
+        elif "unused whitespace" in sys_text:
+            call_kinds.append("expand")
+            if failure_mode == "llm_error":
+                return httpx.Response(500, json={"error": {"message": "upstream failure"}})
+            if failure_mode == "non_improving":
+                payload = {
+                    "headline": "Senior C++ Linux Performance Engineer",
+                    "summary": "C++ Linux systems engineer.",
+                    "skill_groups": [{"category": "Languages", "items": ["C++"]}],
+                    "experience_sections": [
+                        {
+                            "organization": "CoreNet Labs",
+                            "role": "Senior Software Developer",
+                            "location": "Ottawa, ON",
+                            "period": "Sep 2022 - Nov 2026",
+                            "bullets": ["Baseline marker bullet."],
+                        }
+                    ],
+                    "education_lines": [],
+                    "matched_keywords": ["C++"],
+                    "gap_talking_points": [],
+                }
+            else:
+                huge_bullets = [
+                    f"Expanded overflow bullet {i} describing extensive kernel-bypass "
+                    "dataplane tuning, multi-core scheduling, telemetry, and packet inspection."
+                    for i in range(1, 25)
+                ]
+                payload = {
+                    "headline": "Senior C++ Linux Performance Engineer",
+                    "summary": " ".join(["Expanded verbose summary text."] * 10),
+                    "skill_groups": [
+                        {"category": "Languages", "items": ["C++", "Python", "DPDK", "eBPF"]}
+                    ],
+                    "experience_sections": [
+                        {
+                            "organization": "CoreNet Labs",
+                            "role": "Senior Software Developer",
+                            "location": "Ottawa, ON",
+                            "period": "Sep 2022 - Nov 2026",
+                            "bullets": huge_bullets,
+                        },
+                        {
+                            "organization": "CoreNet Labs",
+                            "role": "Senior Software Developer",
+                            "location": "Ottawa, ON",
+                            "period": "Sep 2022 - Nov 2026",
+                            "bullets": huge_bullets,
+                        },
+                    ],
+                    "education_lines": [],
+                    "matched_keywords": ["C++"],
+                    "gap_talking_points": [],
+                }
+        else:
+            call_kinds.append("draft")
+            payload = {
+                "headline": "Senior C++ Linux Performance Engineer",
+                "summary": "C++ Linux systems engineer.",
+                "skill_groups": [{"category": "Languages", "items": ["C++"]}],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Software Developer",
+                        "location": "Ottawa, ON",
+                        "period": "Sep 2022 - Nov 2026",
+                        "bullets": ["Baseline marker bullet."],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++"],
+                "gap_talking_points": [],
+            }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    settings = Settings(
+        gemini_api_key="test-gemini-key",
+        tailor_provider="gemini",
+        tailor_output_dir=tmp_path / "resumes",
+        resume_candidate_name="Alex Rivera",
+        tailor_target_min_fill_ratio=0.90,
+        tailor_max_expansion_passes=1,
+        scoring_max_retries=0,
+    )
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    s = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(),
+        settings=settings,
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+
+    assert s.status == "completed"
+    assert s.page_count == 1
+    assert call_kinds == ["extract", "draft", "expand"]
+    assert s.tailored_content_json["experience_sections"][0]["bullets"] == [
+        "Baseline marker bullet."
+    ]
+    assert s.pdf_path is not None and Path(s.pdf_path).is_file()
+    reader = PdfReader(str(s.pdf_path))
+    assert len(reader.pages) == 1
+    pdf_text = reader.pages[0].extract_text() or ""
+    assert "Baseline marker bullet." in pdf_text
+    assert "Expanded overflow bullet" not in pdf_text
+
+
+def test_sparse_dossier_and_disabled_setting_skip_expansion_call(
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    job, user_id = _seed_rich_job_and_dossier(db_session)
+    call_kinds: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        sys_text = body["systemInstruction"]["parts"][0]["text"]
+        if "Identify up to 8 high-impact" in sys_text:
+            call_kinds.append("extract")
+            payload: dict[str, Any] = {"gaps": []}
+        elif "unused whitespace" in sys_text:
+            call_kinds.append("expand")
+            payload = {}
+        else:
+            call_kinds.append("draft")
+            payload = {
+                "headline": "Senior C++ Linux Performance Engineer",
+                "summary": "C++ Linux systems engineer.",
+                "skill_groups": [
+                    {
+                        "category": "All Skills",
+                        "items": [
+                            "C++", "Python", "Bash", "CMake", "DPDK",
+                            "eBPF", "perf", "GDB", "Wireshark", "gRPC", "TCP/IP",
+                        ],
+                    }
+                ],
+                "experience_sections": [
+                    {
+                        "organization": "CoreNet Labs",
+                        "role": "Senior Software Developer",
+                        "location": "Ottawa, ON",
+                        "period": "Sep 2022 - Nov 2026",
+                        "bullets": [
+                            "Saved 3 CPU cores via DPDK eventdev atomic scheduling and "
+                            "inline crypto.",
+                            "Raised throughput by 50% (3 to 4.5 Gbps) with SO_REUSEPORT "
+                            "and eBPF.",
+                            "Eliminated leaks and double frees across DPDK mbuf pools in CI.",
+                            "Led a team of 10 engineers delivering 4 releases as product owner.",
+                            "Patched DPDK with 32-byte aligned mbuf dynamic fields for "
+                            "lock-free per-allocation stack trace diagnostics.",
+                        ],
+                    }
+                ],
+                "education_lines": [],
+                "matched_keywords": ["C++", "DPDK"],
+                "gap_talking_points": [],
+            }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    # (a) All Dossier material already used -> skip expansion even with default max_passes=1
+    s1 = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(),
+        settings=Settings(
+            gemini_api_key="test-gemini-key",
+            tailor_provider="gemini",
+            tailor_output_dir=tmp_path / "resumes",
+            resume_candidate_name="Alex Rivera",
+            tailor_target_min_fill_ratio=0.99,
+            tailor_max_expansion_passes=1,
+        ),
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s1.status == "completed"
+    assert call_kinds == ["extract", "draft"]
+
+    # (b) Explicit tailor_max_expansion_passes=0 skips expansion even when Dossier has unused items
+    call_kinds.clear()
+    upsert_dossier(
+        db_session,
+        user_id,
+        DossierUpsertRequest(
+            headline="Systems Engineer",
+            skills=[SkillCategory(category="Core", items=["C++", "Wireshark", "gRPC"])],
+            verified_skills=["C++", "Wireshark", "gRPC"],
+        ),
+    )
+    s2 = create_tailor_session(
+        db_session,
+        user_id=user_id,
+        job_id=job.id,
+        payload=TailorSessionCreateRequest(),
+        settings=Settings(
+            gemini_api_key="test-gemini-key",
+            tailor_provider="gemini",
+            tailor_output_dir=tmp_path / "resumes",
+            resume_candidate_name="Alex Rivera",
+            tailor_target_min_fill_ratio=0.99,
+            tailor_max_expansion_passes=0,
+        ),
+        http_client=client,
+        sleep_fn=lambda _s: None,
+    )
+    assert s2.status == "completed"
+    assert call_kinds == ["extract", "draft"]
