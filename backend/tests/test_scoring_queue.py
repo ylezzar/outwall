@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from outwall.config import Settings
+from outwall.config import Settings, get_settings
 from outwall.connectors import PoliteHttpClient
 from outwall.database import Base, create_db_engine, create_session_factory
 from outwall.main import create_app
@@ -526,6 +526,8 @@ def test_single_flight_lease_pause_resume_retry_and_stale_recovery(
 
     monkeypatch.setenv("OUTWALL_SCORER_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("OUTWALL_SCORING_FALLBACK_CHAIN", "")
+    get_settings.cache_clear()
     app = create_app(database_url=db_url, enable_background_workers=False)
     with TestClient(app) as client:
         paused_resp = client.post("/api/v1/scoring/queue/pause")
@@ -825,6 +827,8 @@ def test_manual_expedition_enqueues_deferred_and_skips_failed_items(
     db_url = f"sqlite+pysqlite:///{tmp_path / 'manual_deferred.db'}"
     monkeypatch.setenv("OUTWALL_SCORER_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("OUTWALL_SCORING_FALLBACK_CHAIN", "")
+    get_settings.cache_clear()
 
     polite = PoliteHttpClient(
         transport=httpx.MockTransport(ats_handler),
@@ -927,6 +931,8 @@ def test_enqueue_jobs_resets_attempts_on_failed_and_completed_items(
 
     monkeypatch.setenv("OUTWALL_SCORER_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("OUTWALL_SCORING_FALLBACK_CHAIN", "")
+    get_settings.cache_clear()
     app = create_app(database_url=db_url, enable_background_workers=False)
     with TestClient(app) as client:
         resp = client.post("/api/v1/scoring/score-all")
