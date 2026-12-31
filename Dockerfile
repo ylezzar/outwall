@@ -13,6 +13,7 @@ ARG TYPST_VERSION=0.13.1
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    TYPST_FONT_PATHS=/usr/share/fonts \
     OUTWALL_STATIC_DIR=/app/static \
     OUTWALL_SEED_FILE=/app/backend/seed/defaults.json \
     OUTWALL_TAILOR_OUTPUT_DIR=/app/data/resumes \
@@ -21,9 +22,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
+      fonts-liberation \
       xz-utils \
     && case "${TARGETARCH:-amd64}" in \
          amd64) TYPST_ARCH="x86_64-unknown-linux-musl" ;; \
