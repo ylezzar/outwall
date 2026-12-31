@@ -13,6 +13,7 @@ ARG TYPST_VERSION=0.13.1
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    TYPST_FONT_PATHS=/usr/share/fonts \
     OUTWALL_STATIC_DIR=/app/static \
     OUTWALL_SEED_FILE=/app/backend/seed/defaults.json \
     OUTWALL_TAILOR_OUTPUT_DIR=/app/data/resumes \

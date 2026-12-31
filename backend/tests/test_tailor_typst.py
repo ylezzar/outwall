@@ -359,9 +359,19 @@ def test_slight_overflow_compacts_typography_before_dropping_bullets(tmp_path: P
     assert result.page_count == 1
     assert result.compile_attempts == 2
     assert result.dropped_bullets is False
+    assert result.page_fill_ratio >= 0.92
     assert len(result.rendered_content.experience_sections[0].bullets) == 15
     assert len(result.rendered_content.experience_sections[1].bullets) == 5
-    extracted = PdfReader(str(result.pdf_path)).pages[0].extract_text() or ""
+    import json
+
+    resume_data = json.loads(
+        (tmp_path / "sess-typography-compact" / "resume_data.json").read_text(encoding="utf-8")
+    )
+    font_pt = float(resume_data["layout"]["font_pt"])
+    assert 9.4 < font_pt < 9.9
+    reader = PdfReader(str(result.pdf_path))
+    assert len(reader.pages) == 1
+    extracted = reader.pages[0].extract_text() or ""
     assert "milestone 15" in extracted
     assert "service 5" in extracted
 

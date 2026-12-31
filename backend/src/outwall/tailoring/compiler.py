@@ -131,6 +131,43 @@ _COMPACTION_LEVELS: tuple[dict[str, Any], ...] = (
 )
 
 
+_LAYOUT_NUMERIC_KEYS: tuple[str, ...] = (
+    "font_pt",
+    "margin_x_in",
+    "margin_top_in",
+    "margin_bottom_in",
+    "leading_em",
+    "par_spacing_em",
+    "bullet_spacing_em",
+    "header_below_em",
+    "section_above_em",
+    "section_below_em",
+    "skill_gap_em",
+    "subline_gap_em",
+    "role_first_above_em",
+    "role_next_above_em",
+    "role_below_em",
+    "edu_above_em",
+    "edu_below_em",
+)
+_TYPOGRAPHY_REFINE_TARGET_FILL = 0.94
+_TYPOGRAPHY_REFINE_STEPS = 3
+
+
+def _interpolate_layout(
+    lo_level: dict[str, Any],
+    hi_level: dict[str, Any],
+    t: float,
+) -> dict[str, Any]:
+    """Linearly interpolate numeric typography keys between overflowing and fitting levels."""
+    blended = dict(hi_level)
+    for key in _LAYOUT_NUMERIC_KEYS:
+        lo_val = float(lo_level[key])
+        hi_val = float(hi_level[key])
+        blended[key] = round(lo_val + (hi_val - lo_val) * t, 3)
+    return blended
+
+
 def _select_compaction_levels(max_attempts: int) -> list[dict[str, Any]]:
     """Select compaction levels ensuring level 0 and the most compact level are included."""
     total = len(_COMPACTION_LEVELS)
@@ -407,6 +444,49 @@ def _header_payload(header: CandidateHeaderInput) -> dict[str, Any]:
     }
 
 
+def _compile_once(
+    *,
+    typst_bin: str,
+    typst_path: Path,
+    pdf_path: Path,
+    data_path: Path,
+    header_json: dict[str, Any],
+    content: TailoredResumeContent,
+    level: dict[str, Any],
+) -> tuple[PdfReader, TailoredResumeContent, bool]:
+    """Write resume_data.json for level and run Typst once."""
+    rendered_content, dropped_bullets = _compact_content(content, level)
+    payload = _normalize_payload(
+        {
+            "layout": level,
+            "header": header_json,
+            "content": rendered_content.model_dump(mode="json"),
+        }
+    )
+    data_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    try:
+        proc = subprocess.run(
+            [typst_bin, "compile", str(typst_path), str(pdf_path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise TypstCompileError(
+            f"Typst CLI '{typst_bin}' not found. Install Typst to compile 1-page PDFs."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise TypstCompileError("Typst PDF compilation timed out after 15s.") from exc
+
+    if proc.returncode != 0:
+        err_msg = (proc.stderr or proc.stdout or "Unknown Typst compile error").strip()
+        raise TypstCompileError(f"Typst compilation failed: {err_msg}")
+
+    return PdfReader(str(pdf_path)), rendered_content, dropped_bullets
+
+
 def compile_one_page_resume(
     *,
     session_id: str,
@@ -433,36 +513,15 @@ def compile_one_page_resume(
     last_page_count = 0
 
     for attempt_idx, level in enumerate(selected_levels):
-        rendered_content, dropped_bullets = _compact_content(content, level)
-        payload = _normalize_payload(
-            {
-                "layout": level,
-                "header": header_json,
-                "content": rendered_content.model_dump(mode="json"),
-            }
+        reader, rendered_content, dropped_bullets = _compile_once(
+            typst_bin=typst_bin,
+            typst_path=typst_path,
+            pdf_path=pdf_path,
+            data_path=data_path,
+            header_json=header_json,
+            content=content,
+            level=level,
         )
-        data_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-
-        try:
-            proc = subprocess.run(
-                [typst_bin, "compile", str(typst_path), str(pdf_path)],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
-        except FileNotFoundError as exc:
-            raise TypstCompileError(
-                f"Typst CLI '{typst_bin}' not found. Install Typst to compile 1-page PDFs."
-            ) from exc
-        except subprocess.TimeoutExpired as exc:
-            raise TypstCompileError("Typst PDF compilation timed out after 15s.") from exc
-
-        if proc.returncode != 0:
-            err_msg = (proc.stderr or proc.stdout or "Unknown Typst compile error").strip()
-            raise TypstCompileError(f"Typst compilation failed: {err_msg}")
-
-        reader = PdfReader(str(pdf_path))
         last_page_count = len(reader.pages)
         if last_page_count == 1:
             page_fill_ratio, remaining_pt = measure_page_fill(
@@ -471,6 +530,56 @@ def compile_one_page_resume(
                 margin_bottom_in=float(level["margin_bottom_in"]),
                 font_pt=float(level["font_pt"]),
             )
+            prev_level = selected_levels[attempt_idx - 1] if attempt_idx > 0 else None
+            if (
+                prev_level is not None
+                and not dropped_bullets
+                and prev_level["max_bullets_recent"] is None
+                and prev_level["max_bullets_older"] is None
+                and page_fill_ratio < _TYPOGRAPHY_REFINE_TARGET_FILL
+            ):
+                best_pdf = pdf_path.read_bytes()
+                best_data = data_path.read_bytes()
+                best_rendered = rendered_content
+                best_fill = page_fill_ratio
+                best_remaining = remaining_pt
+
+                lo = 0.0  # overflowing level (larger typography)
+                hi = 1.0  # fitting level (smaller typography)
+                for _ in range(_TYPOGRAPHY_REFINE_STEPS):
+                    mid = (lo + hi) / 2.0
+                    mid_level = _interpolate_layout(prev_level, level, mid)
+                    mid_reader, mid_rendered, _ = _compile_once(
+                        typst_bin=typst_bin,
+                        typst_path=typst_path,
+                        pdf_path=pdf_path,
+                        data_path=data_path,
+                        header_json=header_json,
+                        content=content,
+                        level=mid_level,
+                    )
+                    if len(mid_reader.pages) == 1:
+                        mid_fill, mid_rem = measure_page_fill(
+                            mid_reader,
+                            margin_top_in=float(mid_level["margin_top_in"]),
+                            margin_bottom_in=float(mid_level["margin_bottom_in"]),
+                            font_pt=float(mid_level["font_pt"]),
+                        )
+                        best_pdf = pdf_path.read_bytes()
+                        best_data = data_path.read_bytes()
+                        best_rendered = mid_rendered
+                        best_fill = mid_fill
+                        best_remaining = mid_rem
+                        hi = mid
+                    else:
+                        lo = mid
+
+                pdf_path.write_bytes(best_pdf)
+                data_path.write_bytes(best_data)
+                rendered_content = best_rendered
+                page_fill_ratio = best_fill
+                remaining_pt = best_remaining
+
             return CompileResult(
                 pdf_path=pdf_path,
                 typst_path=typst_path,
