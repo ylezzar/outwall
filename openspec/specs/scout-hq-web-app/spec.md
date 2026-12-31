@@ -75,7 +75,7 @@ The Expeditions view SHALL allow launching expeditions across all enabled compan
 
 #### Scenario: Launching an expedition runs ingestion and renders funnel telemetry
 - **WHEN** the user selects all enabled companies or specific companies, sets `max_batch`, and clicks `Launch Expedition`
-- **THEN** the client MUST disable duplicate submission while calling `POST /api/v1/expeditions`, and upon completion render the funnel telemetry card (`Fetched → Unseen → Territory → Pre-Filtered → Flares`) including `salary_rejected`, `queued_for_scoring`, and per-company errors
+- **THEN** the client MUST disable duplicate submission while calling `POST /api/v1/expeditions`, and upon completion MUST render the funnel telemetry card (`Fetched → Unseen → Territory → Pre-Filtered → Flares`) including `salary_rejected`, `queued_for_scoring`, and per-company errors AND immediately refetch `GET /api/v1/scoring/queue` (without waiting for the 30-second idle poll interval) so `ScoringQueueBanner` and the navigation queue indicator appear immediately when jobs are queued
 
 #### Scenario: Scoring pending flares updates expedition scoring summary
 - **WHEN** an expedition has `ready_for_flare > 0` or `pending_flare` jobs exist and the user triggers `Score Pending Flares` or `Score All Pending`
