@@ -321,7 +321,16 @@ def test_expedition_auto_enqueues_only_when_automated_and_dossier_present(
             )
             assert exp2.status_code == 201
             assert exp2.json()["new_unseen"] == 1
-            assert exp2.json()["queued_for_scoring"] == 1
+            assert exp2.json()["ready_for_flare"] == 2
+            assert exp2.json()["queued_for_scoring"] == 2
+
+            # Repeat expedition while both remain queued is idempotent
+            exp3 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["apple"], "max_batch": 10},
+            )
+            assert exp3.status_code == 201
+            assert exp3.json()["queued_for_scoring"] == 0
     finally:
         polite.close()
 
@@ -733,3 +742,331 @@ def test_partial_chunk_validation_error_salvages_scores_and_retries_omitted_solo
             assert len(seen_calls[1]) == 1
 
     engine.dispose()
+
+
+def test_manual_expedition_enqueues_deferred_and_skips_failed_items(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    search_items = [
+        {
+            "positionId": "200590001",
+            "postingTitle": "Senior Kernel Systems Engineer",
+            "locations": [
+                {
+                    "name": "Cupertino",
+                    "stateProvince": "CA",
+                    "countryName": "United States",
+                }
+            ],
+            "team": {"teamName": "Core OS"},
+            "jobSummary": "Build C++ Linux networking stack.",
+        },
+        {
+            "positionId": "200590002",
+            "postingTitle": "Staff Platform Engineer",
+            "locations": [
+                {
+                    "name": "Cupertino",
+                    "stateProvince": "CA",
+                    "countryName": "United States",
+                }
+            ],
+            "team": {"teamName": "Core OS"},
+            "jobSummary": "Build Linux kernel drivers in C++.",
+        },
+    ]
+    detail_by_id = {
+        "200590001": {
+            "res": {
+                "positionId": "200590001",
+                "postingTitle": "Senior Kernel Systems Engineer",
+                "locations": [
+                    {
+                        "name": "Cupertino",
+                        "stateProvince": "CA",
+                        "countryName": "United States",
+                    }
+                ],
+                "jobSummary": "<p>Build C++ Linux networking stack.</p>",
+                "keyQualifications": "<p>C++, Linux, eBPF, DPDK.</p>",
+            }
+        },
+        "200590002": {
+            "res": {
+                "positionId": "200590002",
+                "postingTitle": "Staff Platform Engineer",
+                "locations": [
+                    {
+                        "name": "Cupertino",
+                        "stateProvince": "CA",
+                        "countryName": "United States",
+                    }
+                ],
+                "jobSummary": "<p>Build Linux kernel drivers in C++.</p>",
+                "keyQualifications": "<p>C++, Linux, DPDK.</p>",
+            }
+        },
+    }
+    phase = {"fail_second_detail": True}
+
+    def ats_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/search":
+            body = json.loads(request.content.decode("utf-8"))
+            if body.get("page") != 1:
+                return httpx.Response(200, json={"res": {"searchResults": []}})
+            return httpx.Response(200, json={"res": {"searchResults": search_items}})
+        for pid, payload in detail_by_id.items():
+            if request.url.path == f"/api/v1/jobDetails/{pid}":
+                if pid == "200590002" and phase["fail_second_detail"]:
+                    return httpx.Response(500, json={"error": "temporary failure"})
+                return httpx.Response(200, json=payload)
+        return httpx.Response(404)
+
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'manual_deferred.db'}"
+    monkeypatch.setenv("OUTWALL_SCORER_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    polite = PoliteHttpClient(
+        transport=httpx.MockTransport(ats_handler),
+        min_interval_seconds=0.0,
+    )
+    try:
+        app = create_app(
+            database_url=db_url,
+            http_client=polite,
+            enable_background_workers=False,
+        )
+        with TestClient(app) as client:
+            client.put("/api/v1/dossier", json={"headline": "Systems Engineer"})
+
+            # Run 1: job 200590001 succeeds and is queued; job 200590002 fails detail fetch
+            exp1 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["apple"], "max_batch": 10},
+            )
+            assert exp1.status_code == 201
+            assert exp1.json()["new_unseen"] == 2
+            assert exp1.json()["ready_for_flare"] == 1
+            assert exp1.json()["queued_for_scoring"] == 1
+
+            # Mark job 200590001 queue row as failed to verify manual expedition skips it
+            session_factory = app.state.session_factory
+            with session_factory() as session:
+                failed_item = session.scalar(select(ScoringQueueItem))
+                assert failed_item is not None
+                failed_item.status = "failed"
+                failed_item.attempts = 3
+                failed_item.last_error = "Permanent validation failure"
+                failed_job_id = failed_item.job_id
+                session.commit()
+
+            # Run 2: job 200590002 detail fetch succeeds; must auto-enqueue despite existing job
+            phase["fail_second_detail"] = False
+            exp2 = client.post(
+                "/api/v1/expeditions",
+                json={"company_ids": ["apple"], "max_batch": 10},
+            )
+            assert exp2.status_code == 201
+            assert exp2.json()["new_unseen"] == 0
+            assert exp2.json()["ready_for_flare"] == 2
+            assert exp2.json()["queued_for_scoring"] == 1
+
+            with session_factory() as session:
+                items = list(session.scalars(select(ScoringQueueItem)).all())
+                by_job = {item.job_id: item for item in items}
+                assert len(by_job) == 2
+                assert by_job[failed_job_id].status == "failed"
+                assert by_job[failed_job_id].attempts == 3
+                other_items = [i for jid, i in by_job.items() if jid != failed_job_id]
+                assert len(other_items) == 1
+                assert other_items[0].status == "queued"
+    finally:
+        polite.close()
+
+
+def test_enqueue_jobs_resets_attempts_on_failed_and_completed_items(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'reset_attempts.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    now = datetime(2026, 12, 16, 20, 0, 0, tzinfo=UTC)
+
+    with session_factory() as session:
+        jids = _seed_dossier_and_jobs(session, 2)
+        enqueue_jobs(session, user_id="local-default", job_ids=jids, now=now)
+        item0 = session.scalar(select(ScoringQueueItem).where(ScoringQueueItem.job_id == jids[0]))
+        item1 = session.scalar(select(ScoringQueueItem).where(ScoringQueueItem.job_id == jids[1]))
+        assert item0 is not None and item1 is not None
+        item0.status = "failed"
+        item0.attempts = 3
+        item0.last_error = "Bad JSON"
+        item1.status = "completed"
+        item1.attempts = 2
+        item1.last_error = "Old note"
+        session.commit()
+
+        # include_failed=False re-queues completed row (resetting attempts) but skips failed
+        count_auto = enqueue_jobs(
+            session,
+            user_id="local-default",
+            job_ids=jids,
+            now=now,
+            include_failed=False,
+        )
+        assert count_auto == 1
+        session.refresh(item0)
+        session.refresh(item1)
+        assert item0.status == "failed"
+        assert item0.attempts == 3
+        assert item1.status == "queued"
+        assert item1.attempts == 0
+        assert item1.last_error is None
+        assert item1.next_attempt_at is None
+
+    monkeypatch.setenv("OUTWALL_SCORER_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    app = create_app(database_url=db_url, enable_background_workers=False)
+    with TestClient(app) as client:
+        resp = client.post("/api/v1/scoring/score-all")
+        assert resp.status_code == 202
+        assert resp.json()["enqueued_count"] == 1
+
+    with session_factory() as session:
+        item0_after = session.scalar(
+            select(ScoringQueueItem).where(ScoringQueueItem.job_id == jids[0])
+        )
+        assert item0_after is not None
+        assert item0_after.status == "queued"
+        assert item0_after.attempts == 0
+        assert item0_after.last_error is None
+        assert item0_after.next_attempt_at is None
+    engine.dispose()
+
+
+def test_solo_chunk_validation_error_retries_with_backoff_and_caps_at_3(
+    tmp_path: Path,
+) -> None:
+    # Case 1: Fails validation on attempts 1 and 2, succeeds on attempt 3
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'solo_retry_ok.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    with session_factory() as session:
+        jids = _seed_dossier_and_jobs(session, 1)
+        enqueue_jobs(session, user_id="local-default", job_ids=jids)
+
+    now_box = [datetime(2026, 12, 16, 21, 0, 0, tzinfo=UTC)]
+    calls = {"n": 0}
+
+    def retry_then_ok(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "not-json"}]}}]},
+            )
+        return _gemini_ok_response(_extract_job_ids_from_gemini_body(request))
+
+    settings = Settings(
+        database_url=db_url,
+        scorer_provider="gemini",
+        gemini_api_key="g-key",
+        scoring_chunk_size=1,
+        scoring_backoff_base_seconds=1.0,
+        scoring_rpm=0,
+    )
+    with httpx.Client(transport=httpx.MockTransport(retry_then_ok)) as llm_client:
+        worker = ScoringWorker(
+            session_factory=session_factory,
+            settings=settings,
+            llm_http_client=llm_client,
+            clock_fn=lambda: now_box[0],
+            sleep_fn=lambda _s: None,
+        )
+        # Attempt 1 -> queued with 1s backoff
+        assert worker.run_once(now=now_box[0]) is True
+        with session_factory() as session:
+            item = session.scalar(select(ScoringQueueItem))
+            assert item is not None
+            assert item.status == "queued"
+            assert item.attempts == 1
+            assert item.next_attempt_at is not None
+            assert item.next_attempt_at.replace(tzinfo=UTC) == now_box[0] + timedelta(
+                seconds=1
+            )
+
+        # Before backoff elapses -> skipped
+        assert worker.run_once(now=now_box[0] + timedelta(milliseconds=500)) is False
+        assert calls["n"] == 1
+
+        # Attempt 2 -> queued with 2s backoff
+        now_box[0] = now_box[0] + timedelta(seconds=1)
+        assert worker.run_once(now=now_box[0]) is True
+        with session_factory() as session:
+            item = session.scalar(select(ScoringQueueItem))
+            assert item is not None
+            assert item.status == "queued"
+            assert item.attempts == 2
+            assert item.next_attempt_at is not None
+            assert item.next_attempt_at.replace(tzinfo=UTC) == now_box[0] + timedelta(
+                seconds=2
+            )
+
+        # Attempt 3 -> succeeds
+        now_box[0] = now_box[0] + timedelta(seconds=2)
+        assert worker.run_once(now=now_box[0]) is True
+        with session_factory() as session:
+            item = session.scalar(select(ScoringQueueItem))
+            state = session.scalar(select(UserJobState))
+            assert item is not None and item.status == "completed"
+            assert item.attempts == 3
+            assert state is not None and state.triage_status == "scored"
+    engine.dispose()
+
+    # Case 2: Fails validation on all 3 attempts -> permanently failed
+    db_url_fail = f"sqlite+pysqlite:///{tmp_path / 'solo_retry_fail.db'}"
+    engine_fail = create_db_engine(db_url_fail)
+    Base.metadata.create_all(engine_fail)
+    sf_fail = create_session_factory(engine_fail)
+    with sf_fail() as session:
+        jids_fail = _seed_dossier_and_jobs(session, 1)
+        enqueue_jobs(session, user_id="local-default", job_ids=jids_fail)
+
+    def always_bad(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "{bad"}]}}]},
+        )
+
+    t0 = datetime(2026, 12, 16, 22, 0, 0, tzinfo=UTC)
+    settings_fail = Settings(
+        database_url=db_url_fail,
+        scorer_provider="gemini",
+        gemini_api_key="g-key",
+        scoring_chunk_size=1,
+        scoring_backoff_base_seconds=1.0,
+        scoring_rpm=0,
+    )
+    with httpx.Client(transport=httpx.MockTransport(always_bad)) as llm_client:
+        worker_fail = ScoringWorker(
+            session_factory=sf_fail,
+            settings=settings_fail,
+            llm_http_client=llm_client,
+            clock_fn=lambda: t0,
+            sleep_fn=lambda _s: None,
+        )
+        assert worker_fail.run_once(now=t0) is True
+        assert worker_fail.run_once(now=t0 + timedelta(seconds=1)) is True
+        assert worker_fail.run_once(now=t0 + timedelta(seconds=3)) is True
+
+    with sf_fail() as session:
+        item = session.scalar(select(ScoringQueueItem))
+        ws = session.get(ScoringWorkerState, "local-default")
+        assert item is not None
+        assert item.status == "failed"
+        assert item.attempts == 3
+        assert item.next_attempt_at is None
+        assert ws is not None and ws.failed_in_run == 1
+    engine_fail.dispose()

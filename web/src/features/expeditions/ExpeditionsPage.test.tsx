@@ -246,4 +246,63 @@ describe("ExpeditionsPage", () => {
     expect(await screen.findByText(/Background Scoring Active/i)).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/scoring/score-all")).toBe(true);
   });
+
+  it("refetches scoring queue immediately after launching an expedition", async () => {
+    const user = userEvent.setup();
+    let queueState = structuredClone(mockScoringQueueIdle);
+    let queueFetches = 0;
+    let queueFetchesAfterLaunch = 0;
+    let launched = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.toString(),
+          "http://localhost",
+        );
+        const method = (init?.method ?? "GET").toUpperCase();
+
+        if (url.pathname === "/api/v1/companies" && method === "GET") {
+          return jsonResp(mockCompanies);
+        }
+        if (url.pathname === "/api/v1/expeditions" && method === "GET") {
+          return jsonResp(mockExpeditions);
+        }
+        if (url.pathname === "/api/v1/jobs" && method === "GET") {
+          return jsonResp({ total: launched ? 5 : 0, limit: 1, offset: 0, items: [] });
+        }
+        if (url.pathname === "/api/v1/scoring/queue" && method === "GET") {
+          queueFetches += 1;
+          if (launched) {
+            queueFetchesAfterLaunch += 1;
+          }
+          return jsonResp(queueState);
+        }
+        if (url.pathname === "/api/v1/expeditions" && method === "POST") {
+          launched = true;
+          queueState = structuredClone(mockScoringQueueRunning);
+          return jsonResp(
+            {
+              ...mockExpeditions[0],
+              id: "exp-auto-queue",
+              queued_for_scoring: 5,
+            },
+            201,
+          );
+        }
+        return jsonResp({ detail: "Not found" }, 404);
+      }),
+    );
+
+    renderWithProviders(<ExpeditionsPage />);
+    expect(await screen.findByText("120")).toBeInTheDocument();
+    expect(queueFetches).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Background Scoring Active/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Launch Expedition/i }));
+
+    await waitFor(() => expect(queueFetchesAfterLaunch).toBeGreaterThanOrEqual(1));
+    expect(await screen.findByText(/Background Scoring Active/i)).toBeInTheDocument();
+  });
 });
