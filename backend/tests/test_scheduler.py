@@ -402,3 +402,206 @@ def test_scheduler_preserves_mid_run_schedule_updates(
     finally:
         polite.close()
     engine.dispose()
+
+
+def test_scheduler_enqueues_deferred_job_resolving_to_pending_flare(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'sched_deferred.db'}"
+    engine = create_db_engine(db_url)
+    Base.metadata.create_all(engine)
+    session_factory = create_session_factory(engine)
+    now = datetime(2026, 12, 16, 13, 0, 0, tzinfo=UTC)
+
+    with session_factory() as session:
+        seed_defaults(session)
+        session.add(Dossier(user_id="local-default", headline="Systems Engineer"))
+        # Untouched pre-existing pending_flare backlog job (not returned by ATS search)
+        pre_job = Job(
+            id="pre-backlog-sched",
+            company_id="apple",
+            external_id="200570001",
+            title="Existing Backlog Role",
+            location_raw="Cupertino, CA",
+            locations_json=["Cupertino, CA"],
+            url="https://jobs.apple.com/en-us/details/200570001",
+        )
+        # Job whose catalog row already exists from Run 1 but landed in filtered_keywords
+        deferred_job = Job(
+            id="deferred-job-1",
+            company_id="apple",
+            external_id="200570002",
+            title="Deferred Kernel Engineer",
+            location_raw="Cupertino, CA",
+            locations_json=["Cupertino, CA"],
+            url="https://jobs.apple.com/en-us/details/200570002",
+        )
+        # Job with an existing failed queue row (must NOT be auto-requeued)
+        failed_job = Job(
+            id="failed-job-1",
+            company_id="apple",
+            external_id="200570003",
+            title="Previously Failed Kernel Role",
+            location_raw="Cupertino, CA",
+            locations_json=["Cupertino, CA"],
+            url="https://jobs.apple.com/en-us/details/200570003",
+        )
+        session.add_all([pre_job, deferred_job, failed_job])
+        session.flush()
+        session.add_all(
+            [
+                UserJobState(
+                    user_id="local-default",
+                    job_id="pre-backlog-sched",
+                    pre_score=70,
+                    salary_status="unlisted",
+                    triage_status="pending_flare",
+                ),
+                UserJobState(
+                    user_id="local-default",
+                    job_id="deferred-job-1",
+                    pre_score=0,
+                    salary_status="unlisted",
+                    triage_status="filtered_keywords",
+                    filter_reason="pre_score_below_3",
+                ),
+                UserJobState(
+                    user_id="local-default",
+                    job_id="failed-job-1",
+                    pre_score=0,
+                    salary_status="unlisted",
+                    triage_status="filtered_keywords",
+                    filter_reason="pre_score_below_3",
+                ),
+                ScoringQueueItem(
+                    user_id="local-default",
+                    job_id="failed-job-1",
+                    status="failed",
+                    priority_score=50,
+                    attempts=3,
+                    last_error="Validation error",
+                ),
+            ]
+        )
+        sched = session.scalar(
+            select(UserSchedule).where(UserSchedule.user_id == "local-default")
+        )
+        assert sched is not None
+        sched.enabled = True
+        sched.company_ids_json = ["apple"]
+        sched.next_run_at = now
+        session.commit()
+
+    def ats_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/search":
+            body = json.loads(request.content.decode("utf-8"))
+            if body.get("page") != 1:
+                return httpx.Response(200, json={"res": {"searchResults": []}})
+            return httpx.Response(
+                200,
+                json={
+                    "res": {
+                        "searchResults": [
+                            {
+                                "positionId": "200570002",
+                                "postingTitle": "Deferred Kernel Engineer",
+                                "locations": [
+                                    {
+                                        "name": "Cupertino",
+                                        "stateProvince": "CA",
+                                        "countryName": "United States",
+                                    }
+                                ],
+                                "team": {"teamName": "Core OS"},
+                                "jobSummary": "C++ Linux DPDK eBPF networking.",
+                            },
+                            {
+                                "positionId": "200570003",
+                                "postingTitle": "Previously Failed Kernel Role",
+                                "locations": [
+                                    {
+                                        "name": "Cupertino",
+                                        "stateProvince": "CA",
+                                        "countryName": "United States",
+                                    }
+                                ],
+                                "team": {"teamName": "Core OS"},
+                                "jobSummary": "C++ Linux DPDK eBPF networking.",
+                            },
+                        ]
+                    }
+                },
+            )
+        if request.url.path == "/api/v1/jobDetails/200570002":
+            return httpx.Response(
+                200,
+                json={
+                    "res": {
+                        "positionId": "200570002",
+                        "postingTitle": "Deferred Kernel Engineer",
+                        "locations": [
+                            {
+                                "name": "Cupertino",
+                                "stateProvince": "CA",
+                                "countryName": "United States",
+                            }
+                        ],
+                        "jobSummary": "<p>Build C++ Linux networking.</p>",
+                        "keyQualifications": "<p>C++, Linux, DPDK, eBPF.</p>",
+                    }
+                },
+            )
+        if request.url.path == "/api/v1/jobDetails/200570003":
+            return httpx.Response(
+                200,
+                json={
+                    "res": {
+                        "positionId": "200570003",
+                        "postingTitle": "Previously Failed Kernel Role",
+                        "locations": [
+                            {
+                                "name": "Cupertino",
+                                "stateProvince": "CA",
+                                "countryName": "United States",
+                            }
+                        ],
+                        "jobSummary": "<p>Build C++ Linux networking.</p>",
+                        "keyQualifications": "<p>C++, Linux, DPDK, eBPF.</p>",
+                    }
+                },
+            )
+        return httpx.Response(404)
+
+    settings = Settings(
+        database_url=db_url,
+        scorer_provider="gemini",
+        gemini_api_key="test-key",
+    )
+    polite = PoliteHttpClient(
+        transport=httpx.MockTransport(ats_handler),
+        min_interval_seconds=0.0,
+    )
+    try:
+        scheduler = ExpeditionScheduler(
+            session_factory=session_factory,
+            http_client=polite,
+            settings=settings,
+        )
+        assert scheduler.tick(now=now) == 1
+    finally:
+        polite.close()
+
+    with session_factory() as session:
+        exp = session.scalar(select(Expedition).order_by(Expedition.started_at.desc()))
+        assert exp is not None
+        assert exp.trigger_source == "scheduled"
+        assert exp.stats_json["new_unseen"] == 0
+        assert exp.stats_json["queued_for_scoring"] == 1
+
+        items = list(session.scalars(select(ScoringQueueItem)).all())
+        by_job = {i.job_id: i for i in items}
+        assert "pre-backlog-sched" not in by_job
+        assert by_job["deferred-job-1"].status == "queued"
+        assert by_job["failed-job-1"].status == "failed"
+        assert by_job["failed-job-1"].attempts == 3
+    engine.dispose()

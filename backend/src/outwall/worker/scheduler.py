@@ -212,7 +212,7 @@ class ExpeditionScheduler:
                         usd_to_cad=self._settings.usd_to_cad,
                         max_workers=self._settings.detail_fetch_max_workers,
                         trigger_source="scheduled",
-                        out_newly_unseen_ready_ids=newly_ready,
+                        out_newly_ready_ids=newly_ready,
                     )
                     queued_count = 0
                     if (
@@ -227,6 +227,7 @@ class ExpeditionScheduler:
                             job_ids=newly_ready,
                             expedition_id=exp.id,
                             now=ref,
+                            include_failed=False,
                         )
                         updated_stats = dict(exp.stats_json or {})
                         updated_stats["queued_for_scoring"] = queued_count

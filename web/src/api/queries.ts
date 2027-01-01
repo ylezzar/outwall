@@ -150,6 +150,7 @@ export function useTriggerExpedition() {
       void qc.invalidateQueries({ queryKey: ["expeditions"] });
       void qc.invalidateQueries({ queryKey: ["companies"] });
       void qc.invalidateQueries({ queryKey: queryKeys.jobsRoot });
+      void qc.invalidateQueries({ queryKey: queryKeys.scoringQueue });
     },
   });
 }

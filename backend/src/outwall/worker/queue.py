@@ -75,6 +75,7 @@ def enqueue_jobs(
     job_ids: list[str],
     expedition_id: str | None = None,
     now: datetime | None = None,
+    include_failed: bool = True,
 ) -> int:
     """Idempotently enqueue pending_flare jobs for background scoring."""
     if not job_ids:
@@ -123,8 +124,11 @@ def enqueue_jobs(
                 )
             )
             enqueued += 1
-        elif existing.status in {"failed", "completed"}:
+        elif existing.status == "completed" or (
+            include_failed and existing.status == "failed"
+        ):
             existing.status = "queued"
+            existing.attempts = 0
             existing.priority_score = job_state.pre_score
             existing.expedition_id = expedition_id or existing.expedition_id
             existing.next_attempt_at = None

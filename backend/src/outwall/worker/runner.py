@@ -689,16 +689,26 @@ class ScoringWorker:
             item.locked_at = None
             item.last_error = str(exc)
             item.updated_at = now
-            if len(claimed) > 1 and next_attempts < 3:
+            if next_attempts < 3:
                 item.status = "queued"
-                item.next_attempt_at = now
+                if len(claimed) > 1:
+                    item.next_attempt_at = now
+                else:
+                    delay = max(
+                        0.0,
+                        self._settings.scoring_backoff_base_seconds
+                        * (2 ** (next_attempts - 1)),
+                    )
+                    item.next_attempt_at = (
+                        now + timedelta(seconds=delay) if delay > 0 else now
+                    )
                 requeued += 1
             else:
                 item.status = "failed"
                 item.next_attempt_at = None
                 ws.failed_in_run += 1
 
-        if requeued > 0:
+        if requeued > 0 and len(claimed) > 1:
             self._next_chunk_size_override = (
                 1 if len(unscored) == 1 else max(1, len(unscored) // 2)
             )

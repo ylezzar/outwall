@@ -102,6 +102,8 @@ def run_expedition(
     max_workers: int = 4,
     trigger_source: str = "manual",
     out_newly_unseen_ready_ids: list[str] | None = None,
+    out_ready_for_flare_ids: list[str] | None = None,
+    out_newly_ready_ids: list[str] | None = None,
 ) -> Expedition:
     """Run ingestion and Stage-2 filtering across target companies and persist results."""
     if company_ids is not None:
@@ -366,6 +368,14 @@ def run_expedition(
                 workplace_type=norm_job.workplace_type or job.workplace_type,
             )
 
+            user_state = session.scalar(
+                select(UserJobState).where(
+                    UserJobState.user_id == user_id,
+                    UserJobState.job_id == job.id,
+                )
+            )
+            prev_triage_status = user_state.triage_status if user_state is not None else None
+
             if result.matched_territory is not None:
                 stats["territory_matched"] = int(stats["territory_matched"]) + 1
             if result.triage_status in {"filtered_salary", "pending_flare"}:
@@ -374,12 +384,24 @@ def run_expedition(
                 stats["salary_rejected"] = int(stats["salary_rejected"]) + 1
             elif result.triage_status == "pending_flare":
                 stats["ready_for_flare"] = int(stats["ready_for_flare"]) + 1
-                if (
-                    out_newly_unseen_ready_ids is not None
-                    and job.id in newly_unseen_job_ids
-                    and job.id not in out_newly_unseen_ready_ids
-                ):
-                    out_newly_unseen_ready_ids.append(job.id)
+                if prev_triage_status not in _PRESERVED_TRIAGE_STATUSES:
+                    if (
+                        out_ready_for_flare_ids is not None
+                        and job.id not in out_ready_for_flare_ids
+                    ):
+                        out_ready_for_flare_ids.append(job.id)
+                    if (
+                        out_newly_ready_ids is not None
+                        and prev_triage_status != "pending_flare"
+                        and job.id not in out_newly_ready_ids
+                    ):
+                        out_newly_ready_ids.append(job.id)
+                    if (
+                        out_newly_unseen_ready_ids is not None
+                        and job.id in newly_unseen_job_ids
+                        and job.id not in out_newly_unseen_ready_ids
+                    ):
+                        out_newly_unseen_ready_ids.append(job.id)
 
             if result.salary.salary_min is not None or result.salary.salary_max is not None:
                 job.salary_min = result.salary.salary_min
@@ -387,12 +409,6 @@ def run_expedition(
                 job.salary_currency = result.salary.salary_currency
                 job.salary_raw = result.salary.salary_raw
 
-            user_state = session.scalar(
-                select(UserJobState).where(
-                    UserJobState.user_id == user_id,
-                    UserJobState.job_id == job.id,
-                )
-            )
             matched_territory_id = (
                 result.matched_territory.id if result.matched_territory else None
             )

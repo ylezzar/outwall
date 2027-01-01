@@ -82,7 +82,7 @@ def trigger_expedition(
     """Run ATS ingestion + Stage-2 filtering and auto-enqueue newly unseen ready jobs."""
     req = payload or ExpeditionCreateRequest()
     settings = get_settings()
-    newly_unseen_ready: list[str] = []
+    ready_for_flare_ids: list[str] = []
     try:
         exp = run_expedition(
             session=db,
@@ -93,7 +93,7 @@ def trigger_expedition(
             usd_to_cad=settings.usd_to_cad,
             max_workers=settings.detail_fetch_max_workers,
             trigger_source="manual",
-            out_newly_unseen_ready_ids=newly_unseen_ready,
+            out_ready_for_flare_ids=ready_for_flare_ids,
         )
     except LookupError as exc:
         raise HTTPException(
@@ -103,15 +103,16 @@ def trigger_expedition(
 
     if (
         req.auto_score
-        and newly_unseen_ready
+        and ready_for_flare_ids
         and get_dossier(db, user_id) is not None
         and configured_fallback_targets(settings)
     ):
         queued = enqueue_jobs(
             db,
             user_id=user_id,
-            job_ids=newly_unseen_ready,
+            job_ids=ready_for_flare_ids,
             expedition_id=exp.id,
+            include_failed=False,
         )
         updated_stats = dict(exp.stats_json or {})
         updated_stats["queued_for_scoring"] = queued
